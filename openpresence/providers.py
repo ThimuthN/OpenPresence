@@ -1,4 +1,5 @@
 """Streaming inference adapters. No implicit provider fallback."""
+import asyncio
 import json
 import os
 from urllib.parse import urlsplit
@@ -17,7 +18,36 @@ def validate_endpoint(endpoint: str) -> str:
     return endpoint.rstrip('/')
 
 
+MAX_OUTPUT_CHARS = 12000
+MAX_STREAM_BYTES = 2_000_000
+MAX_STREAM_SECONDS = 120
+
+
 async def stream_answer(provider, endpoint, model, messages, key=None):
+    try:
+        async with asyncio.timeout(MAX_STREAM_SECONDS):
+            async for token in _stream_answer(provider, endpoint, model, messages, key):
+                yield token
+    except TimeoutError:
+        raise RuntimeError('Model response timed out. Try a smaller model or shorter prompt.') from None
+
+
+async def _bounded_lines(response):
+    pending = bytearray()
+    received = 0
+    async for chunk in response.aiter_bytes():
+        received += len(chunk)
+        if received > MAX_STREAM_BYTES:
+            raise RuntimeError('Model stream exceeded its byte limit.')
+        pending.extend(chunk)
+        while (end := pending.find(b'\n')) >= 0:
+            line = bytes(pending[:end]); del pending[:end+1]
+            yield line.decode('utf-8')
+    if pending:
+        yield pending.decode('utf-8')
+
+
+async def _stream_answer(provider, endpoint, model, messages, key=None):
     endpoint = validate_endpoint(endpoint)
     headers = {'Accept': 'application/json'}
     if key:
@@ -25,7 +55,7 @@ async def stream_answer(provider, endpoint, model, messages, key=None):
     payload = {'model': model, 'messages': messages, 'stream': True}
     if provider == 'ollama':
         url = endpoint + '/api/chat'
-        payload.update({'options': {'num_ctx': 4096}, 'think': False})
+        payload.update({'options': {'num_ctx': 4096, 'num_predict': 600}, 'think': False})
     elif provider == 'compatible':
         url = endpoint + '/chat/completions'
         payload['max_tokens'] = 600
@@ -36,7 +66,8 @@ async def stream_answer(provider, endpoint, model, messages, key=None):
             if response.status_code != 200:
                 raise RuntimeError(f'Model server returned HTTP {response.status_code}. Check the model, endpoint and credentials.')
             completed = False
-            async for line in response.aiter_lines():
+            output = 0
+            async for line in _bounded_lines(response):
                 if not line.strip():
                     continue
                 if provider == 'compatible':
@@ -55,6 +86,11 @@ async def stream_answer(provider, endpoint, model, messages, key=None):
                     choices = data.get('choices') or []
                     token = choices[0].get('delta', {}).get('content') if choices else ''
                 if token:
+                    if not isinstance(token, str):
+                        raise RuntimeError('Invalid model output.')
+                    output += len(token)
+                    if output > MAX_OUTPUT_CHARS:
+                        raise RuntimeError('Model response exceeded its output limit.')
                     yield token
                 if provider == 'ollama' and data.get('done') is True:
                     completed = True

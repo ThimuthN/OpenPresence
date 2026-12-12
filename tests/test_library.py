@@ -95,7 +95,15 @@ def test_meeting_draft_scoped_knowledge(client,monkeypatch):
         assert 'Friday' in data['private_reference_excerpts'][0]['excerpt']
         assert 'SECRET' not in json.dumps(data)
         yield 'Friday.'
-    monkeypatch.setattr(module.meeting,'command',transcript)
+    from test_meetings import MockClient
+    from openpresence.meetings import MeetingSession
+    session=MeetingSession(lambda name:MockClient())
+    monkeypatch.setattr(module,'meeting',session)
+    assert client.post('/api/meetings/join',json={'url':'https://meet.google.com/abc-defg-hij','consent':True}).status_code==200
+    for _ in range(100):
+        if client.get('/api/meetings/status').json()['state']=='connected': break
+    assert session.state=='connected'
+    monkeypatch.setattr(session,'command',transcript)
     monkeypatch.setattr(module,'stream_answer',fake)
     payload={'agent_id':a,'use_knowledge':True,'question':'What is the launch date?','messages':[{'role':'user','content':'Q'}]}
     r=client.post('/api/meetings/draft',json=payload)

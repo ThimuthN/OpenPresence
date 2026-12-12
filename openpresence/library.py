@@ -1,5 +1,6 @@
 """Local, agent-scoped knowledge. No embedding downloads or cloud dependencies."""
 import os
+import json
 import re
 import sqlite3
 import uuid
@@ -28,7 +29,8 @@ def db():
         conn.execute('PRAGMA foreign_keys=ON')
         conn.executescript('''CREATE TABLE IF NOT EXISTS agents(id TEXT PRIMARY KEY,name TEXT NOT NULL,personality TEXT NOT NULL,avatar TEXT NOT NULL,accent TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY,agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,title TEXT NOT NULL,body TEXT NOT NULL,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
-        CREATE INDEX IF NOT EXISTS documents_agent ON documents(agent_id);''')
+        CREATE INDEX IF NOT EXISTS documents_agent ON documents(agent_id);
+        CREATE TABLE IF NOT EXISTS conversations(agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE, messages TEXT NOT NULL, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);''')
         conn.execute('INSERT OR IGNORE INTO agents VALUES(?,?,?,?,?)',(DEFAULT_AGENT,'Nova','Warm, thoughtful and concise.','nova','#a9f5c2'))
         yield conn
         conn.commit()
@@ -106,3 +108,27 @@ def retrieve(agent_id,question,limit=3):
             ranked.append((score,len(hits),row['id'],start,row['title'],excerpt))
     ranked.sort(key=lambda x:(-x[0],-x[1],x[2],x[3]))
     return [{'id':r[2],'title':r[4],'excerpt':r[5],'offset':r[3]} for r in ranked[:limit]]
+
+
+def conversation(agent_id):
+    with db() as c:
+        check_agent(c, agent_id)
+        row = c.execute('SELECT messages,updated FROM conversations WHERE agent_id=?', (agent_id,)).fetchone()
+        return {'messages': json.loads(row['messages']), 'updated': row['updated']} if row else {'messages': [], 'updated': None}
+
+
+def save_conversation(agent_id, messages):
+    if not messages or len(messages) % 2 or any(m['role'] != ('user' if i % 2 == 0 else 'assistant') for i, m in enumerate(messages)):
+        raise ValueError('Save a complete conversation with alternating user and assistant messages.')
+    if sum(len(m['content']) for m in messages) > 24000:
+        raise ValueError('Saved conversation exceeds 24,000 characters. Clear or shorten it first.')
+    with db() as c:
+        check_agent(c, agent_id)
+        c.execute('INSERT INTO conversations(agent_id,messages) VALUES(?,?) ON CONFLICT(agent_id) DO UPDATE SET messages=excluded.messages,updated=CURRENT_TIMESTAMP', (agent_id,json.dumps(messages,ensure_ascii=False)))
+    return conversation(agent_id)
+
+
+def delete_conversation(agent_id):
+    with db() as c:
+        check_agent(c, agent_id)
+        c.execute('DELETE FROM conversations WHERE agent_id=?',(agent_id,))

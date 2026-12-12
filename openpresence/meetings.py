@@ -33,11 +33,23 @@ def make_client(name):
 
 def transcript_text(resource):
     """Upstream transcript://live resource returns JSON with segments."""
+    if not resource or not isinstance(getattr(resource[0], 'text', None), str) or len(resource[0].text) > 2_000_000:
+        raise ValueError('Unexpected or oversized transcript')
     data = json.loads(resource[0].text)
-    segments = data.get('segments', [])
+    segments = data.get('segments') if isinstance(data,dict) else None
     if not isinstance(segments,list):
         raise ValueError('Unexpected transcript format')
     return '\n'.join(f"{str(s.get('speaker') or 'Participant')[:80]}: {str(s.get('text',''))[:1500]}" for s in segments[-60:] if isinstance(s,dict))[-12000:]
+
+
+def addressed_question(transcript, name):
+    """Conservative direct-address heuristic, not an identity or consent check."""
+    line=transcript.strip().split('\n')[-1]
+    speaker, sep, text=line.partition(': ')
+    if not sep or '(ai)' in speaker.casefold() or not name.strip():
+        return None
+    match=re.fullmatch(r'(?:hey\s+)?'+re.escape(name.strip())+r'[, :]+(.{1,1500}\?)',text.strip(),re.IGNORECASE)
+    return match.group(1) if match else None
 
 
 def check_result(result):
@@ -54,33 +66,40 @@ class MeetingSession:
         self.state = 'idle'
         self.provider = None
         self.error = None
+        self.muted = False
+        self.leave_unconfirmed = False
+        self.name = None
         self.lock = asyncio.Lock()
 
     def status(self):
-        return {'state':self.state,'provider':self.provider,'error':self.error}
+        return {'state':self.state,'provider':self.provider,'error':self.error,'muted':self.muted,'leave_unconfirmed':self.leave_unconfirmed}
 
-    async def start(self,url,name,consent):
+    async def start(self,url,name,consent,passcode=None):
         provider=meeting_provider(url)
         if not name.strip():
             raise ValueError('Enter an agent name.')
         if not consent:
             raise ValueError('Confirm consent before joining.')
         async with self.lock:
+            if self.leave_unconfirmed:
+                raise ValueError('Previous departure is unconfirmed. Verify the bot is gone, stop the engine and restart OpenPresence.')
             if self.task and not self.task.done():
                 raise ValueError('Leave your current meeting first.')
             self.queue=asyncio.Queue(maxsize=4)
-            self.state='connecting'; self.error=None; self.provider=provider
-            self.task=asyncio.create_task(self._run(url, name.strip()[:60]+' (AI)'))
+            self.state='connecting'; self.error=None; self.provider=provider; self.muted=False
+            self.name=name.strip()[:60]
+            self.task=asyncio.create_task(self._run(url, self.name+' (AI)', passcode))
         return self.status()
 
-    async def _run(self,url,name):
-        joined=False
+    async def _run(self,url,name,passcode):
+        join_attempted=False
         active=None
         try:
             async with self.factory(name) as client:
                 try:
-                    check_result(await asyncio.wait_for(client.call_tool('join_meeting',{'meeting_url':url}),120))
-                    joined=True; self.state='connected'
+                    join_attempted=True
+                    check_result(await asyncio.wait_for(client.call_tool('join_meeting',{'meeting_url':url,'participant_name':name,'passcode':passcode}),120))
+                    self.state='connected'
                     while True:
                         action,payload,active=await self.queue.get()
                         if active.cancelled():
@@ -89,8 +108,19 @@ class MeetingSession:
                             if action=='transcript':
                                 result=transcript_text(await asyncio.wait_for(client.read_resource('transcript://live'),15))
                             elif action=='speak':
+                                if self.muted:
+                                    raise ValueError('Unmute the agent before speaking.')
                                 self.state='speaking'
-                                check_result(await asyncio.wait_for(client.call_tool('speak_text',{'text':payload}),60))
+                                reply=check_result(await asyncio.wait_for(client.call_tool('speak_text',{'text':payload}),60))
+                                response_text=' '.join(str(getattr(part,'text','')) for part in (getattr(reply,'content',None) or []))
+                                interrupted=response_text.startswith('Interrupted by detected speech')
+                                result={'submitted':True} if not interrupted else {'submitted':False,'interrupted':True}
+                            elif action in {'mute','unmute'}:
+                                tool='mute_yourself' if action=='mute' else 'unmute_yourself'
+                                check_result(await asyncio.wait_for(client.call_tool(tool,{}),15))
+                                self.muted=action=='mute'; result={'muted':self.muted}
+                            elif action=='chat':
+                                check_result(await asyncio.wait_for(client.call_tool('send_chat_message',{'message':payload}),15))
                                 result={'submitted':True}
                             else:
                                 raise ValueError('Unsupported command')
@@ -100,15 +130,20 @@ class MeetingSession:
                         finally:
                             self.state='connected'; active=None
                 finally:
-                    if joined:
-                        with suppress(Exception):
-                            await asyncio.wait_for(client.call_tool('leave_meeting',{}),10)
+                    if join_attempted:
+                        try:
+                            check_result(await asyncio.wait_for(client.call_tool('leave_meeting',{}),10))
+                        except Exception:
+                            self.leave_unconfirmed=True
+                            self.error='Departure could not be confirmed. Verify the bot is gone, stop the meeting engine and restart OpenPresence.'
+                            self.state='error'
         except asyncio.CancelledError:
             raise
         except ImportError:
             self.error='Install the optional meeting dependencies first.'; self.state='error'
         except Exception:
-            self.error='Joinly could not connect or join. Start the local meeting engine and check host admission.'; self.state='error'
+            if not self.leave_unconfirmed: self.error='Joinly could not connect or join. Start the local meeting engine and check host admission.'
+            self.state='error'
         finally:
             if active and not active.done(): active.set_exception(RuntimeError('Meeting ended.'))
             while self.queue and not self.queue.empty():
@@ -118,6 +153,8 @@ class MeetingSession:
     async def command(self,action,payload=None):
         if self.state not in {'connected','speaking'} or not self.task or self.task.done():
             raise ValueError('No active meeting connection.')
+        if action=='speak' and self.muted:
+            raise ValueError('Agent is muted. Unmute before speaking.')
         future=asyncio.get_running_loop().create_future()
         try: self.queue.put_nowait((action,payload,future))
         except asyncio.QueueFull: raise ValueError('Meeting is busy. Try again shortly.') from None
@@ -128,5 +165,9 @@ class MeetingSession:
             if self.task and not self.task.done():
                 self.state='disconnecting'; self.task.cancel()
                 with suppress(asyncio.CancelledError): await self.task
-            self.task=None; self.state='idle'; self.provider=None; self.error=None
+            self.task=None; self.muted=False; self.name=None
+            if self.leave_unconfirmed:
+                self.state='error'
+            else:
+                self.state='idle'; self.provider=None; self.error=None
         return self.status()

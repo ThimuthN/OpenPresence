@@ -6,3 +6,5 @@
 - Keep premium minimal interface, purposeful animation, keyboard access, reduced motion, coherent spacing and text.
 - Try at least three genuinely distinct feasible approaches to a blocker, without bypassing restrictions or fabricating attempts. Record attempts and result. If fewer than three are technically possible, explain why.
 - Run relevant unit, integration and UI tests; update HANDOFF.md and ACCEPTANCE.md. Separate actual, fixture-tested, unverified, and planned status.
+- Load the project-scoped quality skill at `.agents/skills/openpresence-quality/SKILL.md` and follow DESIGN.md. Reviewed upstream references and local acquisition path are in `docs/SKILLS.md`. Never auto-run unreviewed third-party hooks.
+- Maintain exact release gates; don't confuse fixture-tested, available, implemented, and certified. Preserve original user intent across turns; keep the main path local, simple, and useful.

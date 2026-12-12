@@ -7,9 +7,9 @@ if not exist ".venv\Scripts\python.exe" (
  exit /b 1
 )
 echo Builds the core Windows executable. Models and optional meeting/VRM features remain separate.
-.venv\Scripts\python.exe -m pip install "pyinstaller>=6,<7"
+.venv\Scripts\python.exe -m pip install -r requirements-build.txt
 if errorlevel 1 goto failed
-.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onedir --name OpenPresence --add-data "web;web" --collect-submodules uvicorn --collect-submodules fastapi run.py
+.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onedir --name OpenPresence --add-data "web;web" --collect-all webview --collect-submodules uvicorn --collect-submodules fastapi run.py
 if errorlevel 1 goto failed
 echo Portable folder: dist\OpenPresence. Double-click OpenPresence.exe inside it.
 pause

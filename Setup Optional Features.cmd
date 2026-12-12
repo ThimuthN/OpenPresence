@@ -11,7 +11,13 @@ echo 1. Local microphone transcription (downloads model on first use)
 echo 2. 3D VRM avatars (requires Node.js and npm)
 echo 3. Meeting client (requires Docker Desktop separately)
 echo 4. Pull local Ollama model (requires Ollama installed and running)
-choice /c 1234 /m "Choose an optional component"
+echo 5. PDF and DOCX knowledge import
+echo 6. Local neural voice (Kokoro, CPU; first use downloads weights)
+echo 7. Native desktop window (requires Windows WebView2)
+choice /c 1234567 /m "Choose an optional component"
+if errorlevel 7 goto desktop
+if errorlevel 6 goto neural
+if errorlevel 5 goto documents
 if errorlevel 4 goto ollama
 if errorlevel 3 goto meeting
 if errorlevel 2 goto avatar
@@ -29,6 +35,15 @@ echo Install Node.js LTS from https://nodejs.org/ and retry.
 goto finish
 :meeting
 .venv\Scripts\python.exe -m pip install -r requirements-meetings.txt
+goto finish
+:neural
+.venv\Scripts\python.exe -m pip install -r requirements-neural-voice.txt
+goto finish
+:desktop
+.venv\Scripts\python.exe -m pip install -r requirements-desktop.txt
+goto finish
+:documents
+.venv\Scripts\python.exe -m pip install -r requirements-documents.txt
 goto finish
 :ollama
 where ollama >nul 2>nul

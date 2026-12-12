@@ -13,7 +13,7 @@ from openpresence.app import app
 
 ROOT=Path(__file__).resolve().parent.parent
 html=(ROOT/'web/index.html').read_text().replace('<link rel="stylesheet" href="/assets/style.css">','').replace('<script type="module" src="/assets/app.js"></script>','')
-js=(ROOT/'web/characters.js').read_text().replace('export const characters','const characters')+'\n'+(ROOT/'web/app.js').read_text().replace("import {characters} from './characters.js';",'')
+js=(ROOT/'web/aster.js').read_text().replace('export function','function').replace('export async function','async function')+'\n'+(ROOT/'web/characters.js').read_text().replace('export const characters','const characters')+'\n'+(ROOT/'web/app.js').read_text().replace("import {characters} from './characters.js';",'').replace("import {loadAster} from './aster.js';",'')
 
 async def fake_model(provider,endpoint,model,messages,key):
     assert 'Private launch date is Friday' in messages[0]['content']
@@ -36,8 +36,10 @@ with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,{'OPENPRESENCE_
     page.locator('[data-page=knowledge]').click();page.locator('#documentTitle').fill('Release plan');page.locator('#documentBody').fill('Private launch date is Friday');page.locator('#addDocument').click();page.get_by_text('Saved to this agent’s library.').wait_for();page.locator('#documentList').get_by_text('Release plan').wait_for()
     if os.getenv('OP_SCREENSHOT'):page.screenshot(path=os.environ['OP_SCREENSHOT'])
     page.locator('[data-page=companion]').click();page.locator('#speak').uncheck();page.locator('#useKnowledge').check();page.locator('#prompt').fill('What is the launch date?');page.locator('#send').click();page.get_by_text('Friday [1].',exact=True).wait_for();page.locator('.source-list summary').click();page.get_by_text('Private launch date is Friday',exact=True).wait_for()
+    page.locator('details:has(#saveChat) > summary').click();page.locator('#stop').wait_for(state='visible');page.wait_for_function("document.getElementById('stop').disabled");page.locator('#saveChat').click();page.get_by_text('Chat saved on this computer.',exact=True).wait_for();page.locator('#clear').click();page.locator('#restoreChat').click();page.get_by_text('Saved chat restored.').wait_for();page.get_by_text('Friday [1].',exact=True).wait_for()
     page.locator('[data-page=studio]').click();page.locator('#profileSelect').select_option('default');page.get_by_text('Switched to Nova.').wait_for();page.locator('[data-page=knowledge]').click();page.get_by_text('Your library is empty.',exact=False).wait_for();assert not page.locator('#documentList').get_by_text('Release plan').count()
     page.locator('[data-page=studio]').click();page.locator('#profileSelect').select_option(label='Engineering');page.get_by_text('Switched to Engineering.').wait_for();page.locator('[data-page=knowledge]').click();page.locator('#documentList').get_by_text('Release plan').wait_for();page.locator('#documentList button').click();page.get_by_text('Document removed.').wait_for();assert not page.locator('#documentList').get_by_text('Release plan').count()
+    page.locator('[data-page=companion]').click();page.locator('#restoreChat').click();page.get_by_text('Saved chat restored.').wait_for();page.get_by_text('Friday [1].',exact=True).wait_for();page.locator('#deleteChat').click();page.get_by_text('Saved chat deleted.').wait_for();page.locator('#themeToggle').click();assert page.locator('html').get_attribute('data-theme')=='light'
     page.set_viewport_size({'width':390,'height':844});assert page.evaluate('document.documentElement.scrollWidth<=innerWidth');assert not errors,errors
     browser.close()
-print('PASS: real FastAPI + SQLite through browser bridge; create, save, switch, isolate, retrieve, cite, remove, mobile viewport.')
+print('PASS: real FastAPI + SQLite through browser bridge; create, save, switch, isolate, retrieve, cite, remove, save/restore/delete chat, light theme, mobile viewport.')

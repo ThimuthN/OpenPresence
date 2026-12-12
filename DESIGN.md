@@ -1,0 +1,13 @@
+# Product design direction
+
+OpenPresence is a companion, not a monitoring dashboard. The primary job is to speak to a recognizable character, consult its knowledge, and invite it into a permitted call. The character is the one expressive object; surrounding controls are quiet.
+
+## Visual rules
+- Neutral deep slate in dark mode; soft near-white in light mode. A configurable character accent is used for selection, mouth/eyes and purposeful focus, not indiscriminately for body text.
+- Desktop: left navigation, companion stage and conversation as the main workspace; knowledge pairs import and library. On small screens the layout stacks and navigation remains visible.
+- Use ordinary text and actual actions, no invented metrics or claims. Avoid repeated nested cards, glassmorphism, decorative all-caps labels and promotional copy.
+- Avatar motion follows speaking, thinking, recording and rest. Respect user reduced-motion setting and operating system preference; prioritize lower resource use. Bundled Aster is a low-poly fallback, not a realistic human avatar.
+- Form inputs have labels; status and errors should remain visible and actionable. All dangerous or external disclosures require explicit approval. Verify 390px and 1440px widths, keyboard-only use, readable focus and both themes.
+
+## Review status
+The new companion and library layouts were rendered in Chromium. Current weaknesses: visually simple original assets, CPU Aster's visibly faceted finish, incomplete keyboard/contrast audit, legacy densely written JS/CSS, no signed native installer or desktop overlay. Do not describe this as final design polish until those gates pass.

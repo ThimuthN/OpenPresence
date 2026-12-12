@@ -24,7 +24,7 @@ if not exist ".venv\openpresence-core.ready" (
   if errorlevel 1 goto failed
   type nul > ".venv\openpresence-core.ready"
 )
-.venv\Scripts\python.exe run.py
+.venv\Scripts\python.exe run.py --native
 if errorlevel 1 goto failed
 exit /b 0
 :failed

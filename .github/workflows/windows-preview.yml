@@ -1,0 +1,38 @@
+name: Windows portable preview
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r requirements-dev.txt -r requirements-build.txt
+      - run: python -m pytest -q
+      - run: python -m PyInstaller --noconfirm --clean --onedir --name OpenPresence --add-data "web;web" --collect-all webview --collect-submodules uvicorn --collect-submodules fastapi run.py
+      - name: Verify packaged local service
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath .\dist\OpenPresence\OpenPresence.exe -ArgumentList '--no-browser','--port','18765' -PassThru
+          try {
+            $ready = $false
+            for ($i=0; $i -lt 60; $i++) {
+              try {
+                $r = Invoke-RestMethod 'http://127.0.0.1:18765/api/session' -TimeoutSec 2
+                if ($r.version -and $r.token) { $ready = $true; break }
+              } catch { Start-Sleep -Seconds 1 }
+            }
+            if (!$ready) { throw 'Packaged application did not start' }
+            foreach ($path in @('/','/assets/app.js','/assets/aster.js','/assets/characters/aster.vrm')) {
+              $r = Invoke-WebRequest "http://127.0.0.1:18765$path" -TimeoutSec 5
+              if ($r.StatusCode -ne 200) { throw "Missing asset: $path" }
+            }
+          } finally { if (!$p.HasExited) { Stop-Process -Id $p.Id -Force } }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenPresence-Windows-portable-preview
+          path: dist/OpenPresence/
+          if-no-files-found: error
