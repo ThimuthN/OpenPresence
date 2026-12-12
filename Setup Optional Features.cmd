@@ -14,7 +14,9 @@ echo 4. Pull local Ollama model (requires Ollama installed and running)
 echo 5. PDF and DOCX knowledge import
 echo 6. Local neural voice (Kokoro, CPU; first use downloads weights)
 echo 7. Native desktop window (requires Windows WebView2)
-choice /c 1234567 /m "Choose an optional component"
+echo 8. Local semantic search model (optional; requires running Ollama)
+choice /c 12345678 /m "Choose an optional component"
+if errorlevel 8 goto embeddings
 if errorlevel 7 goto desktop
 if errorlevel 6 goto neural
 if errorlevel 5 goto documents
@@ -52,6 +54,14 @@ if errorlevel 1 (
  goto finish
 )
 ollama pull qwen3:4b
+goto finish
+:embeddings
+where ollama >nul 2>nul
+if errorlevel 1 (
+ echo Install Ollama from https://ollama.com/download and retry.
+ goto finish
+)
+ollama pull nomic-embed-text
 :finish
 if errorlevel 1 echo Setup reported an error. See the output above.
 echo Close and restart OpenPresence to detect newly installed components.

@@ -71,3 +71,24 @@ def test_local_assist_baselines_and_drafts_only_new_addressed_question(monkeypat
         assert answer['question']=='what is the deadline?'
         assert assist(cursor=answer['cursor']).json()['text'] is None
         assert not any(name=='speak_text' for name,_ in engine.calls)
+
+def test_draft_cannot_cross_meeting_change_during_retrieval(monkeypatch):
+    session=MeetingSession(lambda name:MockClient());monkeypatch.setattr(appmod,'meeting',session)
+    async def retrieve(*args):
+        await session.stop()
+        await session.start('https://meet.google.com/xyz-abcd-efg','Nova',True)
+        for _ in range(100):
+            if session.state=='connected':break
+            await asyncio.sleep(.005)
+        return []
+    async def model(*args):
+        yield 'Should never be drafted in the new meeting.'
+    monkeypatch.setattr(appmod,'retrieve_knowledge',retrieve)
+    monkeypatch.setattr(appmod,'stream_answer',model)
+    with TestClient(appmod.app) as c:
+        headers={'x-op-token':appmod.TOKEN}
+        assert c.post('/api/meetings/join',headers=headers,json={'url':'https://meet.google.com/abc-defg-hij','consent':True}).status_code==200
+        for _ in range(100):
+            if c.get('/api/meetings/status',headers=headers).json()['state']=='connected':break
+        r=c.post('/api/meetings/draft',headers=headers,json={'question':'Q','use_knowledge':True,'messages':[{'role':'user','content':'Q'}]})
+        assert r.status_code==409 and 'changed' in r.json()['detail'].lower()

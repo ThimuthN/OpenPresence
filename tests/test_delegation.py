@@ -69,3 +69,31 @@ def test_unpaired_local_client_cannot_bootstrap_owner_token():
         assert c.get('/api/session').status_code==403
         assert c.get('/api/session',headers={'x-op-bootstrap':'wrong'}).status_code==403
         assert c.get('/health').json()=={'status':'ready'}
+
+def test_multiple_named_pairings_keep_permissions_and_revoke_independently():
+    from types import SimpleNamespace
+    from openpresence.delegation import Delegation
+    import pytest
+    meeting=SimpleNamespace(state='connected',task=SimpleNamespace(done=lambda:False))
+    d=Delegation();a=d.pair(meeting,True,'Research',add=True);b=d.pair(meeting,False,'Engineering',add=True)
+    assert d.authorize(meeting,a['token']).share_transcript
+    assert not d.authorize(meeting,b['token']).share_transcript
+    d.propose(meeting,a['token'],'First');d.propose(meeting,b['token'],'Second')
+    inbox=d.inbox(meeting)
+    assert len(inbox['agents'])==2 and inbox['pending_count']==2 and inbox['proposal']['agent_name']=='Research'
+    d.resolve(meeting,inbox['proposal']['id']);assert d.inbox(meeting)['proposal']['text']=='Second'
+    d.revoke(a['id']);assert d.inbox(meeting)['pending_count']==1
+    with pytest.raises(PermissionError):d.authorize(meeting,a['token'])
+    assert d.authorize(meeting,b['token']).name=='Engineering'
+    d.revoke();assert not d.inbox(meeting)['paired']
+
+
+def test_pairing_capacity_and_unique_labels():
+    from types import SimpleNamespace
+    from openpresence.delegation import Delegation
+    import pytest
+    m=SimpleNamespace(state='connected',task=SimpleNamespace(done=lambda:False));d=Delegation()
+    d.pair(m,False,'A',add=True)
+    with pytest.raises(ValueError,match='name'):d.pair(m,False,'a',add=True)
+    for n in 'BCD':d.pair(m,False,n,add=True)
+    with pytest.raises(ValueError,match='4'):d.pair(m,False,'E',add=True)

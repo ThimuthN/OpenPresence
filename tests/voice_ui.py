@@ -18,7 +18,7 @@ with sync_playwright() as p:
     page.evaluate('''wav=>{
       window.voiceStats={mic:0,tracks:[],stt:0,chat:0,tts:[],streamDone:false,micDuringSpeech:false};
       const stats=window.voiceStats;
-      Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>{
+      Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{enumerateDevices:async()=>[{kind:'audioinput',deviceId:'synthetic-mic',label:'Synthetic microphone'},{kind:'audiooutput',deviceId:'speaker',label:'Speaker'}],getUserMedia:async(constraints)=>{stats.requestedDevice=constraints.audio.deviceId?.exact;
         const ctx=new AudioContext();await ctx.resume();const osc=ctx.createOscillator(),gain=ctx.createGain(),dest=ctx.createMediaStreamDestination();
         osc.connect(gain);gain.connect(dest);gain.gain.value=.12;osc.start();stats.mic++;stats.tracks.push(dest.stream.getAudioTracks()[0]);
         if(stats.mic===1)gain.gain.setValueAtTime(0,ctx.currentTime+.5);else gain.gain.value=0;
@@ -38,10 +38,12 @@ with sync_playwright() as p:
     }''',wav)
     page.add_script_tag(content=js)
     page.wait_for_function("!document.querySelector('#voiceMode').disabled")
+    page.locator('[data-page=engine]').click();page.locator('#refreshMics').click();page.locator('#micDevice').select_option('synthetic-mic');assert page.locator('#micDevice option').count()==2;page.locator('[data-page=companion]').click()
     page.locator('#voiceMode').click()
     page.wait_for_function('window.voiceStats.mic===2',timeout=15000)
     stats=page.evaluate('({mic:voiceStats.mic,stt:voiceStats.stt,chat:voiceStats.chat,tts:voiceStats.tts,micDuringSpeech:voiceStats.micDuringSpeech})')
     assert stats['stt']==1 and stats['chat']==1,stats
+    assert page.evaluate('voiceStats.requestedDevice')=='synthetic-mic'
     assert [x['text'] for x in stats['tts']]==['First sentence.','Next sentence.'],stats
     assert stats['tts'][0]['beforeDone'] and not stats['micDuringSpeech'],stats
     page.locator('#voiceMode').click();page.wait_for_function("document.querySelector('#stage').dataset.state==='idle'")

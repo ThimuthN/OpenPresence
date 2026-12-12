@@ -1,4 +1,13 @@
-# OpenPresence 0.6.0 — development evidence and continuation
+# OpenPresence 0.7.0 — development evidence and continuation
+
+## Current checkpoint (supersedes historical notes below)
+
+Optional local Ollama semantic retrieval (keyword default, no persistent vectors, bounded 64 passages); per-meeting four-client review queue with separate transcript scopes and revocation; fix stale meeting draft during async knowledge retrieval; microphone selection; live character studio with explicit expression and voice previews; optional native always-on-top character view; dependency-light stdio MCP bridge tested as a subprocess. Two-column meeting workspace replaces a single tall form. Source files and verification details in `docs/VERIFICATION-0.7.md`.
+
+Next priorities: authorized live meeting and GPU/voice benchmarks, direct supported animated meeting camera (not implemented), real third-party MCP interoperability, high-quality original human assets and phoneme timing, persistent semantic index and memory policy, signed Windows release/clean install, optional renderer and native window validation. Keep approval gates. Do not claim fixtures are live integration tests. No public repo created. Restore current Git bundle `OpenPresence-history-v0.7.0.bundle`.
+
+## Historical v0.6 notes (some limitations superseded above)
+
 
 ## v0.6 implementation and verification
 

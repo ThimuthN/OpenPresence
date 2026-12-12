@@ -1,4 +1,4 @@
-# Acceptance gates — v0.6.0
+# Acceptance gates — v0.7.0
 
 ## Verified with real code or controlled fixtures
 - [x] Core loopback HTTP and local-only security checks.
@@ -13,16 +13,22 @@
 
 - [x] Incremental phrase queue: ordered early TTS, cancellation and error propagation; actual Chromium playback with synthetic input and deterministic model fixture.
 - [x] Opt-in half-duplex voice mode: actual MediaRecorder, synthetic speech/silence, local-only guard, track release and restart/stop checks; STT fixture.
-- [x] Scoped external-agent REST pairing, transcript permission, single review inbox, expiration/revocation and no owner-token bootstrap without launcher secret; Chromium/FastAPI controlled meeting flow.
+- [x] Scoped external-agent REST pairing, transcript permission, scoped review inbox, expiration/revocation and no owner-token bootstrap without launcher secret; Chromium/FastAPI controlled meeting flow.
 - [x] Read-only local character presentation: real Chromium BroadcastChannel, waveform-driven mouth changes and disconnect timeout; no camera or audio routing.
 - [x] Active/queued meeting command cancellation and disconnect-state regression.
 
+- [x] Local embedding HTTP contract, semantic synonym retrieval with deterministic vectors, scope and response limits (actual model unverified).
+- [x] Four-client pairing capacity, per-client scope and revocation, owner queue and browser multi-agent review.
+- [x] Stdio subprocess legacy/modern MCP tool discovery and calls with controlled meeting engine; no required FastMCP for this bridge.
+- [x] Microphone selection in synthetic browser recording, live character previews and native character-window contract fixture.
+- [x] Stale meeting draft race during knowledge retrieval.
+
 ## Open release gates
 - [ ] Real GPU/CPU model inference benchmark, memory/latency and OOM recovery on target hardware.
-- [ ] Real local neural voice and faster-whisper; physical microphone and real neural/LLM tests, full-duplex streaming STT and natural barge-in, audio-device selection.
+- [ ] Real local neural voice and faster-whisper; physical microphone and real neural/LLM tests, full-duplex streaming STT and natural barge-in, physical device selection.
 - [ ] Full external VRM renderer, official asset validation, phoneme timing, more refined customizable human avatars, GPU/CPU benchmarks.
 - [ ] Authorized live Google Meet, Zoom and Teams admission/transcript/speech/chat/mute/leave tests; supported animated camera output.
-- [ ] Actual FastMCP stdio interoperability, broader least-privilege integrations, richer knowledge/semantic retrieval, memory retention, multi-agent isolation and coordination, human approvals for all tool actions.
-- [ ] Actual native Windows UI, verified portable EXE and per-user Inno Setup installer, optional dependency/model onboarding, overlay/tray/shortcut controls, cross-platform release.
+- [ ] Actual third-party MCP interoperability, broader least-privilege integrations, real semantic model and durable index, memory retention, multi-agent speaking coordination, human approvals for all tool actions.
+- [ ] Actual native Windows UI, verified portable EXE and per-user Inno Setup installer, optional dependency/model onboarding, actual native overlay/tray/shortcut controls, cross-platform release.
 - [ ] Full keyboard, contrast, assistive-tech, responsive, performance, real browser-server and security audit.
 - [ ] Dependency lockfiles, supply-chain and model/asset license review, signed release. Remote CI not run yet.

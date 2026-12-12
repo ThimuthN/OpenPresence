@@ -3,6 +3,7 @@ Browser navigation uses about:blank; model responses are deterministic fixtures.
 Run: PYTHONPATH=. python tests/profile_ui.py
 """
 import json
+import base64
 import os
 import tempfile
 from pathlib import Path
@@ -13,6 +14,9 @@ from openpresence.app import app, BOOTSTRAP_TOKEN
 
 ROOT=Path(__file__).resolve().parent.parent
 html=(ROOT/'web/index.html').read_text().replace('<link rel="stylesheet" href="/assets/style.css">','').replace('<script type="module" src="/assets/app.js"></script>','')
+for name in ['nova','orbit','miso']:
+    data=base64.b64encode((ROOT/f'web/characters/{name}.svg').read_bytes()).decode()
+    html=html.replace(f'/assets/characters/{name}.svg',f'data:image/svg+xml;base64,{data}')
 js=(ROOT/'web/presentation-channel.js').read_text().replace('export function','function')+'\n'+(ROOT/'web/voice-turn.js').read_text().replace('export class','class')+'\n'+(ROOT/'web/speech-segments.js').read_text().replace('export class','class')+'\n'+(ROOT/'web/aster.js').read_text().replace('export function','function').replace('export async function','async function')+'\n'+(ROOT/'web/characters.js').read_text().replace('export const characters','const characters')+'\n'+(ROOT/'web/app.js').read_text().replace("import {characters} from './characters.js';",'').replace("import {loadAster} from './aster.js';",'').replace("import {SpeechQueue} from './speech-segments.js';",'').replace("import {VoiceTurn} from './voice-turn.js';",'').replace("import {presentationFrame} from './presentation-channel.js';",'')
 
 async def fake_model(provider,endpoint,model,messages,key):
@@ -34,6 +38,8 @@ with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,{'OPENPRESENCE_
     page.locator('[data-page=studio]').click();page.get_by_text('Saved locally on this computer.').wait_for()
     page.locator('#newProfile').click();page.get_by_text('New agent created.',exact=False).wait_for()
     page.locator('#name').fill('Engineering');page.locator('#saveProfile').click();page.get_by_text('Profile saved.').wait_for();assert page.locator('#profileSelect option:checked').inner_text()=='Engineering'
+    page.locator('[data-avatar=orbit]').click();page.locator('#saveProfile').click();page.get_by_text('Profile saved.').wait_for();page.locator('[data-expression=happy]').click();page.wait_for_function("document.querySelector('#mouth').getAttribute('d')==='M162 182 Q180 205 198 182'")
+    if os.getenv('OP_STUDIO_SCREENSHOT'):page.screenshot(path=os.environ['OP_STUDIO_SCREENSHOT'])
     page.locator('[data-page=knowledge]').click();page.locator('#documentTitle').fill('Release plan');page.locator('#documentBody').fill('Private launch date is Friday');page.locator('#addDocument').click();page.get_by_text('Saved to this agent’s library.').wait_for();page.locator('#documentList').get_by_text('Release plan').wait_for()
     if os.getenv('OP_SCREENSHOT'):page.screenshot(path=os.environ['OP_SCREENSHOT'])
     page.locator('[data-page=companion]').click();page.locator('#speak').uncheck();page.locator('#useKnowledge').check();page.locator('#prompt').fill('What is the launch date?');page.locator('#send').click();page.get_by_text('Friday [1].',exact=True).wait_for();page.locator('.source-list summary').click();page.get_by_text('Private launch date is Friday',exact=True).wait_for()

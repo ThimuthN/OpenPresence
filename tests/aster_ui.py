@@ -17,6 +17,8 @@ with sync_playwright() as p:
     page.wait_for_timeout(70);page.evaluate("avatar.update('speaking',.9,true)")
     assert page.locator('canvas').get_attribute('data-mouth')=='0.90'
     assert page.locator('canvas').evaluate('c=>c.toDataURL()')!=before
+    page.wait_for_timeout(70);page.evaluate("avatar.update('idle',0,true,'happy')");assert page.locator('canvas').get_attribute('data-expression')=='happy';assert page.locator('canvas').evaluate('c=>c.toDataURL()')!=before
+    page.wait_for_timeout(70);page.evaluate("avatar.update('idle',0,true,'surprised')");assert page.locator('canvas').get_attribute('data-mouth')=='0.70'
     if os.getenv('OP_SCREENSHOT'):page.screenshot(path=os.environ['OP_SCREENSHOT'])
     page.evaluate('avatar.dispose()');assert page.locator('canvas').count()==0
     assert not errors,errors

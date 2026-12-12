@@ -26,16 +26,19 @@ with patch('openpresence.app.meeting',meeting),TestClient(app) as client,sync_pl
     page.evaluate('''()=>{window.fetch=async(url,opt={})=>{const r=await bridge({url,method:opt.method||'GET',headers:opt.headers||{},body:opt.body||null});return new Response(r.body,{status:r.status,headers:{'Content-Type':r.type}})}}''')
     page.add_script_tag(content=js);page.locator('[data-page=meetings]').click();page.locator('#meetingUrl').fill('https://meet.google.com/abc-defg-hij');page.locator('#meetingConsent').check();page.locator('#joinMeeting').click()
     page.locator('#delegateSummary').click();page.wait_for_function("!document.querySelector('#delegatePair').disabled")
-    page.locator('#delegatePair').click();page.wait_for_function("document.querySelector('#delegateToken').value.length>30")
+    page.locator('#delegateName').fill('Research');page.locator('#delegatePair').click();page.wait_for_function("document.querySelector('#delegateToken').value.length>30")
     ext={'x-op-delegate':page.locator('#delegateToken').input_value()}
     assert client.get('/api/delegation/transcript',headers=ext).status_code==403
+    page.locator('#delegateName').fill('Engineering');page.locator('#delegateTranscript').check();page.locator('#delegatePair').click();page.wait_for_function("document.querySelector('#delegateAgents').textContent.includes('Engineering')");ext2={'x-op-delegate':page.locator('#delegateToken').input_value()};assert ext2!=ext;assert client.get('/api/delegation/transcript',headers=ext2).status_code==200;assert client.get('/api/delegation/transcript',headers=ext).status_code==403
+    page.get_by_role('button',name='Revoke Engineering').focus();page.wait_for_timeout(2800);assert page.get_by_role('button',name='Revoke Engineering').evaluate('e=>document.activeElement===e')
     assert client.post('/api/delegation/proposal',headers=ext,json={'text':'A proposed answer from a paired client.'}).status_code==200
     page.get_by_text('A proposed answer from a paired client.',exact=True).wait_for(timeout=10000)
     if os.getenv('OP_SCREENSHOT'):
         page.locator('#delegateSecret').evaluate('el=>el.hidden=true')
-        page.screenshot(path=os.environ['OP_SCREENSHOT'],full_page=True)
+        page.locator('#delegatePanel').scroll_into_view_if_needed();page.screenshot(path=os.environ['OP_SCREENSHOT'])
     page.locator('#delegateAccept').click();page.wait_for_function("document.querySelector('#meetingReply').value==='A proposed answer from a paired client.'")
     assert not any(n=='speak_text' for n,_ in engine.calls)
+    page.get_by_role('button',name='Revoke Engineering').click();page.wait_for_function("!document.querySelector('#delegateAgents').textContent.includes('Engineering')");assert client.get('/api/delegation/status',headers=ext2).status_code==403;assert client.get('/api/delegation/status',headers=ext).status_code==200
     page.locator('#delegateRevoke').click();page.wait_for_function("document.querySelector('#delegateToken').value===''&&document.querySelector('#delegateRevoke').disabled")
     assert client.get('/api/delegation/status',headers=ext).status_code==403
     page.locator('#leaveMeeting').click();page.get_by_text('No transcript loaded.').wait_for();assert not errors,errors

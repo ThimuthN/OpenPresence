@@ -11,3 +11,6 @@ OpenPresence is a companion, not a monitoring dashboard. The primary job is to s
 
 ## Review status
 The new companion and library layouts were rendered in Chromium. Current weaknesses: visually simple original assets, CPU Aster's visibly faceted finish, incomplete keyboard/contrast audit, legacy densely written JS/CSS, no signed native installer or desktop overlay. Do not describe this as final design polish until those gates pass.
+
+## v0.7 visual review
+The studio now places the actual live preview beside editable identity and appearance; explicit expression preview is separate from live status. Meeting connection controls and the private review workspace sit side by side on wide screens, stacking on narrow screens. Independent pairing rows preserve keyboard focus during polling. Real Chromium screenshots inspected. Remaining weaknesses: form density, limited visual hierarchy and simple character art, incomplete accessibility/contrast audit, no certified native overlay or real camera output.

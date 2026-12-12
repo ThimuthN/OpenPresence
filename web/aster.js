@@ -26,16 +26,16 @@ export async function loadAster(file,mount){
   const asset=parseAster(await file.arrayBuffer()),canvas=document.createElement('canvas');
   const ctx=canvas.getContext('2d',{alpha:true});if(!ctx)throw Error('Canvas rendering is unavailable.');
   canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Aster, animated three-dimensional robot');canvas.style.width='100%';canvas.style.height='100%';mount.append(canvas);
-  let w=0,h=0,disposed=false,last=0,lastState=null,lastMouth=-1;
+  let w=0,h=0,disposed=false,last=0,lastState=null,lastMouth=-1,lastExpression=null;
   const resize=()=>{const rw=mount.clientWidth,rh=mount.clientHeight;if(!rw||!rh)return;const d=Math.min(devicePixelRatio||1,1.5,700/Math.max(rw,rh));last=0;w=canvas.width=Math.max(1,Math.round(rw*d));h=canvas.height=Math.max(1,Math.round(rh*d));};
   const observer=new ResizeObserver(resize);observer.observe(mount);resize();
   // Flat triangle lighting uses averaged authored normals. Draw back-to-front.
   // Low-cost 20fps animation leaves the GPU free for inference.
-  function update(state,mouth,reduced){
+  function update(state,mouth,reduced,expression="neutral"){
     if(disposed||!w||!h||!mount.clientWidth)return;
-    const now=performance.now();if(now-last<48)return;if(reduced&&state===lastState&&Math.abs(mouth-lastMouth)<.025&&last!==0)return;last=now;lastState=state;lastMouth=mouth;
+    const now=performance.now();if(now-last<48)return;if(reduced&&state===lastState&&expression===lastExpression&&Math.abs(mouth-lastMouth)<.025&&last!==0)return;last=now;lastState=state;lastMouth=mouth;lastExpression=expression;
     const t=reduced?0:now/1000,speaking=state==='speaking',listening=state==='recording'||state==='listening';
-    const yaw=.08+Math.sin(t*.65)*.06,pitch=.025,blink=reduced?0:Math.max(0,1-Math.abs(t%5.2-5.04)*15),open=speaking?clamp(mouth):0;
+    const yaw=.08+Math.sin(t*.65)*.06,pitch=.025,blink=reduced?0:Math.max(0,1-Math.abs(t%5.2-5.04)*15),open=speaking?clamp(mouth):expression==='surprised'?.7:0;
     const transform=[];
     function walk(i,parents){const node=asset.nodes[i];let r=[0,0,0];const name=node.name||'';
       if(name==='Head')r=[Math.sin(t*1.2)*.025+(listening?-.04:0),state==='thinking'?Math.sin(t)*.12:Math.sin(t*.8)*.04,listening?-.09:Math.sin(t*.9)*.025];
@@ -52,7 +52,7 @@ export async function loadAster(file,mount){
     for(let i=0;i<asset.nodes.length;i++){
       const node=asset.nodes[i];if(node.mesh===undefined)continue;const mesh=asset.pieces[node.mesh],chain=transform[i];if(!chain)continue;
       // Mesh positions and expression morph targets are real 3D geometry.
-      let morph=[];if(node.name==='Mouth')morph=[open,.0,speaking?.05:.16];else if(node.name==='Left eye'||node.name==='Right eye')morph=[blink,speaking?.05:0];
+      let morph=[];if(node.name==='Mouth')morph=[open,.0,expression==='happy'?.8:speaking?.05:.16];else if(node.name==='Left eye'||node.name==='Right eye')morph=[blink,expression==='happy'?.8:speaking?.05:0];
       const vertices=[],normals=[];
       for(let k=0;k<mesh.position.length;k+=3){let v=[mesh.position[k],mesh.position[k+1],mesh.position[k+2]];for(let a=0;a<morph.length;a++){const d=mesh.targets[a];if(d&&morph[a])v=add(v,[d[k]*morph[a],d[k+1]*morph[a],d[k+2]*morph[a]])}v=world(v,chain);const z=v[2],perspective=2.8/(2.8-z);vertices.push([w*.5+v[0]*scale*perspective,h*.5-(v[1]-centerY+bob)*scale*perspective,z]);normals.push(world([mesh.normal[k],mesh.normal[k+1],mesh.normal[k+2]],chain,true));}
       for(let k=0;k<mesh.indices.length;k+=3){const a=mesh.indices[k],b=mesh.indices[k+1],c=mesh.indices[k+2],n=[0,1,2].map(j=>(normals[a][j]+normals[b][j]+normals[c][j])/3);if(n[2]<-.015)continue;const A=vertices[a],B=vertices[b],C=vertices[c];const z=(A[2]+B[2]+C[2])/3;
@@ -61,7 +61,7 @@ export async function loadAster(file,mount){
       }
     }
     triangles.sort((a,b)=>a.z-b.z);ctx.clearRect(0,0,w,h);ctx.lineWidth=.7;for(const {A,B,C,color} of triangles){ctx.beginPath();ctx.moveTo(A[0],A[1]);ctx.lineTo(B[0],B[1]);ctx.lineTo(C[0],C[1]);ctx.closePath();ctx.fillStyle=color;ctx.fill();ctx.strokeStyle=color;ctx.stroke()}
-    canvas.dataset.state=state;canvas.dataset.mouth=open.toFixed(2);
+    canvas.dataset.expression=expression;canvas.dataset.state=state;canvas.dataset.mouth=open.toFixed(2);
   }
   update('idle',0,false);
   return {update,dispose(){disposed=true;observer.disconnect();canvas.remove()}};

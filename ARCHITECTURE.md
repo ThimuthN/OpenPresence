@@ -17,3 +17,9 @@ Rationale: choose minimal dependencies for distribution and protect GPU headroom
 - `openpresence/delegation.py`: one in-memory, expiring meeting-scoped pairing and review inbox; `delegate_client.py`: loopback-only HTTP client; `mcp_bridge.py`: optional FastMCP stdio adapter, runtime unverified. Owner bootstrapping now requires a separate launcher capability.
 - `web/presence.html` / `presence.js` / `presentation-channel.js`: read-only character view and bounded same-browser visual state, separate from raw audio/transcripts or owner actions. Not a virtual-camera driver or direct meeting camera.
 - `packaging/OpenPresence.iss`: per-user installer recipe on verified portable output; Windows CI configured to test install/launch/uninstall. No Windows build run in this environment.
+
+## v0.7 additions
+- `semantic.py`: optional bounded ephemeral local Ollama embeddings, cosine ranking and agent-scoped excerpts. Keyword remains default. No persistent index.
+- `delegation.py`: up to four named clients with independent capabilities and review-only queue. `mcp_bridge.py`: core-dependency stdio protocol subset, optional SDK path retained.
+- `run.py`: narrow optional native character window bridge; actual platform validation pending. Character studio moves the existing stage between views rather than duplicating the renderer. Audio input selection is explicit.
+- Meeting draft checks lifecycle before and after asynchronous retrieval. Meeting and character studio layouts prioritize active work and keep non-live previews explicit.
