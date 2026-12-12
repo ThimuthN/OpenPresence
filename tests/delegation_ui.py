@@ -13,7 +13,7 @@ def source(name):return (ROOT/'web'/name).read_text()
 
 def strip_module(s):return '\n'.join(l for l in s.splitlines() if not l.startswith('import ')).replace('export class','class').replace('export function','function').replace('export async function','async function').replace('export const characters','const characters')
 html=source('index.html').replace('<link rel="stylesheet" href="/assets/style.css">','').replace('<script type="module" src="/assets/app.js"></script>','')
-js='\n'.join(strip_module(source(n)) for n in ['presentation-channel.js','voice-turn.js','speech-segments.js','aster.js','characters.js','app.js'])
+js='\n'.join(strip_module(source(n)) for n in ['presentation-channel.js','voice-turn.js','speech-segments.js','aster.js','characters.js','camera-output.js','app.js'])
 engine=MockClient();meeting=MeetingSession(lambda name:engine)
 with patch('openpresence.app.meeting',meeting),TestClient(app) as client,sync_playwright() as p:
     browser=p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox'])

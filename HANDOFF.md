@@ -1,10 +1,13 @@
-# OpenPresence 0.7.0 — development evidence and continuation
+# OpenPresence 0.8.0 — development evidence and continuation
 
 ## Current checkpoint (supersedes historical notes below)
 
-Optional local Ollama semantic retrieval (keyword default, no persistent vectors, bounded 64 passages); per-meeting four-client review queue with separate transcript scopes and revocation; fix stale meeting draft during async knowledge retrieval; microphone selection; live character studio with explicit expression and voice previews; optional native always-on-top character view; dependency-light stdio MCP bridge tested as a subprocess. Two-column meeting workspace replaces a single tall form. Source files and verification details in `docs/VERIFICATION-0.7.md`.
+Persistent bounded local semantic vector cache, model digest invalidation and index controls; consent-gated curated Ollama downloads; experimental user-side virtual webcam (bundled characters only, no audio routing). See `docs/VERIFICATION-0.8.md` for exact fresh evidence. Restore `OpenPresence-history-v0.8.0.bundle`.
 
-Next priorities: authorized live meeting and GPU/voice benchmarks, direct supported animated meeting camera (not implemented), real third-party MCP interoperability, high-quality original human assets and phoneme timing, persistent semantic index and memory policy, signed Windows release/clean install, optional renderer and native window validation. Keep approval gates. Do not claim fixtures are live integration tests. No public repo created. Restore current Git bundle `OpenPresence-history-v0.7.0.bundle`.
+Next priorities: real GPU/voice/embedding and authorized meeting tests; physical camera driver test via optional setup option 9; supported direct bot camera (not implemented); third-party MCP client testing; full VRM and premium humanoid assets; phoneme timing/full-duplex voice; encrypted storage and retention; installer/clean Windows, overlay/tray/shortcut validation; security/dependency review. No public repository or remote CI run. Keep approval gates and distinguish fixture evidence from physical integration.
+
+## Historical v0.7 notes (superseded where noted above)
+See `docs/VERIFICATION-0.7.md` for prior evidence.
 
 ## Historical v0.6 notes (some limitations superseded above)
 

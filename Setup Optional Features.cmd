@@ -15,7 +15,9 @@ echo 5. PDF and DOCX knowledge import
 echo 6. Local neural voice (Kokoro, CPU; first use downloads weights)
 echo 7. Native desktop window (requires Windows WebView2)
 echo 8. Local semantic search model (optional; requires running Ollama)
-choice /c 12345678 /m "Choose an optional component"
+echo 9. Experimental avatar virtual camera (requires compatible driver separately)
+choice /c 123456789 /m "Choose an optional component"
+if errorlevel 9 goto camera
 if errorlevel 8 goto embeddings
 if errorlevel 7 goto desktop
 if errorlevel 6 goto neural
@@ -62,6 +64,10 @@ if errorlevel 1 (
  goto finish
 )
 ollama pull nomic-embed-text
+goto finish
+:camera
+echo Install a compatible virtual camera driver separately, such as OBS Virtual Camera.
+.venv\Scripts\python.exe -m pip install -r requirements-camera.txt
 :finish
 if errorlevel 1 echo Setup reported an error. See the output above.
 echo Close and restart OpenPresence to detect newly installed components.

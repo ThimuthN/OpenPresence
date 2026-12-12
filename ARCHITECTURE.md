@@ -23,3 +23,8 @@ Rationale: choose minimal dependencies for distribution and protect GPU headroom
 - `delegation.py`: up to four named clients with independent capabilities and review-only queue. `mcp_bridge.py`: core-dependency stdio protocol subset, optional SDK path retained.
 - `run.py`: narrow optional native character window bridge; actual platform validation pending. Character studio moves the existing stage between views rather than duplicating the renderer. Audio input selection is explicit.
 - Meeting draft checks lifecycle before and after asynchronous retrieval. Meeting and character studio layouts prioritize active work and keep non-live previews explicit.
+
+## v0.8 additions
+- `semantic.py` and `library.py`: bounded persistent agent/document/passage vector cache, model digest and content checks, clear generation guard; transient search if digest unavailable. No persisted query vectors or remote embeddings.
+- `model_setup.py`: consent-gated, fixed-loopback, allowlisted Ollama pull stream with bounded progress/completion and single active request.
+- `camera.py` and `web/camera-output.js`: isolated user-side virtual webcam, independent character rendering, fixed RGB frames, owner/session tokens and stale-frame timeout. Optional physical driver unverified; no Joinly bot camera, audio or screen capture.

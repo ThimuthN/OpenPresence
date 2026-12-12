@@ -64,3 +64,61 @@ def test_semantic_no_cloud_fallback(workspace,monkeypatch):
     monkeypatch.setattr(semantic,'EMBED_URL','https://example.org/api/embed')
     with pytest.raises(RuntimeError,match='local'):
         asyncio.run(semantic.retrieve_semantic('default','vehicle'))
+
+
+def test_durable_embeddings_reused_and_deleted(workspace,embed_server,monkeypatch):
+    from openpresence import semantic
+    async def revision(client): return 'a'*64
+    monkeypatch.setattr(semantic,'model_revision',revision,raising=False)
+    first=asyncio.run(semantic.retrieve_semantic('default','vehicle service'))
+    assert first[0]['title']=='Maintenance'
+    assert len([x for x in embed_server if x.startswith('search_document:')])==2
+    embed_server.clear()
+    second=asyncio.run(semantic.retrieve_semantic('default','vehicle repair'))
+    assert second==first
+    assert embed_server==['search_query: vehicle repair']
+    assert semantic.index_status('default')['cached_passages']==2
+    assert semantic.index_status(workspace)['cached_passages']==0
+    library.delete_document('default',first[0]['id'])
+    assert semantic.index_status('default')['cached_passages']==1
+    assert asyncio.run(semantic.retrieve_semantic('default','vehicle repair'))==[]
+
+
+def test_model_revision_and_explicit_clear(workspace,embed_server,monkeypatch):
+    from openpresence import semantic
+    rev=['a'*64]
+    async def revision(client): return rev[0]
+    monkeypatch.setattr(semantic,'model_revision',revision,raising=False)
+    asyncio.run(semantic.retrieve_semantic('default','vehicle service'))
+    rev[0]='b'*64;embed_server.clear()
+    asyncio.run(semantic.retrieve_semantic('default','vehicle service'))
+    assert len([x for x in embed_server if x.startswith('search_document:')])==2
+    semantic.clear_index('default')
+    assert semantic.index_status('default')['cached_passages']==0
+    embed_server.clear()
+    asyncio.run(semantic.retrieve_semantic('default','vehicle service'))
+    assert len([x for x in embed_server if x.startswith('search_document:')])==2
+
+
+def test_clear_during_embedding_does_not_repopulate(workspace,embed_server,monkeypatch):
+    from openpresence import semantic
+    async def revision(client): return 'a'*64
+    monkeypatch.setattr(semantic,'model_revision',revision,raising=False)
+    original=semantic.embed
+    async def slow(client,texts,last=False):
+        vectors=await original(client,texts,last)
+        semantic.clear_index('default')
+        return vectors
+    monkeypatch.setattr(semantic,'embed',slow)
+    asyncio.run(semantic.retrieve_semantic('default','vehicle service'))
+    assert semantic.index_status('default')['cached_passages']==0
+
+
+def test_index_controls_require_owner(workspace):
+    with TestClient(app) as client:
+        assert client.get('/api/agents/default/semantic-index').status_code==403
+        headers={'x-op-token':TOKEN}
+        r=client.get('/api/agents/default/semantic-index',headers=headers)
+        assert r.status_code==200 and r.json()['total_passages']==2
+        assert client.delete('/api/agents/default/semantic-index',headers=headers).status_code==200
+        assert client.get('/api/agents/missing/semantic-index',headers=headers).status_code==404

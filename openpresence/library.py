@@ -27,10 +27,13 @@ def db():
     try:
         conn.row_factory = sqlite3.Row
         conn.execute('PRAGMA foreign_keys=ON')
+        conn.execute('PRAGMA secure_delete=ON')
         conn.executescript('''CREATE TABLE IF NOT EXISTS agents(id TEXT PRIMARY KEY,name TEXT NOT NULL,personality TEXT NOT NULL,avatar TEXT NOT NULL,accent TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY,agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,title TEXT NOT NULL,body TEXT NOT NULL,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
         CREATE INDEX IF NOT EXISTS documents_agent ON documents(agent_id);
-        CREATE TABLE IF NOT EXISTS conversations(agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE, messages TEXT NOT NULL, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);''')
+        CREATE TABLE IF NOT EXISTS conversations(agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE, messages TEXT NOT NULL, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+        CREATE TABLE IF NOT EXISTS semantic_state(agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE, generation INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS semantic_vectors(doc_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE, offset INTEGER NOT NULL, revision TEXT NOT NULL, content_hash TEXT NOT NULL, vector BLOB NOT NULL, PRIMARY KEY(doc_id,offset));''')
         conn.execute('INSERT OR IGNORE INTO agents VALUES(?,?,?,?,?)',(DEFAULT_AGENT,'Nova','Warm, thoughtful and concise.','nova','#a9f5c2'))
         yield conn
         conn.commit()

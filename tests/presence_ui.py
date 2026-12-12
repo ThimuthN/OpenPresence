@@ -14,7 +14,7 @@ def strip_module(source):
     return '\n'.join(line for line in source.splitlines() if not line.startswith('import ')).replace('export class','class').replace('export function','function').replace('export async function','async function').replace('export const characters','const characters')
 
 html=content('index.html').replace('<link rel="stylesheet" href="/assets/style.css">','').replace('<script type="module" src="/assets/app.js"></script>','')
-js='\n'.join(strip_module(content(n)) for n in ['presentation-channel.js','voice-turn.js','speech-segments.js','aster.js','characters.js','app.js'])
+js='\n'.join(strip_module(content(n)) for n in ['presentation-channel.js','voice-turn.js','speech-segments.js','aster.js','characters.js','camera-output.js','app.js'])
 presence_html=content('presence.html').replace('<link rel="stylesheet" href="/assets/style.css">','').replace('<link rel="stylesheet" href="/assets/presence.css">','').replace('<script type="module" src="/assets/presence.js"></script>','')
 voice=base64.b64encode(synthesize('This is a real system voice. The companion is speaking with synchronized mouth movement.')).decode()
 with sync_playwright() as p:

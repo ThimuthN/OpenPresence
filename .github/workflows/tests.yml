@@ -24,6 +24,7 @@ jobs:
       - run: node --check web/aster.js
       - run: node --check avatar/vrm.js
       - run: node --check web/presence.js
+      - run: node --check web/camera-output.js
       - run: node --test tests/speech_segments.test.js tests/voice_turn.test.js tests/presentation.test.js
       - if: runner.os == 'Linux'
         name: Install Chromium test runner
@@ -41,3 +42,4 @@ jobs:
           python tests/voice_ui.py
           python tests/delegation_ui.py
           python tests/presence_ui.py
+          python tests/camera_ui.py

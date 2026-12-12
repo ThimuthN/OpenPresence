@@ -1,4 +1,4 @@
-# Acceptance gates — v0.7.0
+# Acceptance gates — v0.8.0
 
 ## Verified with real code or controlled fixtures
 - [x] Core loopback HTTP and local-only security checks.
@@ -23,12 +23,16 @@
 - [x] Microphone selection in synthetic browser recording, live character previews and native character-window contract fixture.
 - [x] Stale meeting draft race during knowledge retrieval.
 
+- [x] Durable agent-scoped semantic vector cache, model-revision invalidation, clear/delete and concurrent-clear tests (controlled HTTP embedding fixture).
+- [x] Local model-download API allowlist, consent, streamed progress and completion tests (controlled Ollama HTTP fixture).
+- [x] Chromium avatar RGB compositor through authenticated backend to controlled camera sink; consent, stop, stale frames and session boundaries.
+
 ## Open release gates
 - [ ] Real GPU/CPU model inference benchmark, memory/latency and OOM recovery on target hardware.
 - [ ] Real local neural voice and faster-whisper; physical microphone and real neural/LLM tests, full-duplex streaming STT and natural barge-in, physical device selection.
 - [ ] Full external VRM renderer, official asset validation, phoneme timing, more refined customizable human avatars, GPU/CPU benchmarks.
-- [ ] Authorized live Google Meet, Zoom and Teams admission/transcript/speech/chat/mute/leave tests; supported animated camera output.
-- [ ] Actual third-party MCP interoperability, broader least-privilege integrations, real semantic model and durable index, memory retention, multi-agent speaking coordination, human approvals for all tool actions.
+- [ ] Authorized live Google Meet, Zoom and Teams admission/transcript/speech/chat/mute/leave tests; physical virtual camera compatibility and direct animated bot camera transport.
+- [ ] Actual third-party MCP interoperability, broader least-privilege integrations, real semantic model and index performance, memory retention, multi-agent speaking coordination, human approvals for all tool actions.
 - [ ] Actual native Windows UI, verified portable EXE and per-user Inno Setup installer, optional dependency/model onboarding, actual native overlay/tray/shortcut controls, cross-platform release.
 - [ ] Full keyboard, contrast, assistive-tech, responsive, performance, real browser-server and security audit.
 - [ ] Dependency lockfiles, supply-chain and model/asset license review, signed release. Remote CI not run yet.

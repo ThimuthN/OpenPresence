@@ -1,3 +1,4 @@
+import {CameraRenderer} from './camera-output.js';
 import {characters} from './characters.js';
 import {loadAster} from './aster.js';
 import {SpeechQueue} from './speech-segments.js';
@@ -14,7 +15,7 @@ let previewExpression='neutral';
 function clearExpression(){previewExpression='neutral';$('stage').dataset.preview='neutral';for(const b of document.querySelectorAll('[data-expression]'))b.setAttribute('aria-pressed',String(b.dataset.expression==='neutral'));if(state==='idle'){$('stage').dataset.state='idle';$('stageStatus').textContent=stateLabels.idle;}}
 function moveCharacterStage(page){if(page==='studio')$('studioStageMount').append($('stage'));else if($('stage').parentElement!==$('companion'))$('companion').prepend($('stage'));clearExpression();}
 const headings={companion:'Companion',studio:'Character studio',engine:'AI engine',meetings:'Meetings',knowledge:'Knowledge'};
-for(const b of document.querySelectorAll('[data-page]'))b.addEventListener('click',()=>{for(const p of document.querySelectorAll('.page'))p.hidden=p.id!==b.dataset.page;for(const n of document.querySelectorAll('.nav')){n.classList.toggle('active',n===b);if(n===b)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current')};$('heading').textContent=headings[b.dataset.page];$('crumb').textContent=b.dataset.page.toUpperCase();moveCharacterStage(b.dataset.page)});
+for(const b of document.querySelectorAll('[data-page]'))b.addEventListener('click',()=>{for(const p of document.querySelectorAll('.page'))p.hidden=p.id!==b.dataset.page;for(const n of document.querySelectorAll('.nav')){n.classList.toggle('active',n===b);if(n===b)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current')};$('heading').textContent=headings[b.dataset.page];$('crumb').textContent=b.dataset.page.toUpperCase();moveCharacterStage(b.dataset.page);if(b.dataset.page==='knowledge')refreshSemanticIndex()});
 let token='', session, history=[], controller=null, epoch=0, audioContext=null, source=null, analyser=null, recorder=null, micStream=null, chunks=[], state='idle', vrm=null, recordTimer=null, pendingHistory=null, speechQueue=null;
 let handsFree=false, voiceTimer=null, micNode=null, micMeter=null;
 let lastDestination=null, restoredHistory=false;
@@ -122,13 +123,53 @@ function publishPresentation(){
   try{presentationChannel.postMessage(presentationFrame({character:config.character,name:$('name').value,accent:$('accent').value,state:visualState,mouth,reduced:$('reduceMotion').checked}));}catch{closePresentation()}
 }
 function animate(){let target=0;if(analyser&&state==='speaking'){analyser.getByteTimeDomainData(samples);let total=0;for(const v of samples)total+=((v-128)/128)**2;target=Math.min(1,Math.sqrt(total/samples.length)*5)}const expression=state==='idle'?previewExpression:'neutral';if(expression==='surprised')target=.7;openness+=(target-openness)*.32;const path=expression==='happy'?'M162 182 Q180 205 198 182':`M166 184 Q180 ${190+openness*28} 194 184 Q180 ${183-openness*10} 166 184`;$('mouth')?.setAttribute('d',path);$('mouth')?.setAttribute('fill',openness>.07?(config.character==='miso'?'#4d3833':'var(--accent)'):'none');const visualState=['listening','thinking'].includes(expression)?expression:state;vrm?.update(visualState,openness,$('reduceMotion').checked,expression);requestAnimationFrame(animate)}animate();
-let avatarEpoch=0;
-async function importAvatar(file){const revision=++avatarEpoch;if(!file)return;if(file.size>50*1024*1024){$('vrmStatus').textContent='Model exceeds 50 MB.';return}try{const mod=await import('/assets/vendor/vrm.js');const candidate=await mod.loadAvatar(file,$('avatarMount'));if(revision!==avatarEpoch){candidate.dispose();return}vrm?.dispose();vrm=candidate;$('character').setAttribute('hidden','');$('vrmStatus').textContent='Character loaded. Return to Companion to see it.'}catch(e){$('vrmStatus').textContent='Could not load VRM. Install optional renderer or check model compatibility.'}}
+let avatarEpoch=0, importedAvatar=false;
+async function importAvatar(file){const revision=++avatarEpoch;if(!file)return;if(file.size>50*1024*1024){$('vrmStatus').textContent='Model exceeds 50 MB.';return}try{const mod=await import('/assets/vendor/vrm.js');const candidate=await mod.loadAvatar(file,$('avatarMount'));if(revision!==avatarEpoch){candidate.dispose();return}vrm?.dispose();vrm=candidate;importedAvatar=true;if(cameraJob)void stopAvatarCamera('Imported avatars are not supported by camera output.');$('character').setAttribute('hidden','');$('vrmStatus').textContent='Character loaded. Return to Companion to see it.'}catch(e){$('vrmStatus').textContent='Could not load VRM. Install optional renderer or check model compatibility.'}}
 $('vrmFile').addEventListener('change',()=>importAvatar($('vrmFile').files[0]));
-async function selectAster(){const revision=++avatarEpoch;$('vrmStatus').textContent='Loading the bundled 3D character…';try{const r=await fetch('/assets/characters/aster.vrm');if(!r.ok)throw Error('Bundled character is unavailable.');const candidate=await loadAster(await r.blob(),$('avatarMount'));if(revision!==avatarEpoch){candidate.dispose();return}vrm?.dispose();vrm=candidate;config.character='aster';$('character').setAttribute('hidden','');$('stage').dataset.character='aster';for(const b of document.querySelectorAll('[data-avatar]'))b.setAttribute('aria-pressed','false');$('asterAvatar').setAttribute('aria-pressed','true');$('vrmStatus').textContent='Aster loaded with the built-in 3D renderer. Preview it here or return to Companion.';save()}catch(e){if(revision===avatarEpoch)$('vrmStatus').textContent=e.message}}
+async function selectAster(){const revision=++avatarEpoch;$('vrmStatus').textContent='Loading the bundled 3D character…';try{const r=await fetch('/assets/characters/aster.vrm');if(!r.ok)throw Error('Bundled character is unavailable.');const candidate=await loadAster(await r.blob(),$('avatarMount'));if(revision!==avatarEpoch){candidate.dispose();return}vrm?.dispose();vrm=candidate;importedAvatar=false;config.character='aster';$('character').setAttribute('hidden','');$('stage').dataset.character='aster';for(const b of document.querySelectorAll('[data-avatar]'))b.setAttribute('aria-pressed','false');$('asterAvatar').setAttribute('aria-pressed','true');$('vrmStatus').textContent='Aster loaded with the built-in 3D renderer. Preview it here or return to Companion.';save()}catch(e){if(revision===avatarEpoch)$('vrmStatus').textContent=e.message}}
 $('asterAvatar').addEventListener('click',selectAster);
 const originalCharacter=$('character').innerHTML;
-function chooseCharacter(name){if(name==='aster'){selectAster();return}avatarEpoch++;$('asterAvatar').setAttribute('aria-pressed','false');vrm?.dispose();vrm=null;$('character').removeAttribute('hidden');$('character').innerHTML=characters[name]||originalCharacter;$('stage').dataset.character=name;config.character=name;$('vrmFile').value='';$('vrmStatus').textContent='Bundled character active.';for(const b of document.querySelectorAll('[data-avatar]'))b.setAttribute('aria-pressed',String(b.dataset.avatar===name));save()}
+// Avatar camera is independent of microphone, meeting bot and desktop capture.
+let cameraJob=null;
+function cameraControls(active){
+  $('startCamera').disabled=active;$('stopCamera').disabled=!active;$('cameraStopGlobal').hidden=!active;
+}
+async function stopAvatarCamera(message='Camera stopped.'){
+  const job=cameraJob;if(!job)return;
+  cameraJob=null;clearTimeout(job.timer);job.abort.abort();job.renderer?.dispose();cameraControls(false);
+  $('cameraStatus').textContent=job.sid?'Stopping camera…':message;
+  if(job.sid){try{const r=await fetch('/api/camera/stop',{method:'POST',headers:{...headers(),'x-op-camera':job.sid},keepalive:true});if(!r.ok)throw Error('Stop not confirmed.');const d=await r.json();if(!cameraJob)$('cameraStatus').textContent=d.state==='idle'?message:(d.message||'Stop not confirmed. Check the virtual camera.');}catch{if(!cameraJob)$('cameraStatus').textContent='Frame transmission stopped; driver closure not confirmed. Check the virtual camera or restart OpenPresence.';}}
+}
+async function cameraTick(job){
+  if(cameraJob!==job)return;
+  try{
+    if(importedAvatar)throw Error('Choose a bundled avatar for camera output.');
+    const frame=presentationFrame({character:config.character,name:$('name').value,accent:$('accent').value,state:state==='idle'&&meetingState==='speaking'?'meeting-speaking':state,mouth:openness,reduced:$('reduceMotion').checked});
+    const pixels=await job.renderer.render(frame);if(cameraJob!==job)return;
+    const r=await fetch('/api/camera/frame',{method:'POST',headers:{'Content-Type':'application/octet-stream','x-op-token':token,'x-op-camera':job.sid},body:pixels,signal:job.abort.signal});
+    if(!r.ok)throw Error('Avatar camera stopped accepting frames. Check the driver and restart camera output.');
+    if(cameraJob===job)job.timer=setTimeout(()=>cameraTick(job),100);
+  }catch(e){if(cameraJob===job)await stopAvatarCamera(e.message);}
+}
+$('startCamera').addEventListener('click',async()=>{
+  if(cameraJob||!token)return;
+  if(importedAvatar){$('cameraStatus').textContent='Choose a bundled avatar for camera output.';return;}
+  if(!confirm('Start an AI-labelled avatar video on this computer’s virtual camera? Other apps that select this camera can see the character. No desktop, microphone or chat is captured.'))return;
+  const job={abort:new AbortController(),sid:null,renderer:null,timer:null};cameraJob=job;cameraControls(true);$('cameraStatus').textContent='Starting the virtual camera…';
+  try{
+    const r=await fetch('/api/camera/start',{method:'POST',headers:headers(),body:JSON.stringify({consent:true}),signal:job.abort.signal});
+    const d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'Virtual camera unavailable.');
+    if(cameraJob!==job){if(d.session)void fetch('/api/camera/stop',{method:'POST',headers:{...headers(),'x-op-camera':d.session}}).catch(()=>{});return;}
+    if(typeof d.session==='string')job.sid=d.session;
+    if(!job.sid||d.width!==640||d.height!==360)throw Error('Unexpected virtual camera response.');
+    job.renderer=new CameraRenderer({original:originalCharacter,characters,loadAster,width:d.width,height:d.height});
+    $('cameraStatus').textContent=`Avatar video active on ${d.device||'the virtual camera'}. Choose this camera in your own meeting application. Audio is not routed.`;void cameraTick(job);
+  }catch(e){if(cameraJob===job)await stopAvatarCamera(e.message);}
+});
+$('stopCamera').addEventListener('click',()=>void stopAvatarCamera());$('cameraStopGlobal').addEventListener('click',()=>void stopAvatarCamera());
+window.addEventListener('pagehide',()=>void stopAvatarCamera());
+
+function chooseCharacter(name){if(name==='aster'){selectAster();return}avatarEpoch++;importedAvatar=false;$('asterAvatar').setAttribute('aria-pressed','false');vrm?.dispose();vrm=null;$('character').removeAttribute('hidden');$('character').innerHTML=characters[name]||originalCharacter;$('stage').dataset.character=name;config.character=name;$('vrmFile').value='';$('vrmStatus').textContent='Bundled character active.';for(const b of document.querySelectorAll('[data-avatar]'))b.setAttribute('aria-pressed',String(b.dataset.avatar===name));save()}
 for(const b of document.querySelectorAll('[data-avatar]'))b.addEventListener('click',()=>chooseCharacter(b.dataset.avatar));
 $('resetAvatar').addEventListener('click',()=>chooseCharacter(config.character||'nova'));chooseCharacter(['nova','orbit','miso','aster'].includes(config.character)?config.character:'nova');
 init().then(()=>{refreshMeeting();loadProfiles();meetingPoll=setInterval(refreshMeeting,2500)});
@@ -154,12 +195,72 @@ $('speakMeeting').addEventListener('click',()=>meetingAction(async current=>{con
 $('diagnose').addEventListener('click',async()=>{const el=$('diagnose');el.disabled=true;$('diagnosticText').textContent='Checking local hardware and runtimes…';try{const r=await fetch('/api/diagnostics',{headers:headers()});if(!r.ok)throw Error('Could not check local capabilities');const d=await r.json();$('diagnosticText').textContent=`${d.os} · ${d.gpus.map(g=>g.name+' ('+Math.round(g.vram_mib/1024)+' GB)').join(', ')||'No NVIDIA GPU reported'} · Ollama ${d.ollama_running?'running':'not detected'} · 3D renderer ${d.vrm_renderer?'installed':'optional'} · Meeting client ${d.meeting_client?'installed':'optional'}. Suggested model: ${d.recommended_model}.`;const list=$('availableModels');list.replaceChildren(new Option('Choose an installed Ollama model',''));for(const m of d.models)list.append(new Option(m,m));list.hidden=!d.models.length}catch(e){$('diagnosticText').textContent=e.message}finally{el.disabled=false}});
 $('availableModels').addEventListener('change',()=>{if(!$('availableModels').value)return;$('provider').value='ollama';$('endpoint').value='http://127.0.0.1:11434';$('model').value=$('availableModels').value;save()});
 
+// Explicit local model onboarding. Progress is for the current layer, not a fake total.
+let modelPullController=null;
+$('pullModel').addEventListener('click',async()=>{
+  if(modelPullController||!token)return;
+  if(state!=='idle'||!['idle','error'].includes(meetingState)){ $('pullStatus').textContent='Finish the conversation or leave the meeting before downloading a model.';return; }
+  const model=$('downloadModel').value;
+  if(!confirm(`Download ${model} through your local Ollama installation? This uses internet bandwidth and disk space.`))return;
+  const job=new AbortController();modelPullController=job;
+  const progress=$('pullProgress'),status=$('pullStatus');
+  $('pullModel').disabled=true;$('downloadModel').disabled=true;$('cancelPull').disabled=false;
+  progress.hidden=false;progress.removeAttribute('value');status.textContent='Contacting local Ollama…';
+  let completed=false;
+  try{
+    const response=await fetch('/api/models/pull',{method:'POST',headers:headers(),body:JSON.stringify({model,consent:true}),signal:job.signal});
+    if(!response.ok)throw Error('Download request failed. Check the local runtime.');
+    const reader=response.body.getReader(),decoder=new TextDecoder();let pending='';
+    const handle=line=>{
+      if(!line.trim())return;
+      const event=JSON.parse(line);
+      if(event.error)throw Error(event.error);
+      if(event.done){completed=true;progress.value=100;return;}
+      if(event.status)status.textContent=event.status;
+      if(Number.isFinite(event.total)&&event.total>0&&Number.isFinite(event.completed)){
+        progress.value=Math.max(0,Math.min(100,100*event.completed/event.total));
+        status.textContent=`Downloading current layer: ${Math.floor(progress.value)}%`;
+      }else progress.removeAttribute('value');
+    };
+    while(true){const {value,done}=await reader.read();if(done)break;if(job.signal.aborted)return;pending+=decoder.decode(value,{stream:true});const lines=pending.split('\n');pending=lines.pop();for(const line of lines)handle(line);}
+    pending+=decoder.decode();if(pending.trim())handle(pending);
+    if(job.signal.aborted)return;
+    if(!completed)throw Error('Download was not confirmed. Check installed models.');
+    status.textContent=`${model} downloaded. Select it from installed models or enable semantic search in AI engine settings.`;
+    $('diagnose').click();
+  }catch(e){if(!job.signal.aborted)status.textContent=e.message;}
+  finally{if(modelPullController===job){modelPullController=null;$('pullModel').disabled=false;$('downloadModel').disabled=false;$('cancelPull').disabled=true;if(!completed)progress.hidden=true;}}
+});
+$('cancelPull').addEventListener('click',()=>{
+  if(!modelPullController)return;
+  modelPullController.abort();$('pullStatus').textContent='Stopped tracking. Ollama may continue downloading in the background; check installed models before retrying.';
+});
+
+
 // Local profiles and per-agent knowledge. No credentials or transcripts are stored here.
 let activeAgent='default', profiles=[], profileBusy=false, documentBusy=false;
 async function libraryRequest(path,method='GET',body){const r=await fetch('/api/agents'+path,{method,headers:headers(),...(body?{body:JSON.stringify(body)}:{})});const data=await r.json();if(!r.ok)throw Error(typeof data.detail==='string'?data.detail:'Library request failed.');return data}
 function profileFields(){return {name:$('name').value.trim()||'Nova',personality:$('personality').value,avatar:['nova','orbit','miso','aster'].includes(config.character)?config.character:'nova',accent:$('accent').value}}
 function profileMessage(t){$('profileStatus').textContent=t}
 function knowledgeMessage(t){$('knowledgeStatus').textContent=t}
+let indexRequest=0;
+async function refreshSemanticIndex(){
+  if(!token)return;
+  const agent=activeAgent,request=++indexRequest;
+  try{
+    const d=await libraryRequest('/'+agent+'/semantic-index');
+    if(agent!==activeAgent||request!==indexRequest)return;
+    if(!Number.isInteger(d.cached_passages)||!Number.isInteger(d.total_passages))throw Error('Index status unavailable.');
+    $('indexStatus').textContent=d.total_passages>d.limit?`Library has ${d.total_passages} passages; semantic search supports up to ${d.limit}. Use keyword search or split the library.`:`${d.cached_passages} of ${d.total_passages} document passages cached. Model compatibility is checked on the next search.`;
+    $('clearIndex').disabled=!d.cached_passages;
+  }catch(e){if(agent===activeAgent&&request===indexRequest){$('indexStatus').textContent='Index status unavailable. Refresh to retry.';$('clearIndex').disabled=true;}}
+}
+$('refreshIndex').addEventListener('click',refreshSemanticIndex);
+$('clearIndex').addEventListener('click',()=>documentAction(async()=>{
+  if(!confirm('Clear this agent’s cached document vectors? The original documents will stay in the library.'))return;
+  await libraryRequest('/'+activeAgent+'/semantic-index','DELETE');await refreshSemanticIndex();knowledgeMessage('Cached vectors cleared.');
+}));
+
 function renderProfiles(){const select=$('profileSelect');select.replaceChildren();for(const p of profiles)select.add(new Option(p.name,p.id));select.value=activeAgent;$('deleteProfile').disabled=activeAgent==='default';$('libraryAgent').textContent=profiles.find(p=>p.id===activeAgent)?.name||$('name').value}
 async function loadProfiles(){if(!token)return;try{const data=await libraryRequest('');if(!Array.isArray(data))throw Error('Local profiles unavailable.');profiles=data;let remembered=null;try{remembered=localStorage.getItem('op.agent')}catch{}activeAgent=profiles.some(p=>p.id===remembered)?remembered:'default';if(!remembered&&hadLegacyConfig){const current=profileFields();if(profiles.length===1&&profiles[0].name==='Nova')profiles[0]=await libraryRequest('/default','PUT',current)}renderProfiles();const p=profiles.find(p=>p.id===activeAgent);if(p)applyProfile(p,false);profileMessage('Saved locally on this computer.');await loadDocuments()}catch(e){profileMessage(e.message)}}
 function applyProfile(p,reset=true){$('memoryStatus').textContent='';if(reset){stop();history=[];restoredHistory=false;$('messages').replaceChildren();$('documentTitle').value='';$('documentBody').value='';$('knowledgeFile').value='';$('documentList').replaceChildren();$('useKnowledge').checked=false;document.getElementById('meetingReply').value='';$('meetingSources').textContent='';$('meetingKnowledge').checked=false;document.getElementById('meetingTranscript').textContent='No transcript loaded.'}activeAgent=p.id;$('name').value=p.name;if(reset)addMessage('assistant','Ready when you are.');$('personality').value=p.personality;$('accent').value=p.accent;chooseCharacter(p.avatar);save();try{localStorage.setItem('op.agent',activeAgent)}catch{}renderProfiles()}
@@ -168,7 +269,7 @@ $('profileSelect').addEventListener('change',()=>{const target=$('profileSelect'
 $('saveProfile').addEventListener('click',()=>profileAction(async()=>{const p=await libraryRequest('/'+activeAgent,'PUT',profileFields());profiles=profiles.map(x=>x.id===p.id?p:x);profileMessage('Profile saved.');renderProfiles()}));
 $('newProfile').addEventListener('click',()=>profileAction(async()=>{const p=await libraryRequest('','POST',{name:'New companion',personality:'Warm, thoughtful and concise.',avatar:'nova',accent:'#a9f5c2'});profiles.push(p);applyProfile(p);await loadDocuments();profileMessage('New agent created. Customize and save its identity.')}));
 $('deleteProfile').addEventListener('click',()=>profileAction(async()=>{if(activeAgent==='default'||!confirm('Delete this agent, its saved chat and all its local knowledge?'))return;await libraryRequest('/'+activeAgent,'DELETE');profiles=profiles.filter(x=>x.id!==activeAgent);applyProfile(profiles.find(x=>x.id==='default'));await loadDocuments();profileMessage('Agent deleted.')}));
-async function loadDocuments(){const agent=activeAgent;try{const docs=await libraryRequest('/'+agent+'/documents');if(agent!==activeAgent)return;const list=$('documentList');list.replaceChildren();$('documentCount').textContent=docs.length+' document'+(docs.length===1?'':'s');if(!docs.length){const empty=document.createElement('p');empty.className='hint';empty.textContent='Your library is empty. Add something you want this agent to know.';list.append(empty)}for(const d of docs){const row=document.createElement('div');row.className='document-row';const title=document.createElement('div');const strong=document.createElement('strong');strong.textContent=d.title;const small=document.createElement('small');small.textContent=d.characters.toLocaleString()+' characters';title.append(strong,small);const del=document.createElement('button');del.className='quiet';del.textContent='Remove';del.addEventListener('click',()=>documentAction(async()=>{if(agent!==activeAgent||!confirm('Remove this document?'))return;await libraryRequest('/'+agent+'/documents/'+d.id,'DELETE');await loadDocuments();knowledgeMessage('Document removed.')}));row.append(title,del);list.append(row)}}catch(e){if(agent===activeAgent)knowledgeMessage(e.message)}}
+async function loadDocuments(){const agent=activeAgent;try{const docs=await libraryRequest('/'+agent+'/documents');if(agent!==activeAgent)return;const list=$('documentList');list.replaceChildren();$('documentCount').textContent=docs.length+' document'+(docs.length===1?'':'s');if(!docs.length){const empty=document.createElement('p');empty.className='hint';empty.textContent='Your library is empty. Add something you want this agent to know.';list.append(empty)}for(const d of docs){const row=document.createElement('div');row.className='document-row';const title=document.createElement('div');const strong=document.createElement('strong');strong.textContent=d.title;const small=document.createElement('small');small.textContent=d.characters.toLocaleString()+' characters';title.append(strong,small);const del=document.createElement('button');del.className='quiet';del.textContent='Remove';del.addEventListener('click',()=>documentAction(async()=>{if(agent!==activeAgent||!confirm('Remove this document?'))return;await libraryRequest('/'+agent+'/documents/'+d.id,'DELETE');await loadDocuments();knowledgeMessage('Document removed.')}));row.append(title,del);list.append(row)}await refreshSemanticIndex()}catch(e){if(agent===activeAgent)knowledgeMessage(e.message)}}
 async function documentAction(fn){if(documentBusy||profileBusy||!token)return;documentBusy=true;$('addDocument').disabled=true;try{await fn()}catch(e){knowledgeMessage(e.message)}finally{documentBusy=false;$('addDocument').disabled=false}}
 $('knowledgeFile').addEventListener('change',async()=>{const f=$('knowledgeFile').files[0];if(!f||documentBusy||profileBusy)return;const agent=activeAgent;if(!/\.(txt|md|pdf|docx)$/i.test(f.name)||f.size>5000000){knowledgeMessage('Choose a TXT, Markdown, PDF or DOCX file under 5 MB.');return}await documentAction(async()=>{knowledgeMessage('Extracting text locally…');let text,title=f.name.slice(0,180);if(/\.(txt|md)$/i.test(f.name)){text=await f.text();if(text.length>200000)throw Error('Maximum 200,000 characters.')}else{const data=new FormData();data.append('document',f);const r=await fetch('/api/documents/preview',{method:'POST',headers:{'x-op-token':token},body:data});const d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'Could not extract document.');text=d.body;title=d.title}if(activeAgent!==agent)return;$('documentTitle').value=title;$('documentBody').value=text;knowledgeMessage('Review the extracted text, then add it to this agent.');})});
 $('addDocument').addEventListener('click',()=>documentAction(async()=>{const title=$('documentTitle').value.trim(),body=$('documentBody').value.trim();if(!title||!body)throw Error('Add a title and document text.');await libraryRequest('/'+activeAgent+'/documents','POST',{title,body});$('documentTitle').value='';$('documentBody').value='';$('knowledgeFile').value='';await loadDocuments();knowledgeMessage('Saved to this agent’s library.')}));

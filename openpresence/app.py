@@ -16,7 +16,9 @@ from . import __version__
 from .providers import stream_answer, validate_endpoint
 from .voice import voice_available, synthesize, transcribe
 from .diagnostics import diagnostics
-from . import library
+from . import library, semantic, model_setup
+from .camera import CameraOutput, FRAME_BYTES
+camera_output = CameraOutput()
 from .semantic import retrieve as retrieve_knowledge
 from .documents import preview_document, MAX_UPLOAD
 
@@ -29,6 +31,7 @@ if len(BOOTSTRAP_TOKEN) < 32 or len(BOOTSTRAP_TOKEN) > 128 or not all(c.isascii(
 async def lifespan(app):
     yield
     await meeting.stop()
+    await asyncio.to_thread(camera_output.stop)
 
 app = FastAPI(title='OpenPresence', version=__version__, docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 
@@ -92,6 +95,52 @@ async def session(request:Request):
 @app.get('/api/diagnostics', dependencies=[Depends(authorized)])
 async def diagnose():
     return await diagnostics(ROOT)
+
+class ModelPull(BaseModel):
+    model: Literal['qwen3:1.7b','qwen3:4b','nomic-embed-text']
+    consent: bool = False
+
+@app.post('/api/models/pull', dependencies=[Depends(authorized)])
+async def model_pull(data:ModelPull):
+    if not data.consent:
+        raise HTTPException(400,'Approve the model download first.')
+    async def events():
+        try:
+            async for event in model_setup.pull_model(data.model):
+                yield json.dumps(event)+'\n'
+        except (ValueError,RuntimeError) as exc:
+            yield json.dumps({'error':str(exc)})+'\n'
+    return StreamingResponse(events(),media_type='application/x-ndjson')
+
+class CameraStart(BaseModel):
+    consent: bool = False
+
+@app.get('/api/camera/status',dependencies=[Depends(authorized)])
+def camera_status():
+    return {**camera_output.status(),'runtime_installed':importlib.util.find_spec('pyvirtualcam') is not None}
+
+@app.post('/api/camera/start',dependencies=[Depends(authorized)])
+def camera_start(data:CameraStart):
+    if not data.consent:raise HTTPException(400,'Approve virtual camera output first.')
+    try:return camera_output.start()
+    except RuntimeError as exc:raise HTTPException(409,str(exc)) from None
+
+@app.post('/api/camera/frame',dependencies=[Depends(authorized)])
+async def camera_frame(request:Request):
+    raw=bytearray()
+    async for chunk in request.stream():
+        if len(raw)+len(chunk)>FRAME_BYTES:raise HTTPException(413,'Frame exceeds RGB size limit.')
+        raw.extend(chunk)
+    try:camera_output.frame(request.headers.get('x-op-camera',''),bytes(raw));return {'accepted':True}
+    except ValueError as exc:raise HTTPException(400,str(exc)) from None
+    except RuntimeError as exc:raise HTTPException(409,str(exc)) from None
+
+@app.post('/api/camera/stop',dependencies=[Depends(authorized)])
+def camera_stop(request:Request):
+    sid=request.headers.get('x-op-camera','')
+    if not sid:raise HTTPException(409,'Camera session is not active.')
+    try:return camera_output.stop(sid)
+    except RuntimeError as exc:raise HTTPException(409,str(exc)) from None
 
 @app.post('/api/chat', dependencies=[Depends(authorized)])
 async def chat(data: Chat):
@@ -191,6 +240,16 @@ def conversation_save(agent_id:str,data:ConversationSnapshot):
 @app.delete('/api/agents/{agent_id}/conversation',dependencies=[Depends(authorized)])
 def conversation_delete(agent_id:str):
     try:library.delete_conversation(agent_id);return {'deleted':True}
+    except KeyError:raise HTTPException(404,'Agent not found.') from None
+
+@app.get('/api/agents/{agent_id}/semantic-index',dependencies=[Depends(authorized)])
+def semantic_status(agent_id:str):
+    try:return semantic.index_status(agent_id)
+    except KeyError:raise HTTPException(404,'Agent not found.') from None
+
+@app.delete('/api/agents/{agent_id}/semantic-index',dependencies=[Depends(authorized)])
+def semantic_clear(agent_id:str):
+    try:return semantic.clear_index(agent_id)
     except KeyError:raise HTTPException(404,'Agent not found.') from None
 
 @app.get('/api/agents/{agent_id}/documents',dependencies=[Depends(authorized)])
