@@ -1,4 +1,4 @@
-# OpenPresence · 0.3.0 developer preview
+# OpenPresence · 0.4.0 developer preview
 
 A local-first animated personal AI companion. This is an executable source checkpoint, not a production release. It has an actual streaming backend, OS speech synthesis, optional push-to-talk local STT, an animated character studio, and an experimental Joinly meeting adapter. No account, central GPU or paid API required for the local configuration.
 
@@ -43,3 +43,13 @@ node --check avatar/vrm.js
 Optional Playwright checks (install playwright and Chromium first): `python -m playwright install chromium`. Set `CHROMIUM_PATH` to the actual Chromium executable if needed. Run `python tests/browser_smoke.py` to test the real local server; on Linux `PYTHONPATH=. python tests/offline_ui.py` tests the UI with controlled API fixtures and a real OS-generated WAV. The latter does not prove live meeting or model compatibility. `OP_SCREENSHOT` can capture the initial UI.
 
 See HANDOFF.md for exact verification, limitations and next tasks, SECURITY.md for trust assumptions, and ACCEPTANCE.md for readiness gates.
+
+## Local profiles and knowledge (v0.4)
+
+Create or switch identities in Character Studio; click Save profile to persist changes. In Knowledge, add plain text/Markdown or pasted notes (maximum 200,000 characters per document). Select **Include this agent’s knowledge** in the companion or meeting draft screen to retrieve up to three relevant excerpts using lexical ranking. Review reference excerpts and any private facts before approving meeting speech. External inference requires explicit opt-in and separate approval to share knowledge or transcripts. The library is stored locally in SQLite, not encrypted at rest. Conversations and credentials are not stored in the database. Deleting a document is not forensic erasure.
+
+The database defaults to `%LOCALAPPDATA%/OpenPresence/library.sqlite3` (Windows) or `~/.local/share/OpenPresence/library.sqlite3` (Linux); set `OPENPRESENCE_DB` to choose another path.
+
+### Git history and regression tests
+
+A separate Git bundle preserves the baseline and subsequent checkpoint. `git clone OpenPresence-history-v0.4.0.bundle OpenPresence` restores the source and history. The included GitHub Actions workflow is not remotely verified. Run `python -m pytest -q` locally; optional Playwright/Chromium checks are `PYTHONPATH=. python tests/offline_ui.py` and `PYTHONPATH=. python tests/profile_ui.py` (Linux syntax). The latter uses the real local database and HTTP API through a test bridge, not a real LLM or live meeting.

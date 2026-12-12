@@ -1,14 +1,21 @@
-# Verified checkpoint — OpenPresence 0.3.0
+# Verified checkpoint — OpenPresence 0.4.0
 
 ## State
 Source is self-contained in this folder except for package/model/runtime dependencies. No public repository or external deployment was created. Preserve the existing implementation; don't regenerate the app from scratch.
 
 ## Verified in the current Linux environment
-- `python -m pytest -q`: 30 passing tests. Covers loopback/origin controls, session token, real OS-generated RIFF/WAV, local HTTP streaming fixtures for Ollama and compatible providers, endpoint validation, meeting link allowlist, consent, explicit cloud transcript approval, mocked MCP lifecycle and errors, diagnostics, original SVG parsing and structural checks on the VRM binary.
+- `python -m pytest -q`: 38 passing tests. Covers loopback/origin controls, session token, real OS-generated RIFF/WAV, local HTTP streaming fixtures for Ollama and compatible providers, endpoint validation, meeting link allowlist, consent, explicit cloud transcript approval, mocked MCP lifecycle and errors, diagnostics, original SVG parsing and structural checks on the VRM binary.
 - Real local HTTP server smoke: index, session, Aster asset delivery and meeting status passed.
 - `node --check web/app.js`, `node --check avatar/vrm.js`: passed.
 - `PYTHONPATH=. python tests/offline_ui.py`: passed. Actual Chromium rendering with in-memory fixtures, actual synthesized WAV playback, audio-reactive mouth motion, stop, avatar switching, streaming fixture response, mocked meeting join/draft/speak/read/leave, and no horizontal overflow on narrow viewport. The fixture isolates the UI from localhost navigation restrictions; it is not a test of actual model inference or a live provider.
 - `scripts/create_avatar.py`: generates Aster (310,408 bytes, 39 nodes, 20 meshes, seven expression presets). Structural tests pass; no claim that a VRM runtime has rendered it.
+
+## v0.4 additions (verified)
+- SQLite-backed local agent profiles (create, update, switch, delete), isolated text/Markdown knowledge libraries, bounded lexical retrieval, and source excerpt display. No cloud embeddings. API keys and conversations remain session-only; profile stores name, persona, bundled avatar and accent only.
+- Knowledge can be included in chat and manually reviewed meeting drafts. Separate external-disclosure consent is required for knowledge and transcripts; changing inference destination in the browser clears previous conversation after confirmation. Retrieved excerpts remain untrusted reference material; model-level prompt-injection resilience is not proven.
+- Browser profile test originally timed out because browser storage was denied on about:blank. Fixed storage access to degrade gracefully. `PYTHONPATH=. python tests/profile_ui.py` passes with actual browser-rendered UI, actual FastAPI/SQLite via a fetch bridge, and a deterministic model fixture. It verifies create/save/switch, knowledge isolation, citation excerpt and deletion, narrow viewport. `PYTHONPATH=. python tests/offline_ui.py` also passes. This does not replace a live meeting or real model test.
+- Git initialized locally from the original v0.3 archive, tagged v0.3.0, then v0.4.0. GitHub repository search found no installed matching repo; connector has commit/tree/ref actions but no create-repository action; GitHub CLI is unavailable. No push performed. Use supplied Git bundle to preserve history, or create a dedicated private repo and grant access. CI workflow included but not run remotely.
+- Local database path: `%LOCALAPPDATA%/OpenPresence/library.sqlite3` on Windows; `~/.local/share/OpenPresence/library.sqlite3` on Linux unless overridden by `OPENPRESENCE_DB`. Data is not encrypted at rest; deleting rows is not secure erasure. Do not commit personal DBs.
 
 ## Blockers and attempts
 1. Missing Three.js/VRM dependencies: offline npm install failed ENOTCACHED, npm registry lookup failed EAI_AGAIN, direct GitHub retrieval failed DNS resolution. Workaround: original dependency-free vector avatars and locally generated VRM binary. Remaining Codex/local task: `npm install --ignore-scripts && npm run vendor`, import Aster, test arbitrary trusted VRMs, validate using an official VRM/glTF validator, test WebGL resource cleanup and facial animation. Fix model/exporter if validator or renderer reports errors.
@@ -18,7 +25,7 @@ Source is self-contained in this folder except for package/model/runtime depende
 5. Browser localhost test: direct navigation hit administrator policy. Alternative isolated `about:blank` fixture test passed; static syntax and HTTP backend tests also passed. Remaining local task: run `tests/browser_smoke.py` against real server on Windows/Linux with permitted localhost access. No admin controls were changed.
 
 ## Next development (not blocked, not claimed done)
-- Persistent multi-agent profiles, RAG and local memory, permissions and knowledge scoping.
+- Extend agent profiles with per-agent voice/model settings, persisted conversations with retention controls, optional embeddings, PDF/DOCX ingestion, and scoped MCP permissions.
 - True low-latency conversational pipeline (streaming STT/TTS, barge-in) and better neural voice; current OS voice is utterance-based and microphone is push-to-talk.
 - Accurate viseme timing and improved gesture blending, native desktop companion overlay, premium accessibility/UI iteration.
 - On-demand meeting assistant with approved automatic response policy, safe tool integrations, multi-agent floor control, meeting recording and retention policy. Current join/draft/speak is user-controlled only.

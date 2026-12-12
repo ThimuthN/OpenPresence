@@ -1,0 +1,108 @@
+"""Local, agent-scoped knowledge. No embedding downloads or cloud dependencies."""
+import os
+import re
+import sqlite3
+import uuid
+from contextlib import contextmanager
+from pathlib import Path
+from collections import Counter
+import math
+
+MAX_DOCUMENTS = 100
+MAX_CHARS = 200_000
+DEFAULT_AGENT = 'default'
+
+
+def database_path():
+    default = Path(os.environ.get('LOCALAPPDATA', Path.home() / '.local' / 'share')) / 'OpenPresence' / 'library.sqlite3'
+    return Path(os.getenv('OPENPRESENCE_DB', str(default)))
+
+
+@contextmanager
+def db():
+    path = database_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path, timeout=5)
+    try:
+        conn.row_factory = sqlite3.Row
+        conn.execute('PRAGMA foreign_keys=ON')
+        conn.executescript('''CREATE TABLE IF NOT EXISTS agents(id TEXT PRIMARY KEY,name TEXT NOT NULL,personality TEXT NOT NULL,avatar TEXT NOT NULL,accent TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY,agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,title TEXT NOT NULL,body TEXT NOT NULL,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+        CREATE INDEX IF NOT EXISTS documents_agent ON documents(agent_id);''')
+        conn.execute('INSERT OR IGNORE INTO agents VALUES(?,?,?,?,?)',(DEFAULT_AGENT,'Nova','Warm, thoughtful and concise.','nova','#a9f5c2'))
+        yield conn
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def agents():
+    with db() as c: return [dict(r) for r in c.execute('SELECT * FROM agents ORDER BY rowid')]
+
+
+def save_agent(agent_id, data):
+    with db() as c:
+        if agent_id is None:
+            if c.execute('SELECT count(*) FROM agents').fetchone()[0]>=50: raise ValueError('Maximum 50 agents.')
+            agent_id=uuid.uuid4().hex
+            c.execute('INSERT INTO agents VALUES(?,?,?,?,?)',(agent_id,data['name'],data['personality'],data['avatar'],data['accent']))
+        else:
+            if not c.execute('UPDATE agents SET name=?,personality=?,avatar=?,accent=? WHERE id=?',(data['name'],data['personality'],data['avatar'],data['accent'],agent_id)).rowcount: raise KeyError(agent_id)
+        return dict(c.execute('SELECT * FROM agents WHERE id=?',(agent_id,)).fetchone())
+
+
+def delete_agent(agent_id):
+    if agent_id==DEFAULT_AGENT: raise ValueError('The default agent cannot be deleted.')
+    with db() as c:
+        if not c.execute('DELETE FROM agents WHERE id=?',(agent_id,)).rowcount: raise KeyError(agent_id)
+
+
+def check_agent(c, agent_id):
+    if not c.execute('SELECT 1 FROM agents WHERE id=?',(agent_id,)).fetchone(): raise KeyError(agent_id)
+
+
+def documents(agent_id):
+    with db() as c:
+        check_agent(c,agent_id)
+        return [dict(r) for r in c.execute('SELECT id,title,length(body) AS characters,created FROM documents WHERE agent_id=? ORDER BY created DESC,id',(agent_id,))]
+
+
+def add_document(agent_id,title,body):
+    body=body.strip()
+    if not body or len(body)>MAX_CHARS: raise ValueError('Document must contain 1–200,000 characters.')
+    with db() as c:
+        check_agent(c,agent_id)
+        if c.execute('SELECT count(*) FROM documents WHERE agent_id=?',(agent_id,)).fetchone()[0]>=MAX_DOCUMENTS: raise ValueError('Maximum 100 documents per agent.')
+        did=uuid.uuid4().hex
+        c.execute('INSERT INTO documents(id,agent_id,title,body) VALUES(?,?,?,?)',(did,agent_id,title,body))
+        return {'id':did,'title':title,'characters':len(body)}
+
+
+def delete_document(agent_id,doc_id):
+    with db() as c:
+        if not c.execute('DELETE FROM documents WHERE id=? AND agent_id=?',(doc_id,agent_id)).rowcount: raise KeyError(doc_id)
+
+
+STOP=set('the a an and or is are was were in of to for on with it this that what who when where how can could would should please tell me my you your i we our do does did about'.split())
+
+def terms(text):
+    return [t for t in re.findall(r'[^\W_]+',text.casefold()) if len(t)>1 and t not in STOP]
+
+
+def retrieve(agent_id,question,limit=3):
+    query=set(terms(question))
+    with db() as c:
+        check_agent(c,agent_id)
+        rows=c.execute('SELECT id,title,body FROM documents WHERE agent_id=?',(agent_id,)).fetchall()
+    if not query:return []
+    ranked=[]
+    for row in rows:
+        body=row['body']
+        for start in range(0,len(body),900):
+            excerpt=body[start:start+1100]
+            counts=Counter(terms(excerpt));hits=query & counts.keys()
+            if not hits:continue
+            score=sum(1+math.log(counts[t]) for t in hits)/math.sqrt(max(1,len(counts)))
+            ranked.append((score,len(hits),row['id'],start,row['title'],excerpt))
+    ranked.sort(key=lambda x:(-x[0],-x[1],x[2],x[3]))
+    return [{'id':r[2],'title':r[4],'excerpt':r[5],'offset':r[3]} for r in ranked[:limit]]

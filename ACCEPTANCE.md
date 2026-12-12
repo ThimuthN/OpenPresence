@@ -10,6 +10,10 @@
 - [ ] Runtime VRM rendering, official asset validation, lip-sync quality.
 - [ ] Live Google Meet, Zoom, Teams join/transcribe/speak/leave tests with consent.
 - [ ] Animated camera output.
-- [ ] Multi-agent profiles, memory, RAG and scoped integrations.
+- [x] Persistent independent agent identity profiles and local text/Markdown libraries.
+- [x] Lexical retrieval with displayed source excerpts; optional meeting knowledge; external-disclosure approval tested.
+- [ ] Persistent conversation memory, semantic retrieval, PDF/DOCX imports and scoped integrations.
+- [x] Browser profile/knowledge workflow against real FastAPI/SQLite via fetch bridge; model response fixture.
+- [ ] Remote Linux/Windows CI verification (workflow supplied).
 - [ ] Native overlay and verified clean Windows install/portable executable.
 - [ ] Full browser-server end-to-end, accessibility, threat model and production reliability.
