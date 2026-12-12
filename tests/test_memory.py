@@ -1,3 +1,4 @@
+from openpresence.app import BOOTSTRAP_TOKEN
 import pytest
 from fastapi.testclient import TestClient
 from openpresence.app import app
@@ -6,7 +7,7 @@ from openpresence.app import app
 def client(tmp_path,monkeypatch):
     monkeypatch.setenv('OPENPRESENCE_DB',str(tmp_path/'local.sqlite'))
     with TestClient(app) as c:
-        c.headers.update({'x-op-token':c.get('/api/session').json()['token']})
+        c.headers.update({'x-op-token':c.get('/api/session',headers={'x-op-bootstrap':BOOTSTRAP_TOKEN}).json()['token']})
         yield c
 
 def test_explicit_conversation_save_restore_and_delete(client):

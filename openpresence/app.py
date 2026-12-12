@@ -21,6 +21,9 @@ from .documents import preview_document, MAX_UPLOAD
 
 ROOT = Path(__file__).resolve().parent.parent
 TOKEN = secrets.token_urlsafe(32)
+BOOTSTRAP_TOKEN = os.environ.get("OPENPRESENCE_BOOTSTRAP") or secrets.token_urlsafe(32)
+if len(BOOTSTRAP_TOKEN) < 32 or len(BOOTSTRAP_TOKEN) > 128 or not all(c.isascii() and (c.isalnum() or c in "-_") for c in BOOTSTRAP_TOKEN):
+    raise RuntimeError("OPENPRESENCE_BOOTSTRAP must be a URL-safe random secret of 32–128 characters.")
 @asynccontextmanager
 async def lifespan(app):
     yield
@@ -75,8 +78,13 @@ class Speech(BaseModel):
 async def index():
     return FileResponse(ROOT / 'web/index.html')
 
+@app.get('/health')
+async def health():return {'status':'ready'}
+
 @app.get('/api/session')
-async def session():
+async def session(request:Request):
+    if not secrets.compare_digest(request.headers.get('x-op-bootstrap',''),BOOTSTRAP_TOKEN):
+        raise HTTPException(403,'Open this app using its launcher. The owner session is not paired.')
     return {'token':TOKEN, 'version':__version__, 'speech': bool(voice_available()), 'neural_speech_installed': importlib.util.find_spec('kokoro') is not None, 'transcription_installed': importlib.util.find_spec('faster_whisper') is not None, 'remote_enabled': os.getenv('OPENPRESENCE_ALLOW_REMOTE') == '1'}
 
 @app.get('/api/diagnostics', dependencies=[Depends(authorized)])
@@ -238,11 +246,15 @@ async def meeting_health():
 
 @app.post('/api/meetings/join', dependencies=[Depends(authorized)])
 async def meeting_join(data: MeetingJoin):
-    try: return await meeting.start(data.url,data.name,data.consent,data.passcode)
+    try:
+        result=await meeting.start(data.url,data.name,data.consent,data.passcode)
+        delegation.revoke()
+        return result
     except ValueError as e: raise HTTPException(400,str(e)) from None
 
 @app.post('/api/meetings/leave', dependencies=[Depends(authorized)])
 async def meeting_leave():
+    delegation.revoke()
     return await meeting.stop()
 
 @app.get('/api/meetings/transcript', dependencies=[Depends(authorized)])
@@ -346,3 +358,60 @@ async def meeting_assist(data: MeetingAssist):
     except (ValueError,RuntimeError) as e: raise HTTPException(409,str(e)) from None
     except TimeoutError: raise HTTPException(504,'Local draft timed out.') from None
     except Exception: raise HTTPException(503,'Local drafting is unavailable. Check the model and meeting engine.') from None
+
+# Separate, expiring capability for external agents; never authorizes owner actions.
+from .delegation import Delegation
+
+delegation = Delegation()
+
+class PairRequest(BaseModel):
+    share_transcript: bool = False
+
+class Proposal(BaseModel):
+    text: str = Field(min_length=1,max_length=3000)
+
+class ResolveProposal(BaseModel):
+    id: str = Field(min_length=1,max_length=64)
+
+
+def delegated(request: Request):
+    try:return delegation.authorize(meeting,request.headers.get('x-op-delegate',''))
+    except PermissionError as exc:raise HTTPException(403,str(exc)) from None
+
+@app.post('/api/delegation/pair',dependencies=[Depends(authorized)])
+async def pair_agent(data: PairRequest):
+    try:return delegation.pair(meeting,data.share_transcript)
+    except ValueError as exc:raise HTTPException(409,str(exc)) from None
+
+@app.post('/api/delegation/revoke',dependencies=[Depends(authorized)])
+async def revoke_agent():
+    delegation.revoke();return {'revoked':True}
+
+@app.get('/api/delegation/inbox',dependencies=[Depends(authorized)])
+async def delegation_inbox():return delegation.inbox(meeting)
+
+@app.post('/api/delegation/resolve',dependencies=[Depends(authorized)])
+async def resolve_proposal(data: ResolveProposal):
+    try:delegation.resolve(meeting,data.id);return {'resolved':True}
+    except ValueError as exc:raise HTTPException(409,str(exc)) from None
+
+@app.get('/api/delegation/status')
+async def delegate_status(request:Request):
+    p=delegated(request)
+    return {'state':meeting.state,'provider':meeting.provider,'share_transcript':p.share_transcript,'may_propose':p.proposal is None}
+
+@app.get('/api/delegation/transcript')
+async def delegate_transcript(request:Request):
+    p=delegated(request)
+    if not p.share_transcript:raise HTTPException(403,'The owner has not shared the transcript.')
+    try:text=await meeting.command('transcript')
+    except (ValueError,RuntimeError,TimeoutError):raise HTTPException(409,'Transcript unavailable.') from None
+    if delegated(request) is not p:raise HTTPException(403,'Pairing changed.')
+    return {'text':text}
+
+@app.post('/api/delegation/proposal')
+async def delegate_proposal(data:Proposal,request:Request):
+    delegated(request)
+    try:return delegation.propose(meeting,request.headers.get('x-op-delegate',''),data.text)
+    except PermissionError as exc:raise HTTPException(403,str(exc)) from None
+    except ValueError as exc:raise HTTPException(409,str(exc)) from None

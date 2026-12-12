@@ -6,7 +6,7 @@ import threading
 import time
 import webbrowser
 import uvicorn
-from openpresence.app import app
+from openpresence.app import app, BOOTSTRAP_TOKEN
 
 
 def wait_ready(server, thread=None, timeout=10):
@@ -54,7 +54,8 @@ def main():
     with socket.socket() as sock:
         try:sock.bind(('127.0.0.1',args.port))
         except OSError:raise SystemExit('OpenPresence port is busy. Close the existing instance or use --port 8766.')
-    url=f'http://127.0.0.1:{args.port}'
+    url=f'http://127.0.0.1:{args.port}/#op={BOOTSTRAP_TOKEN}'
+    if args.no_browser: print('Local service only. Start the app through its launcher to open an authorized window.',flush=True)
     server=uvicorn.Server(uvicorn.Config(app,host='127.0.0.1',port=args.port,access_log=False))
     if not args.no_browser and not args.browser and (args.native or getattr(sys,'frozen',False)):
         try:

@@ -1,3 +1,4 @@
+from openpresence.app import BOOTSTRAP_TOKEN
 import asyncio
 import json
 import struct
@@ -34,7 +35,7 @@ def upstream():
     yield f'http://127.0.0.1:{server.server_port}'
     server.shutdown();server.server_close();t.join()
 
-def auth(c): return {'x-op-token':c.get('/api/session').json()['token']}
+def auth(c): return {'x-op-token':c.get('/api/session',headers={'x-op-bootstrap':BOOTSTRAP_TOKEN}).json()['token']}
 
 def test_index(client):
     r=client.get('/');assert r.status_code==200 and 'OpenPresence' in r.text

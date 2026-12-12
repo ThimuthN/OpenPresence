@@ -1,4 +1,4 @@
-name: Windows portable preview
+name: Windows portable and installer preview
 on: workflow_dispatch
 permissions:
   contents: read
@@ -21,12 +21,12 @@ jobs:
             $ready = $false
             for ($i=0; $i -lt 60; $i++) {
               try {
-                $r = Invoke-RestMethod 'http://127.0.0.1:18765/api/session' -TimeoutSec 2
-                if ($r.version -and $r.token) { $ready = $true; break }
+                $r = Invoke-RestMethod 'http://127.0.0.1:18765/health' -TimeoutSec 2
+                if ($r.status -eq "ready") { $ready = $true; break }
               } catch { Start-Sleep -Seconds 1 }
             }
             if (!$ready) { throw 'Packaged application did not start' }
-            foreach ($path in @('/','/assets/app.js','/assets/aster.js','/assets/characters/aster.vrm')) {
+            foreach ($path in @('/','/assets/app.js','/assets/aster.js','/assets/characters/aster.vrm','/assets/presence.html','/assets/presence.js','/assets/voice-turn.js','/assets/speech-segments.js','/assets/presentation-channel.js')) {
               $r = Invoke-WebRequest "http://127.0.0.1:18765$path" -TimeoutSec 5
               if ($r.StatusCode -ne 200) { throw "Missing asset: $path" }
             }
@@ -35,4 +35,51 @@ jobs:
         with:
           name: OpenPresence-Windows-portable-preview
           path: dist/OpenPresence/
+          if-no-files-found: error
+
+      - name: Build per-user installer
+        shell: pwsh
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed' }
+          }
+          if (!(Test-Path $compiler)) { throw 'Inno Setup compiler unavailable' }
+          & $compiler packaging\OpenPresence.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Installer build failed' }
+      - name: Smoke test installer and uninstall
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem dist\OpenPresence-Setup-*.exe | Select-Object -First 1
+          if (!$installer) { throw 'Installer missing' }
+          $target = Join-Path $env:RUNNER_TEMP 'OpenPresence-install-test'
+          $data = Join-Path $env:RUNNER_TEMP 'OpenPresence-user-data-test'
+          New-Item -ItemType Directory -Path $data -Force | Out-Null
+          $marker = Join-Path $data 'keep.txt'
+          Set-Content $marker 'retain user data'
+          $install = Start-Process -FilePath $installer.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$target`"" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Installer exit: $($install.ExitCode)" }
+          $exe = Join-Path $target 'OpenPresence.exe'
+          if (!(Test-Path $exe)) { throw 'Installed executable missing' }
+          $env:OPENPRESENCE_DB = Join-Path $data 'library.sqlite3'
+          $p = Start-Process -FilePath $exe -ArgumentList '--no-browser','--port','18766' -PassThru
+          try {
+            $ready = $false
+            for ($i=0; $i -lt 60; $i++) {
+              try {
+                $r = Invoke-RestMethod 'http://127.0.0.1:18766/health' -TimeoutSec 2
+                if ($r.status -eq 'ready') { $ready = $true; break }
+              } catch { Start-Sleep -Seconds 1 }
+            }
+            if (!$ready) { throw 'Installed application did not start' }
+          } finally { if (!$p.HasExited) { Stop-Process -Id $p.Id -Force; $p.WaitForExit() } }
+          $uninstaller = Get-ChildItem $target -Filter 'unins*.exe' | Select-Object -First 1
+          if (!$uninstaller) { throw 'Uninstaller missing' }
+          $u = Start-Process -FilePath $uninstaller.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($u.ExitCode -ne 0 -or (Test-Path $exe) -or !(Test-Path $marker)) { throw 'Uninstall or data preservation failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenPresence-Windows-installer-preview
+          path: dist/OpenPresence-Setup-*.exe
           if-no-files-found: error

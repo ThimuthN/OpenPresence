@@ -1,3 +1,4 @@
+from openpresence.app import BOOTSTRAP_TOKEN
 import asyncio
 import importlib
 import json
@@ -34,7 +35,7 @@ def test_draft_invalidated_when_meeting_ends(monkeypatch):
         await session.stop()
     monkeypatch.setattr(appmod,'stream_answer',stream)
     with TestClient(appmod.app) as c:
-        headers={'x-op-token':c.get('/api/session').json()['token']}
+        headers={'x-op-token':c.get('/api/session',headers={'x-op-bootstrap':BOOTSTRAP_TOKEN}).json()['token']}
         assert c.post('/api/meetings/join',headers=headers,json={'url':'https://meet.google.com/abc-defg-hij','consent':True}).status_code==200
         for _ in range(100):
             if c.get('/api/meetings/status',headers=headers).json()['state']=='connected': break
@@ -57,7 +58,7 @@ def test_local_assist_baselines_and_drafts_only_new_addressed_question(monkeypat
         yield 'A reviewable answer.'
     monkeypatch.setattr(appmod,'stream_answer',stream)
     with TestClient(appmod.app) as c:
-        headers={'x-op-token':c.get('/api/session').json()['token']}
+        headers={'x-op-token':c.get('/api/session',headers={'x-op-bootstrap':BOOTSTRAP_TOKEN}).json()['token']}
         assert c.post('/api/meetings/join',headers=headers,json={'url':'https://meet.google.com/abc-defg-hij','consent':True}).status_code==200
         for _ in range(100):
             if c.get('/api/meetings/status',headers=headers).json()['state']=='connected': break

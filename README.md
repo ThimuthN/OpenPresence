@@ -1,6 +1,6 @@
-# OpenPresence · 0.5.0 developer preview
+# OpenPresence · 0.6.0 developer preview
 
-A local-first animated personal AI companion. Real streaming provider adapters, OS speech, optional local neural voice and microphone transcription, original characters, agent-scoped knowledge, saved conversation snapshots, and experimental meeting assistance. No mandatory paid AI API or account. This is source software, not a certified production release.
+A local-first animated personal AI companion. Real streaming provider adapters, OS speech, optional local neural voice and microphone transcription, original characters, agent-scoped knowledge, saved conversation snapshots, local hands-free voice turns, character-only presentation and experimental meeting assistance. No mandatory paid AI API or account. This is source software, not a certified production release.
 
 ## Get started on Windows
 
@@ -10,11 +10,11 @@ A local-first animated personal AI companion. Real streaming provider adapters, 
 4. Install optional features with the same setup menu: (1) local STT; (2) full VRM renderer; (3) meeting client; (4) Ollama model; (5) PDF/DOCX extraction; (6) CPU neural voice; (7) native desktop host. Restart after installation. Node.js is required for full VRM; Docker Desktop is separate for meetings; Kokoro may download weights and may require eSpeak NG on Windows; WebView2 is required by the native host. The native host is optional and still requires clean Windows verification.
 5. For an external HTTPS inference endpoint, use `Start with Remote Providers.cmd`. Compatible endpoints must implement streaming OpenAI-style chat completions; no implicit fallback. Use a trusted local tunnel for remote HTTP inference. API keys are held in the current browser session and not saved to disk. Do not expose local services publicly.
 
-`Build Windows Portable.cmd` and the manual `.github/workflows/windows-preview.yml` provide an unverified Windows build route, including packaged HTTP/assets smoke tests in CI. They do not ship a prebuilt EXE or automatically install model engines. Once Windows testing succeeds, the portable core folder will be double-clickable. A signed installer, dependency pinning, update mechanism and clean-machine release testing remain open.
+`Build Windows Portable.cmd` builds the core executable on Windows. `Build Windows Installer.cmd` then uses Inno Setup 6 to produce a per-user installer with Start menu shortcut and optional desktop shortcut. The manual `.github/workflows/windows-preview.yml` is configured to build and smoke-test the portable and installed executable and check uninstall/data preservation. These workflows have **not run on Windows yet**. The source archive does not contain a prebuilt EXE or model engines. Code signing, dependency pinning, updates and clean-machine certification remain open.
 
 ## Linux
 
-Python 3.11+ and eSpeak/eSpeak NG for OS voice. Run `./start.sh` or install `requirements.txt` into a virtual environment and run `python run.py`. `--native` selects an installed pywebview host; `--browser` forces browser; `--no-browser` runs service only. Loopback port 8765 by default; choose another with `--port`.
+Python 3.11+ and eSpeak/eSpeak NG for OS voice. Run `./start.sh` or install `requirements.txt` into a virtual environment and run `python run.py`. `--native` selects an installed pywebview host; `--browser` forces browser; `--no-browser` runs service only. Loopback port 8765 by default; choose another with `--port`. Open the authorized URL through the launcher, rather than typing the bare local address. The random bootstrap capability is supplied in the URL fragment and retained for that tab; do not share it. Headless developers can set `OPENPRESENCE_BOOTSTRAP` to a random URL-safe secret of 32–128 characters before launch and pass it as `x-op-bootstrap` to `/api/session`; `/health` exposes no secret.
 
 ## Personal agents
 
@@ -26,7 +26,10 @@ Use the conversation menu to explicitly save, restore or delete one chat snapsho
 
 Nova, Orbit and Miso are original vector characters. Aster is an original procedural low-poly 3D character with a bundled Canvas2D mesh renderer; no third-party renderer required for this specific character. It has facial morphs and state-driven gestures. The optional Three-VRM renderer is needed for imported trusted self-contained VRM files; full runtime and official validation remain unverified. Audio-driven mouth motion uses amplitude, not accurate phoneme timing. The bundled asset can be regenerated via `python scripts/create_avatar.py`.
 
-System TTS is the default. Optional Kokoro produces local CPU-generated 24 kHz audio, with voice choices and adjustable speed. The adapter is fixture-tested; real neural weights and quality require local verification. Push-to-talk transcription uses optional faster-whisper, not a fully streaming duplex pipeline.
+System TTS is the default. Optional Kokoro produces local CPU-generated 24 kHz audio, with voice choices and adjustable speed. The adapter is fixture-tested; real neural weights and quality require local verification. Push-to-talk transcription uses optional faster-whisper. When Speak replies is enabled, the app synthesizes completed phrases as text arrives instead of waiting for the full response, preserving speech order. Stop cancels queued audio and the current UI request. **Voice mode** is opt-in and restricted to local inference endpoints: it detects sustained speech followed by silence, transcribes the recording, submits it, releases the microphone during the spoken reply, then listens again. Leaving the Companion page, hiding its tab, stopping, or changing engine settings ends voice mode. This is a half-duplex, amplitude-based end-of-turn detector, not streaming STT or natural full-duplex barge-in; noisy-room/physical-device and actual model tests remain open.
+
+### Character view
+Click **Character view** from Companion to open a separate same-browser window containing only the bundled avatar, its name, state and local audio-driven mouth movement. It receives visual metadata over a randomly named BroadcastChannel, not transcripts, credentials or raw audio. End character view stops publishing; the receiver shows a disconnected status after a heartbeat timeout. Use it as a manually shared window or as a source for an external virtual-camera tool such as OBS; the app does not install or control OBS, route audio to a meeting, or inject camera video into a Joinly bot. Use browser launch mode if the native WebView and external browser do not share their channel. Imported VRM models are not transferred; the view shows the bundled selection. Meeting speech has a status label but no fabricated lip-sync when its audio is unavailable locally.
 
 ## Meetings — experimental, not certified live
 
@@ -38,7 +41,19 @@ The UI recognizes Google Meet, Zoom and Microsoft Teams invite links. It uses a 
 4. Optional **Draft when addressed** uses a local inference endpoint only. It baselines existing speech, watches for new directly addressed questions (e.g. “Nova, what is the deadline?”), and prepares a draft. It excludes private library excerpts, cannot auto-speak, is not a speaker identity check, and can miss questions or respond to misleading transcript text. Review every reply. It does not run after the UI is closed.
 5. Leave via the app and verify the bot has left. If departure cannot be confirmed, stop the meeting engine (`Stop Meeting Engine.cmd`), verify the actual call, and restart OpenPresence. The app blocks joining another call until restart after unconfirmed departure.
 
-No autonomous attendance, arbitrary tools, multi-agent coordination, or animated camera output yet. Live integrations need a suitable authorized test environment.
+### Bring your own agent (local review bridge)
+
+In an authorized joined meeting, expand **Connect an external agent** and create a pairing token. By default, the paired client can read status and submit one proposed reply at a time; transcript access is an additional, explicit choice requiring participant permission. The token expires after 30 minutes, is bound to the current meeting, and is revoked on leave, replacement or manual revoke. A draft must be moved into the review editor and separately approved to speak or send chat. It never automatically executes. Do not share pairing tokens publicly; trusted external clients may send granted content to their own model provider.
+
+Source installs with the optional meeting dependency can use the stdio MCP adapter from the project directory. Configure your MCP-compatible client to execute the virtual environment's Python with arguments `-m openpresence.mcp_bridge`, and set the environment variables:
+
+```
+OPENPRESENCE_DELEGATE_TOKEN=<token from the meeting UI>
+OPENPRESENCE_PORT=8765
+```
+
+Tools: `meeting_status`, `meeting_transcript` (permission required), `propose_meeting_reply`. The scoped REST API and client contract are tested; the actual FastMCP stdio runtime is not installed/verified in this environment. The bridge does not enable autonomous joining, speaking, tool execution or multi-agent coordination. There is no direct animated bot camera yet. Live integrations need a suitable authorized test environment.
+
 
 ## Verify and continue
 
@@ -48,8 +63,10 @@ python -m pytest -q
 node --check web/app.js
 node --check web/aster.js
 node --check avatar/vrm.js
+node --check web/presence.js
+node --test tests/speech_segments.test.js tests/voice_turn.test.js tests/presentation.test.js
 ```
 
-For Playwright tests, install Playwright and Chromium, set `CHROMIUM_PATH` if needed, and on Linux use `PYTHONPATH=. python tests/offline_ui.py`, `PYTHONPATH=. python tests/profile_ui.py`, `PYTHONPATH=. python tests/aster_ui.py`. These render actual UI and geometry; inference and meeting fixtures are not live services. `tests/browser_smoke.py` targets actual localhost browser navigation, which is restricted in the current development environment.
+For Playwright tests, install Playwright and Chromium, set `CHROMIUM_PATH` if needed, and on Linux use `PYTHONPATH=. python tests/offline_ui.py`, `PYTHONPATH=. python tests/profile_ui.py`, `PYTHONPATH=. python tests/aster_ui.py`, `PYTHONPATH=. python tests/voice_ui.py`, `PYTHONPATH=. python tests/delegation_ui.py`, and `PYTHONPATH=. python tests/presence_ui.py`. These render actual UI and geometry; inference and meeting fixtures are not live services. `tests/browser_smoke.py` targets actual localhost browser navigation, which is restricted in the current development environment.
 
-Git bundle restore: `git clone OpenPresence-history-v0.5.0.bundle OpenPresence`. See HANDOFF.md for evidence and exact blockers, ACCEPTANCE.md for release gates, DESIGN.md for UI direction, SECURITY.md for trust assumptions, and docs/SKILLS.md for the reviewed upstream guidance. The original project-scoped skill is in `.agents/skills/openpresence-quality/SKILL.md`.
+Git bundle restore: `git clone OpenPresence-history-v0.6.0.bundle OpenPresence`. See HANDOFF.md for evidence and exact blockers, ACCEPTANCE.md for release gates, DESIGN.md for UI direction, SECURITY.md for trust assumptions, and docs/SKILLS.md for the reviewed upstream guidance. The original project-scoped skill is in `.agents/skills/openpresence-quality/SKILL.md`.

@@ -63,3 +63,32 @@ def test_addressed_question_only_direct_non_ai_questions():
     assert addressed_question('Orbit (AI): Nova, can you explain?', 'Nova') is None
     assert addressed_question('Alex: What does Nova think?', 'Nova') is None
     assert addressed_question('Alex: Nova, go ahead.', 'Nova') is None
+
+
+def test_leaving_cancels_active_and_queued_commands_without_stale_connection():
+    class SlowClient(MockClient):
+        def __init__(self):super().__init__();self.speaking=asyncio.Event();self.leaving=asyncio.Event();self.finish_leave=asyncio.Event()
+        async def call_tool(self,name,args):
+            self.calls.append((name,args))
+            if name=='speak_text':
+                self.speaking.set();await asyncio.Event().wait()
+            if name=='leave_meeting':
+                self.leaving.set();await self.finish_leave.wait()
+            return NS(is_error=False)
+    async def run():
+        client=SlowClient();session=MeetingSession(lambda name:client)
+        await session.start('https://zoom.us/j/123','Nova',True);await wait_connected(session)
+        active=asyncio.create_task(session.command('speak','Approved reply'));await client.speaking.wait()
+        queued=asyncio.create_task(session.command('chat','Queued reply'));await asyncio.sleep(0)
+        stopping=asyncio.create_task(session.stop());await client.leaving.wait()
+        try:
+            assert session.state=='disconnecting'
+            with pytest.raises(ValueError,match='No active'):await session.command('transcript')
+            with pytest.raises(RuntimeError,match='ended'):await asyncio.wait_for(active,.2)
+        finally:
+            client.finish_leave.set();await stopping
+            await asyncio.gather(active,queued,return_exceptions=True)
+        assert isinstance(queued.exception(),RuntimeError)
+        assert session.state=='idle'
+        assert not any(name=='send_chat_message' for name,_ in client.calls)
+    asyncio.run(run())

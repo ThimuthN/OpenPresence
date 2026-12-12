@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import sys
+import secrets
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -21,17 +22,18 @@ class Fixture(BaseHTTPRequestHandler):
 
 server=ThreadingHTTPServer(('127.0.0.1',0),Fixture)
 threading.Thread(target=server.serve_forever,daemon=True).start()
-proc=subprocess.Popen([sys.executable,'run.py','--no-browser','--port','18765'],cwd=ROOT,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+bootstrap=secrets.token_urlsafe(32)
+proc=subprocess.Popen([sys.executable,'run.py','--no-browser','--port','18765'],cwd=ROOT,env={**os.environ,"OPENPRESENCE_BOOTSTRAP":bootstrap},stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 try:
     for _ in range(50):
         try:
-            if httpx.get('http://127.0.0.1:18765/api/session').status_code==200:break
+            if httpx.get('http://127.0.0.1:18765/health').status_code==200:break
         except httpx.ConnectError:pass
         time.sleep(.1)
     with sync_playwright() as p:
         browser=p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox','--autoplay-policy=no-user-gesture-required'])
         page=browser.new_page(viewport={'width':1440,'height':900});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-        page.goto('http://127.0.0.1:18765');page.wait_for_function("document.querySelector('#voiceStatus').textContent.includes('available')")
+        page.goto('http://127.0.0.1:18765/#op='+bootstrap);page.wait_for_function("document.querySelector('#voiceStatus').textContent.includes('available')")
         if os.getenv('OP_SCREENSHOT'):page.screenshot(path=os.environ['OP_SCREENSHOT'])
         page.locator('#voicePreview').click();page.wait_for_function("document.querySelector('#stage').dataset.state==='speaking'")
         page.wait_for_function("document.querySelector('#mouth').getAttribute('fill')==='var(--accent)'")

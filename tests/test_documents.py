@@ -1,3 +1,4 @@
+from openpresence.app import BOOTSTRAP_TOKEN
 import io
 import zipfile
 import pytest
@@ -7,7 +8,7 @@ from openpresence.app import app
 @pytest.fixture
 def client():
     with TestClient(app) as c:
-        c.headers.update({'x-op-token':c.get('/api/session').json()['token']})
+        c.headers.update({'x-op-token':c.get('/api/session',headers={'x-op-bootstrap':BOOTSTRAP_TOKEN}).json()['token']})
         yield c
 
 def preview(client,name,raw):

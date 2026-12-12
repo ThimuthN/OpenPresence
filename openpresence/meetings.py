@@ -125,10 +125,14 @@ class MeetingSession:
                             else:
                                 raise ValueError('Unsupported command')
                             if not active.done(): active.set_result(result)
+                        except asyncio.CancelledError:
+                            if not active.done(): active.set_exception(RuntimeError('Meeting ended.'))
+                            raise
                         except Exception:
                             if not active.done(): active.set_exception(RuntimeError('Meeting command failed; check the local engine and meeting.'))
                         finally:
-                            self.state='connected'; active=None
+                            if self.state != 'disconnecting': self.state='connected'
+                            active=None
                 finally:
                     if join_attempted:
                         try:

@@ -1,0 +1,54 @@
+"""Real Chromium AudioContext/MediaRecorder, synthetic input + controlled API fixtures.
+No physical microphone, STT model, LLM or live meeting is required or claimed.
+"""
+import base64
+import os
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+from openpresence.voice import synthesize, voice_available
+ROOT=Path(__file__).resolve().parent.parent
+html=(ROOT/'web/index.html').read_text().replace('<link rel="stylesheet" href="/assets/style.css">','').replace('<script type="module" src="/assets/app.js"></script>','')
+js='\n'.join((ROOT/'web'/name).read_text().replace('export class','class').replace('export function','function').replace('export async function','async function').replace('export const characters','const characters') for name in ['presentation-channel.js','voice-turn.js','speech-segments.js','aster.js','characters.js'])+'\n'+ '\n'.join(l for l in (ROOT/'web/app.js').read_text().splitlines() if not l.startswith('import '))
+if not voice_available():raise SystemExit('System speech required for the voice browser test.')
+wav=base64.b64encode(synthesize('Hello.')).decode()
+with sync_playwright() as p:
+    browser=p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox','--autoplay-policy=no-user-gesture-required'])
+    page=browser.new_page(viewport={'width':1440,'height':900});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+    page.set_content(html);page.add_style_tag(content=(ROOT/'web/style.css').read_text())
+    page.evaluate('''wav=>{
+      window.voiceStats={mic:0,tracks:[],stt:0,chat:0,tts:[],streamDone:false,micDuringSpeech:false};
+      const stats=window.voiceStats;
+      Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>{
+        const ctx=new AudioContext();await ctx.resume();const osc=ctx.createOscillator(),gain=ctx.createGain(),dest=ctx.createMediaStreamDestination();
+        osc.connect(gain);gain.connect(dest);gain.gain.value=.12;osc.start();stats.mic++;stats.tracks.push(dest.stream.getAudioTracks()[0]);
+        if(stats.mic===1)gain.gain.setValueAtTime(0,ctx.currentTime+.5);else gain.gain.value=0;
+        const track=dest.stream.getAudioTracks()[0],stop=track.stop.bind(track);track.stop=()=>{stop();osc.stop();ctx.close()};return dest.stream;
+      }}});
+      window.fetch=async(url,opt={})=>{
+        let obj={};
+        if(url==='/api/session')obj={token:'test',speech:true,transcription_installed:true,remote_enabled:false};
+        else if(url==='/api/agents')obj=[{id:'default',name:'Nova',avatar:'nova',personality:'Concise',accent:'#a9f5c2'}];
+        else if(url.endsWith('/documents'))obj=[];
+        else if(url==='/api/transcribe'){stats.stt++;if(!opt.body.get('audio').size)throw Error('Empty recording');obj={text:'Synthetic question'};}
+        else if(url==='/api/chat'){stats.chat++;stats.streamDone=false;return new Response(new ReadableStream({start(c){const enc=new TextEncoder();c.enqueue(enc.encode('{"delta":"First sentence. Next"}\\n'));setTimeout(()=>{stats.streamDone=true;c.enqueue(enc.encode('{"delta":" sentence."}\\n{"done":true}\\n'));c.close()},1800)}}));}
+        else if(url==='/api/speech'){stats.tts.push({text:JSON.parse(opt.body).text,beforeDone:!stats.streamDone});if(stats.tracks.some(t=>t.readyState==='live'))stats.micDuringSpeech=true;return new Response(Uint8Array.from(atob(wav),c=>c.charCodeAt(0)));}
+        else obj={state:'idle',client_installed:false};
+        return new Response(JSON.stringify(obj),{headers:{'Content-Type':'application/json'}});
+      };
+    }''',wav)
+    page.add_script_tag(content=js)
+    page.wait_for_function("!document.querySelector('#voiceMode').disabled")
+    page.locator('#voiceMode').click()
+    page.wait_for_function('window.voiceStats.mic===2',timeout=15000)
+    stats=page.evaluate('({mic:voiceStats.mic,stt:voiceStats.stt,chat:voiceStats.chat,tts:voiceStats.tts,micDuringSpeech:voiceStats.micDuringSpeech})')
+    assert stats['stt']==1 and stats['chat']==1,stats
+    assert [x['text'] for x in stats['tts']]==['First sentence.','Next sentence.'],stats
+    assert stats['tts'][0]['beforeDone'] and not stats['micDuringSpeech'],stats
+    page.locator('#voiceMode').click();page.wait_for_function("document.querySelector('#stage').dataset.state==='idle'")
+    assert page.evaluate("voiceStats.tracks.every(t=>t.readyState==='ended')")
+    assert page.locator('#voiceMode').get_attribute('aria-pressed')=='false'
+    page.locator('[data-page=engine]').click();page.locator('#endpoint').fill('https://example.org/v1');page.locator('[data-page=companion]').click();page.locator('#voiceMode').click()
+    assert page.evaluate('voiceStats.mic===2') and page.locator('#error').is_visible()
+    assert not errors,errors
+    browser.close()
+print('PASS: real browser recording, synthetic voice endpoint detection, STT fixture, early ordered speech, microphone release, Stop, remote-mode refusal.')

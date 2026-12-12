@@ -1,3 +1,4 @@
+from openpresence.app import BOOTSTRAP_TOKEN
 import asyncio
 import json
 from types import SimpleNamespace
@@ -50,7 +51,7 @@ def test_rejected_join():
 def test_http_requires_approval(monkeypatch):
     monkeypatch.setenv('OPENPRESENCE_ALLOW_REMOTE','1')
     with TestClient(app) as c:
-        token=c.get('/api/session').json()['token'];headers={'x-op-token':token}
+        token=c.get('/api/session',headers={'x-op-bootstrap':BOOTSTRAP_TOKEN}).json()['token'];headers={'x-op-token':token}
         assert c.post('/api/meetings/join',json={}).status_code==403
         assert c.post('/api/meetings/join',headers=headers,json={'url':'https://meet.google.com/abc-defg-hij','consent':False}).status_code==400
         r=c.post('/api/meetings/draft',headers=headers,json={'endpoint':'https://example.org/v1','question':'Q','messages':[{'role':'user','content':'Q'}]});assert r.status_code==409 and 'Explicit approval' in r.json()['detail']

@@ -1,0 +1,43 @@
+"""Actual Chromium UI + FastAPI API bridge with a controlled meeting engine."""
+import os
+from pathlib import Path
+from unittest.mock import patch
+from fastapi.testclient import TestClient
+from playwright.sync_api import sync_playwright
+from openpresence.app import app,BOOTSTRAP_TOKEN
+from openpresence.meetings import MeetingSession
+from test_meetings import MockClient
+ROOT=Path(__file__).resolve().parent.parent
+
+def source(name):return (ROOT/'web'/name).read_text()
+
+def strip_module(s):return '\n'.join(l for l in s.splitlines() if not l.startswith('import ')).replace('export class','class').replace('export function','function').replace('export async function','async function').replace('export const characters','const characters')
+html=source('index.html').replace('<link rel="stylesheet" href="/assets/style.css">','').replace('<script type="module" src="/assets/app.js"></script>','')
+js='\n'.join(strip_module(source(n)) for n in ['presentation-channel.js','voice-turn.js','speech-segments.js','aster.js','characters.js','app.js'])
+engine=MockClient();meeting=MeetingSession(lambda name:engine)
+with patch('openpresence.app.meeting',meeting),TestClient(app) as client,sync_playwright() as p:
+    browser=p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox'])
+    page=browser.new_page(viewport={'width':1440,'height':900});errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.on('dialog',lambda d:d.accept())
+    def bridge(req):
+        headers=req['headers']
+        r=client.request(req['method'],req['url'],headers=headers,content=req['body'] or None)
+        return {'status':r.status_code,'body':r.text,'type':r.headers.get('Content-Type','text/plain')}
+    page.expose_function('bridge',bridge);page.goto('about:blank#op='+BOOTSTRAP_TOKEN);page.set_content(html);page.add_style_tag(content=source('style.css'))
+    page.evaluate('''()=>{window.fetch=async(url,opt={})=>{const r=await bridge({url,method:opt.method||'GET',headers:opt.headers||{},body:opt.body||null});return new Response(r.body,{status:r.status,headers:{'Content-Type':r.type}})}}''')
+    page.add_script_tag(content=js);page.locator('[data-page=meetings]').click();page.locator('#meetingUrl').fill('https://meet.google.com/abc-defg-hij');page.locator('#meetingConsent').check();page.locator('#joinMeeting').click()
+    page.locator('#delegateSummary').click();page.wait_for_function("!document.querySelector('#delegatePair').disabled")
+    page.locator('#delegatePair').click();page.wait_for_function("document.querySelector('#delegateToken').value.length>30")
+    ext={'x-op-delegate':page.locator('#delegateToken').input_value()}
+    assert client.get('/api/delegation/transcript',headers=ext).status_code==403
+    assert client.post('/api/delegation/proposal',headers=ext,json={'text':'A proposed answer from a paired client.'}).status_code==200
+    page.get_by_text('A proposed answer from a paired client.',exact=True).wait_for(timeout=10000)
+    if os.getenv('OP_SCREENSHOT'):
+        page.locator('#delegateSecret').evaluate('el=>el.hidden=true')
+        page.screenshot(path=os.environ['OP_SCREENSHOT'],full_page=True)
+    page.locator('#delegateAccept').click();page.wait_for_function("document.querySelector('#meetingReply').value==='A proposed answer from a paired client.'")
+    assert not any(n=='speak_text' for n,_ in engine.calls)
+    page.locator('#delegateRevoke').click();page.wait_for_function("document.querySelector('#delegateToken').value===''&&document.querySelector('#delegateRevoke').disabled")
+    assert client.get('/api/delegation/status',headers=ext).status_code==403
+    page.locator('#leaveMeeting').click();page.get_by_text('No transcript loaded.').wait_for();assert not errors,errors
+    browser.close()
+print('PASS: real Chromium + FastAPI paired draft, owner-only review, transcript scope and revocation; controlled meeting fixture.')

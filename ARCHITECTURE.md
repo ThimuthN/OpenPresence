@@ -11,3 +11,9 @@ Single-user local-first architecture. `run.py` launches a loopback FastAPI/Uvico
 - `diagnostics.py`: hardware and installed-runtime discovery, no guaranteed benchmark.
 
 Rationale: choose minimal dependencies for distribution and protect GPU headroom; avoid native-stack migration until a measured requirement justifies it. SQLite is local and unencrypted. Existing JS/CSS requires modularization before a larger feature surface. Real GPU, neural voice, full VRM, live meetings and native Windows packaging have not been certified.
+
+## v0.6 additions
+- `web/speech-segments.js`: bounded incremental sentence segmentation and ordered speech worker; `web/voice-turn.js`: deterministic half-duplex speech/silence detector. `web/app.js` owns cancellation, tracks, and streaming UI.
+- `openpresence/delegation.py`: one in-memory, expiring meeting-scoped pairing and review inbox; `delegate_client.py`: loopback-only HTTP client; `mcp_bridge.py`: optional FastMCP stdio adapter, runtime unverified. Owner bootstrapping now requires a separate launcher capability.
+- `web/presence.html` / `presence.js` / `presentation-channel.js`: read-only character view and bounded same-browser visual state, separate from raw audio/transcripts or owner actions. Not a virtual-camera driver or direct meeting camera.
+- `packaging/OpenPresence.iss`: per-user installer recipe on verified portable output; Windows CI configured to test install/launch/uninstall. No Windows build run in this environment.
