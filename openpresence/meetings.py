@@ -43,7 +43,53 @@ def transcript_text(resource):
     segments = data.get('segments') if isinstance(data,dict) else None
     if not isinstance(segments,list):
         raise ValueError('Unexpected transcript format')
-    return '\n'.join(f"{str(s.get('speaker') or 'Participant')[:80]}: {str(s.get('text',''))[:1500]}" for s in segments[-60:] if isinstance(s,dict))[-12000:]
+    # Each segment must remain a single attributed line. Do not permit a
+    # newline in speech or a name to fabricate an additional speaker turn.
+    lines = []
+    for segment in segments[-60:]:
+        if not isinstance(segment, dict) or not isinstance(segment.get('text'), str):
+            continue
+        speaker = segment.get('speaker')
+        if speaker is not None and not isinstance(speaker, str):
+            continue
+        name = ' '.join((speaker or 'Participant').split()).replace(':', '∶')[:80] or 'Participant'
+        text = ' '.join(segment['text'].split())[:1500]
+        if text:
+            lines.append(f'{name}: {text}')
+    # Drop whole oldest turns, not a prefix that could corrupt attribution.
+    while sum(len(line)+1 for line in lines) > 12000:
+        lines.pop(0)
+    return '\n'.join(lines)
+
+
+
+def participant_names(result):
+    """Read Joinly's participant list, retaining only bounded display names."""
+    payload = getattr(result, 'structured_content', None)
+    if payload is None:
+        payload = getattr(result, 'structuredContent', None)
+    if payload is None:
+        content = getattr(result, 'content', None)
+        if not isinstance(content, list) or not content:
+            raise ValueError('Unexpected participant list.')
+        values = []
+        for part in content[:200]:
+            text = getattr(part, 'text', None)
+            if not isinstance(text, str) or len(text) > 200_000:
+                raise ValueError('Unexpected participant list.')
+            values.append(json.loads(text))
+        payload = values[0] if len(values)==1 else values
+    # MCP SDKs wrap non-object tool results; Joinly uses a RootModel list.
+    if isinstance(payload, dict):
+        if 'result' in payload:
+            payload = payload['result']
+        elif 'root' in payload:
+            payload = payload['root']
+        elif 'name' in payload:
+            payload = [payload]
+    if not isinstance(payload, list) or any(not isinstance(p, dict) or not isinstance(p.get('name'), str) for p in payload[:200]):
+        raise ValueError('Unexpected participant list.')
+    return [' '.join(p['name'].split())[:120] or 'Unnamed participant' for p in payload[:200]]
 
 
 def addressed_question(transcript, name):
@@ -111,6 +157,8 @@ class MeetingSession:
                         try:
                             if action=='transcript':
                                 result=transcript_text(await asyncio.wait_for(client.read_resource('transcript://live'),15))
+                            elif action=='participants':
+                                result=participant_names(check_result(await asyncio.wait_for(client.call_tool('get_participants',{}),15)))
                             elif action=='speak':
                                 if self.muted:
                                     raise ValueError('Unmute the agent before speaking.')

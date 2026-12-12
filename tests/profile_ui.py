@@ -20,7 +20,8 @@ for name in ['nova','orbit','miso','sage']:
 js=(ROOT/'web/presentation-channel.js').read_text().replace('export function','function')+'\n'+(ROOT/'web/voice-turn.js').read_text().replace('export class','class')+'\n'+(ROOT/'web/speech-segments.js').read_text().replace('export class','class')+'\n'+(ROOT/'web/aster.js').read_text().replace('export function','function').replace('export async function','async function')+'\n'+(ROOT/'web/characters.js').read_text().replace('export const characters','const characters')+'\n'+(ROOT/'web/camera-output.js').read_text().replace('export class','class').replace("import {mouthPath} from './presentation-channel.js';",'')+'\n'+(ROOT/'web/app.js').read_text().replace("import {CameraRenderer} from './camera-output.js';",'').replace("import {characters} from './characters.js';",'').replace("import {loadAster} from './aster.js';",'').replace("import {SpeechQueue} from './speech-segments.js';",'').replace("import {VoiceTurn} from './voice-turn.js';",'').replace("import {presentationFrame,parseVisemes,visemeAt,mouthPath} from './presentation-channel.js';",'')
 
 async def fake_model(provider,endpoint,model,messages,key):
-    assert 'Private launch date is Friday' in messages[0]['content']
+    assert 'Private launch date is Friday' not in messages[0]['content']
+    assert 'Private launch date is Friday' in json.dumps(json.loads(messages[-1]['content'])['private_reference_excerpts'])
     yield 'Friday [1].'
 
 with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,{'OPENPRESENCE_DB':str(Path(tmp)/'test.sqlite')}), patch('openpresence.app.stream_answer',fake_model), TestClient(app) as client, sync_playwright() as p:

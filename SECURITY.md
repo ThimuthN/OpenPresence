@@ -23,3 +23,8 @@ Model downloads require explicit approval and use only a curated allowlist throu
 ## v0.10 hardening
 
 Authenticate API mutations and limit actual received bodies before JSON/multipart parsing; reject invalid or mismatched Content-Length. Bounds apply per request; local concurrent resource exhaustion is not comprehensively mitigated. The fallback Joinly client uses a trusted loopback HTTP endpoint and fixed tool/resource allowlist, disables proxies and redirects, validates session/response IDs and bounds streamed responses. It does not retry side effects after connection loss. Actual engine compatibility remains unverified. Encrypted backups may include validated per-agent companion voice preferences but never credentials or endpoints. Live storage remains unencrypted.
+
+
+## v0.11 review
+
+Model benchmarks require owner authentication and explicit consent, accept only loopback endpoints, send no API key, use a fixed synthetic prompt and retain no model output in the API result. A trusted local proxy can still forward to an external service. The companion UI clears its in-memory credential when provider or endpoint changes and checks binding before requests; OS/browser and user-controlled provider security remain out of scope. Retrieved private document excerpts no longer enter the system message, but untrusted content can still influence model outputs: owner review and separate disclosure controls remain necessary. Recent meeting transcript exports are unencrypted and manual; the user must have participant permission. Participant lists expose display-name fields only and do not authenticate speaker identity. This is not a full independent security audit.

@@ -1,4 +1,4 @@
-# OpenPresence · 0.10.0 developer preview
+# OpenPresence · 0.11.0 developer preview
 
 A local-first animated personal AI companion. Real streaming provider adapters, OS speech, optional local neural voice and microphone transcription, original characters, agent-scoped knowledge, saved conversation snapshots, local hands-free voice turns, character-only presentation and experimental meeting assistance. No mandatory paid AI API or account. This is source software, not a certified production release.
 
@@ -69,7 +69,7 @@ node --test tests/speech_segments.test.js tests/voice_turn.test.js tests/present
 
 For Playwright tests, install Playwright and Chromium, set `CHROMIUM_PATH` if needed, and on Linux use `PYTHONPATH=. python tests/offline_ui.py`, `PYTHONPATH=. python tests/profile_ui.py`, `PYTHONPATH=. python tests/aster_ui.py`, `PYTHONPATH=. python tests/voice_ui.py`, `PYTHONPATH=. python tests/delegation_ui.py`, and `PYTHONPATH=. python tests/presence_ui.py`, and `PYTHONPATH=. python tests/camera_ui.py`. These render actual UI and geometry; inference and meeting fixtures are not live services. `tests/browser_smoke.py` targets actual localhost browser navigation, which is restricted in the current development environment.
 
-Git bundle restore: `git clone OpenPresence-history-v0.10.0.bundle OpenPresence`. See HANDOFF.md for evidence and exact blockers, ACCEPTANCE.md for release gates, DESIGN.md for UI direction, SECURITY.md for trust assumptions, and docs/SKILLS.md for the reviewed upstream guidance. The original project-scoped skill is in `.agents/skills/openpresence-quality/SKILL.md`.
+Git bundle restore: `git clone OpenPresence-history-v0.11.0.bundle OpenPresence`. See HANDOFF.md for evidence and exact blockers, ACCEPTANCE.md for release gates, DESIGN.md for UI direction, SECURITY.md for trust assumptions, and docs/SKILLS.md for the reviewed upstream guidance. The original project-scoped skill is in `.agents/skills/openpresence-quality/SKILL.md`.
 
 ## Experimental local avatar webcam
 
@@ -88,3 +88,23 @@ Linux system speech can use an isolated eSpeak shared-library worker to generate
 ### v0.10 improvements
 
 The limited built-in Joinly transport negotiates a legacy stateful MCP HTTP session on loopback, supports only existing meeting commands and the live transcript, bounds JSON/SSE responses and does not retry side effects. Its controlled HTTP integration tests do not establish compatibility with the actual container or meeting providers. It is not a general-purpose MCP client. Voice preferences are included in new encrypted agent backups; older versions may not recognize the added fields or Sage. The server authenticates and caps API bodies before multipart/JSON parsing, including chunked requests. These limits are per request, not a complete resource-exhaustion defense.
+
+### v0.11 improvements
+
+In AI engine, use **Run local inference test** after selecting a model. It runs one synthetic prompt on the selected loopback endpoint with no credentials or private content, measuring first visible text, full elapsed time and characters/second including loading. These are single-run application measurements, not tokens/second or GPU-specific benchmarks. Only run against a trusted local runtime; a local proxy could forward to a remote service. No real model benchmark was performed in development.
+
+The Meetings workspace can optionally refresh a rolling recent transcript while the view is open. Explicitly download the excerpt only with participant permission; it is plaintext and is not a complete meeting record. The optional participant list returns engine-reported display names, not verified identities, and does not expose email fields. The view clears on departure. Both features are tested with a controlled engine, not real meeting providers. Retrieved knowledge is separated from the system prompt and treated as untrusted reference content; this is defense in depth, not a guarantee against prompt injection. Changing the endpoint or provider clears the UI credential, and requests check the credential destination again before sending.
+
+### Publish to your own GitHub repository
+
+The source history is local. Create a dedicated empty private repository on GitHub (no generated README, license, or initial commit), authenticate your Git client, then restore the bundle and push without force. Example for a repository named `OpenPresence` under your account:
+
+```bash
+git clone OpenPresence-history-v0.11.0.bundle OpenPresence
+cd OpenPresence
+git remote add github https://github.com/YOUR-USERNAME/OpenPresence.git
+git push -u github main
+git push github --tags
+```
+
+Do not overwrite an existing unrelated repository. Review repository contents and visibility before publishing. Once pushed, the regression workflow can run; the Windows installer workflow is manual. A passing remote workflow would still not replace live GPU, meeting, microphone and GUI checks.

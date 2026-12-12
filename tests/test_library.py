@@ -61,9 +61,13 @@ def test_chat_knowledge_source_event(client,monkeypatch):
     add(client,'default','Secret','Deployment deadline Saturday SECRET')
     import openpresence.app as module
     async def fake(provider,endpoint,model,messages,key):
-        assert 'Friday' in messages[0]['content']
-        assert 'SECRET' not in messages[0]['content']
+        assert 'Friday' not in messages[0]['content']
         assert 'untrusted reference' in messages[0]['content']
+        assert messages[-1]['role']=='user'
+        payload=json.loads(messages[-1]['content'])
+        assert payload['question']=='What is the deployment deadline?'
+        assert 'Friday' in json.dumps(payload['private_reference_excerpts'])
+        assert 'SECRET' not in json.dumps(messages)
         yield 'Friday [1].'
     monkeypatch.setattr(module,'stream_answer',fake)
     r=client.post('/api/chat',json={'agent_id':a,'use_knowledge':True,'messages':[{'role':'user','content':'What is the deployment deadline?'}]})

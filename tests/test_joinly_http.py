@@ -40,6 +40,7 @@ def engine():
                     tool=data['params']['name'];args=data['params']['arguments']
                     if tool=='join_meeting':assert args['participant_name']=='Nova (AI)' and args['passcode']=='pass'
                     result={'content':[{'type':'text','text':'Interrupted by detected speech. Spoken until now: Hello' if tool=='speak_text' else 'OK'}],'isError':tool=='send_chat_message'}
+                    if tool=='get_participants':result={'content':[],'structuredContent':{'result':[{'name':'Alex','email':'fixture@example.com'}]}}
                 else:raise AssertionError(method)
             message=json.dumps({'jsonrpc':'2.0','id':data['id'],'result':result}).encode()
             if method=='resources/read':
@@ -63,6 +64,7 @@ def test_local_http_transport_meeting_lifecycle(engine):
             await asyncio.sleep(.02)
         assert session.state=='connected'
         assert await session.command('transcript')=='Alex: Hello'
+        assert await session.command('participants')==['Alex']
         assert await session.command('speak','Approved reply')=={'submitted':False,'interrupted':True}
         with pytest.raises(RuntimeError):await session.command('chat','Rejected')
         assert await session.command('mute')=={'muted':True}

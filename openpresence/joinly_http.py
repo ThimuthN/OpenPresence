@@ -13,7 +13,7 @@ import httpx
 from . import __version__
 
 VERSIONS = ('2025-11-25', '2025-06-18', '2025-03-26')
-TOOLS = frozenset({'join_meeting', 'leave_meeting', 'speak_text', 'send_chat_message', 'mute_yourself', 'unmute_yourself'})
+TOOLS = frozenset({'join_meeting', 'leave_meeting', 'speak_text', 'send_chat_message', 'mute_yourself', 'unmute_yourself', 'get_participants'})
 MAX_RESPONSE = 3_000_000
 
 
@@ -153,7 +153,7 @@ class JoinlyHttpClient:
         content = result.get('content', [])
         if not isinstance(content, list):
             raise RuntimeError('Unexpected meeting tool content.')
-        return SimpleNamespace(is_error=bool(result.get('isError', False)), content=[SimpleNamespace(text=x['text']) for x in content if isinstance(x, dict) and x.get('type') == 'text' and isinstance(x.get('text'), str)])
+        return SimpleNamespace(is_error=bool(result.get('isError', False)), structured_content=result.get('structuredContent'), content=[SimpleNamespace(text=x['text']) for x in content if isinstance(x, dict) and x.get('type') == 'text' and isinstance(x.get('text'), str)])
 
     async def read_resource(self, uri):
         if uri != 'transcript://live':

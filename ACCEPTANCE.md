@@ -1,4 +1,4 @@
-# Acceptance gates — v0.10.0
+# Acceptance gates — v0.11.0
 
 ## Verified with real code or controlled fixtures
 - [x] Core loopback HTTP and local-only security checks.
@@ -36,6 +36,10 @@
 - [x] Original Sage vector character with expressions and presentation/camera support; actual browser rendering.
 - [x] Agent-specific saved companion voice, rate and speak preference; SQLite isolation and backup/restore.
 - [x] Built-in bounded stateful Joinly HTTP client with negotiated session headers, SSE/JSON response matching and fail-closed invalid handshake tests using an actual controlled HTTP server.
+
+- [x] Consent-gated synthetic local inference check, no private data or key, real controlled streaming HTTP test and browser results display. Real model and GPU performance still unverified.
+- [x] Destination-bound UI credential clearing, untrusted retrieved text kept out of the system prompt, transcript normalization that prevents multiline text from creating extra speaker turns.
+- [x] Owner-only display-name participant list through the bounded meeting HTTP contract; optional rolling transcript refresh and explicit plaintext export; Chromium UI verification with controlled engine.
 
 ## Open release gates
 - [ ] Real GPU/CPU model inference benchmark, memory/latency and OOM recovery on target hardware.

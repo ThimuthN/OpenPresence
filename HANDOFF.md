@@ -1,6 +1,10 @@
-# OpenPresence 0.10.0 — development evidence and continuation
+# OpenPresence 0.11.0 — development evidence and continuation
 
 ## Current checkpoint (supersedes historical notes below)
+
+v0.11: synthetic local model timing test, destination-bound credential clearing, untrusted retrieval context kept out of system prompt, recent transcript live-refresh/export, owner-only participant display names. All features tested against controlled model/meeting fixtures; no actual GPU or live meeting certification. See `docs/VERIFICATION-0.11.md`. Restore `OpenPresence-history-v0.11.0.bundle`. The user requested a GitHub push. Connected account `ThimuthN` is reachable via GitHub connector; installed repository search for OpenPresence returned no match, exact `ThimuthN/OpenPresence` lookup returned 404 (nonexistent or inaccessible), connector has no create-repository action, and direct git HTTPS failed DNS resolution. No GitHub CLI found. Do not overwrite unrelated repositories or claim remote push. Create/authorize a dedicated empty private repo, then push main and tags from the full bundle using README commands on a networked machine. No remote CI/Windows build has run.
+
+## Historical v0.10 checkpoint
 
 v0.10: pre-parser authenticated API body limits, manual interrupt-and-listen for half-duplex voice, original illustrated human Sage, saved per-agent companion voice preferences, bounded built-in stateful HTTP Joinly transport (optional SDK still preferred if installed). See `docs/VERIFICATION-0.10.md`. Restore `OpenPresence-history-v0.10.0.bundle`. The built-in transport uses existing httpx, negotiates legacy session versions, rejects stateless/unsupported sessions, never retries side effects, and has no general MCP support. It passed real HTTP fixture tests, not real Joinly admission. Sage is 2D; full external VRM, natural full-duplex audio, direct bot video, physical camera, native installer and live provider verification remain open. Per-agent voice settings apply to the companion, not the meeting engine. Model/provider selection remains global.
 
