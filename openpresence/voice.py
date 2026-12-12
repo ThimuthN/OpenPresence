@@ -94,3 +94,26 @@ def transcribe(audio: bytes):
             _model = WhisperModel(os.getenv('OPENPRESENCE_STT_MODEL', 'base'), device='cpu', compute_type='int8')
         segments, _ = _model.transcribe(str(path), vad_filter=True, beam_size=1)
         return ' '.join(s.text.strip() for s in segments).strip()
+
+
+def synthesize_timed(text, rate=165, provider='system', voice='af_heart'):
+    """Return WAV and optional phoneme-derived visual timing from the same audio.
+
+    Native worker crashes/timeouts cannot take the server down. System SAPI,
+    neural voices, frozen builds and missing eSpeak shared libraries use RMS.
+    """
+    if provider=='system' and os.name!='nt' and not getattr(sys,'frozen',False):
+        import json, struct
+        try:
+            worker=Path(__file__).with_name('espeak_timing.py')
+            result=subprocess.run([sys.executable,str(worker)],input=json.dumps({'text':text,'rate':rate},ensure_ascii=False).encode('utf-8'),capture_output=True,check=True,timeout=20)
+            data=result.stdout
+            size=struct.unpack_from('<I',data)[0]
+            if not 1<=size<=100000 or len(data)<4+size+44:raise ValueError('Invalid timed audio.')
+            wav=data[4+size:];timeline=json.loads(data[4:4+size])
+            if not wav.startswith(b'RIFF') or wav[8:12]!=b'WAVE':raise ValueError('Invalid timed WAV.')
+            # HTTP metadata bounded. Long utterances still get audio, with RMS fallback.
+            return wav,timeline if size<=5500 else []
+        except (OSError,subprocess.SubprocessError,ValueError,struct.error):
+            pass
+    return synthesize(text,rate,provider,voice),[]

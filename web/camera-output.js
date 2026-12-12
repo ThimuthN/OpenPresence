@@ -1,3 +1,4 @@
+import {mouthPath} from './presentation-channel.js';
 /** Local avatar-only compositor. No screenshots, webcam capture or audio routing. */
 export class CameraRenderer {
   constructor({original,characters,loadAster,width=640,height=360}){
@@ -24,7 +25,7 @@ export class CameraRenderer {
     if(svg.localName!=='svg')throw Error('Character frame could not be rendered.');
     const t=frame.reduced?0:performance.now()/1000,mouth=svg.querySelector('#mouth');
     const open=frame.state==='speaking'?frame.mouth:0;
-    if(mouth){mouth.setAttribute('d',`M166 184 Q180 ${190+open*28} 194 184 Q180 ${183-open*10} 166 184`);mouth.setAttribute('fill',open>.07?(frame.character==='miso'?'#4d3833':frame.accent):'none');}
+    if(mouth){mouth.setAttribute('d',mouthPath(open,frame.pose));mouth.setAttribute('fill',open>.07?(frame.character==='miso'?'#4d3833':frame.accent):'none');}
     svg.querySelector('.float')?.setAttribute('transform',`translate(0 ${frame.reduced?0:-4-4*Math.sin(t*1.3)})`);
     const listening=frame.state==='recording',speaking=frame.state==='speaking';
     svg.querySelector('.head')?.setAttribute('transform',`rotate(${frame.reduced?0:listening?-6:speaking?Math.sin(t*3)*2:0} 180 200)`);
@@ -40,7 +41,7 @@ export class CameraRenderer {
     const {ctx,canvas}=this,w=canvas.width,h=canvas.height;
     let image,draw;
     if(frame.character==='aster'){
-      await this.ensureAster();this.aster.update(frame.state,frame.mouth,frame.reduced);
+      await this.ensureAster();this.aster.update(frame.state,frame.mouth,frame.reduced,"neutral",frame.pose);
       const source=this.mount.querySelector('canvas');if(!source?.width||!source?.height)throw Error('Aster camera renderer is not ready.');
       image=source;draw=[(w-420)/2,0,420,320];
     }else{

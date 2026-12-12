@@ -1,6 +1,6 @@
 import {characters} from './characters.js';
 import {loadAster} from './aster.js';
-import {validFrame} from './presentation-channel.js';
+import {validFrame,mouthPath} from './presentation-channel.js';
 const $=id=>document.getElementById(id);
 const initial=$('character').innerHTML;
 const labels={idle:'At rest',thinking:'Thinking',speaking:'Speaking',recording:'Listening',requesting:'Requesting microphone',transcribing:'Transcribing',preparing:'Preparing voice','meeting-speaking':'Meeting speech · audio not available here'};
@@ -15,7 +15,7 @@ if(/^[0-9a-f]{32}$/.test(key)){channel=new BroadcastChannel('op-character-'+key)
 else $('presenceState').textContent='Open Character view from the companion.';
 function render(){
   const live=latest&&performance.now()-last<3000;
-  if(live){const f=latest;$('presenceName').textContent=f.name;$('presenceState').textContent=labels[f.state];$('stage').dataset.state=f.state;document.documentElement.style.setProperty('--accent',f.accent);document.body.classList.toggle('reduce-motion',f.reduced);const mouth=$('mouth');mouth?.setAttribute('d',`M166 184 Q180 ${190+f.mouth*28} 194 184 Q180 ${183-f.mouth*10} 166 184`);mouth?.setAttribute('fill',f.mouth>.07?(f.character==='miso'?'#4d3833':'var(--accent)'):'none');avatar?.update(f.state,f.mouth,f.reduced);}
+  if(live){const f=latest;$('presenceName').textContent=f.name;$('presenceState').textContent=labels[f.state];$('stage').dataset.state=f.state;document.documentElement.style.setProperty('--accent',f.accent);document.body.classList.toggle('reduce-motion',f.reduced);const mouth=$('mouth');mouth?.setAttribute('d',mouthPath(f.mouth,f.pose));mouth?.setAttribute('fill',f.mouth>.07?(f.character==='miso'?'#4d3833':'var(--accent)'):'none');avatar?.update(f.state,f.mouth,f.reduced,"neutral",f.pose);}
   else if(latest){$('stage').dataset.state='idle';$('presenceState').textContent='Companion disconnected';$('mouth')?.setAttribute('d','M166 184 Q180 193 194 184');$('mouth')?.setAttribute('fill','none');avatar?.update('idle',0,true);}
   requestAnimationFrame(render);
 }

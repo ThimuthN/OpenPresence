@@ -18,12 +18,8 @@ if not exist ".venv\Scripts\python.exe" (
   )
   if errorlevel 1 goto failed
 )
-if not exist ".venv\openpresence-core.ready" (
-  echo First launch: downloading the core Python dependencies. Internet is required.
-  .venv\Scripts\python.exe -m pip install -r requirements.txt
-  if errorlevel 1 goto failed
-  type nul > ".venv\openpresence-core.ready"
-)
+.venv\Scripts\python.exe scripts\ensure_core.py
+if errorlevel 1 goto failed
 .venv\Scripts\python.exe run.py --native
 if errorlevel 1 goto failed
 exit /b 0

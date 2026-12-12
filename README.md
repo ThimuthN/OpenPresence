@@ -1,4 +1,4 @@
-# OpenPresence · 0.8.0 developer preview
+# OpenPresence · 0.9.0 developer preview
 
 A local-first animated personal AI companion. Real streaming provider adapters, OS speech, optional local neural voice and microphone transcription, original characters, agent-scoped knowledge, saved conversation snapshots, local hands-free voice turns, character-only presentation and experimental meeting assistance. No mandatory paid AI API or account. This is source software, not a certified production release.
 
@@ -69,7 +69,7 @@ node --test tests/speech_segments.test.js tests/voice_turn.test.js tests/present
 
 For Playwright tests, install Playwright and Chromium, set `CHROMIUM_PATH` if needed, and on Linux use `PYTHONPATH=. python tests/offline_ui.py`, `PYTHONPATH=. python tests/profile_ui.py`, `PYTHONPATH=. python tests/aster_ui.py`, `PYTHONPATH=. python tests/voice_ui.py`, `PYTHONPATH=. python tests/delegation_ui.py`, and `PYTHONPATH=. python tests/presence_ui.py`. These render actual UI and geometry; inference and meeting fixtures are not live services. `tests/browser_smoke.py` targets actual localhost browser navigation, which is restricted in the current development environment.
 
-Git bundle restore: `git clone OpenPresence-history-v0.8.0.bundle OpenPresence`. See HANDOFF.md for evidence and exact blockers, ACCEPTANCE.md for release gates, DESIGN.md for UI direction, SECURITY.md for trust assumptions, and docs/SKILLS.md for the reviewed upstream guidance. The original project-scoped skill is in `.agents/skills/openpresence-quality/SKILL.md`.
+Git bundle restore: `git clone OpenPresence-history-v0.9.0.bundle OpenPresence`. See HANDOFF.md for evidence and exact blockers, ACCEPTANCE.md for release gates, DESIGN.md for UI direction, SECURITY.md for trust assumptions, and docs/SKILLS.md for the reviewed upstream guidance. The original project-scoped skill is in `.agents/skills/openpresence-quality/SKILL.md`.
 
 ## Experimental local avatar webcam
 
@@ -78,3 +78,9 @@ Source launch only: install a compatible OS virtual camera driver (for example O
 ## In-app local model setup
 
 Install and start Ollama separately. In Engine, open **Download a local model**, select an allowed model, and approve the download. The local daemon pulls model weights; OpenPresence tracks progress. Stop tracking cancels the app request but may not stop the daemon download. Refresh the installed model list before selecting a model. Actual daemon downloads and performance are unverified here.
+
+### Privacy and backups (v0.9)
+Open Knowledge → Privacy and backups. Choose a per-agent saved-chat retention period (7, 30 or 90 days, or manual deletion), and explicitly save it. Expiration is enforced on local library access, not by an always-running timer. Export a password-encrypted `.opbackup` containing the selected agent profile, documents, saved conversation and retention setting. Restore it as a new independent agent. The password is not saved; keep it somewhere safe. Files have a 32 MiB limit. Backups exclude credentials, settings, meeting transcripts and cached vectors. The live SQLite database remains unencrypted. Erase saved data removes the selected agent's documents, saved chat and cached vectors, retaining its profile; active and exported copies or information already sent elsewhere are not retroactively erased.
+
+### Speech timing and upgraded installations (v0.9)
+Linux system speech can use an isolated eSpeak shared-library worker to generate WAV audio and matching phoneme-derived mouth shapes (closed, open, round, wide, teeth and neutral). The main avatar, presentation view and bundled camera compositor share the mouth-pose contract. Engines without reliable timing, including Windows SAPI and Kokoro, use audio-amplitude fallback. This is not yet full phoneme alignment across all voices or direct bot-video synchronization. The launcher fingerprints requirements and repairs changed or missing core dependencies; upgrading from an older source checkout may require internet for the new `cryptography` dependency. Windows installer compilation still needs a Windows runner.

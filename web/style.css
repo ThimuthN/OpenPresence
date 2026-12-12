@@ -28,3 +28,9 @@ body{font-size:14px;line-height:1.45}.shell{grid-template-columns:202px minmax(0
 .model-setup progress{width:100%;height:9px;margin:12px 0 2px;accent-color:var(--accent)}
 .model-setup .actions,.index-controls .actions{flex-wrap:wrap;gap:8px}
 .camera-panel{border-top:1px solid var(--line);padding-top:14px;min-width:0}.camera-panel summary{cursor:pointer;font-size:14px;font-weight:650}.camera-panel[open] summary{margin-bottom:12px}.camera-panel .actions{margin:12px 0;flex-wrap:wrap}.camera-panel p{overflow-wrap:anywhere}#cameraStopGlobal:not([hidden]){border-color:#d6a477;font-weight:650}
+/* Private data controls follow the library's quiet disclosure pattern. */
+.privacy-controls{display:grid;gap:10px;padding-top:10px;min-width:0}
+.privacy-controls h3{font-size:.95rem;margin:12px 0 0;border-top:1px solid var(--line);padding-top:14px}
+.privacy-controls p{margin:0;overflow-wrap:anywhere}
+.privacy-controls button{justify-self:start;max-width:100%;white-space:normal;text-align:left}
+.privacy-controls input,.privacy-controls select{width:100%;min-width:0}

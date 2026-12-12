@@ -14,3 +14,6 @@ The new companion and library layouts were rendered in Chromium. Current weaknes
 
 ## v0.7 visual review
 The studio now places the actual live preview beside editable identity and appearance; explicit expression preview is separate from live status. Meeting connection controls and the private review workspace sit side by side on wide screens, stacking on narrow screens. Independent pairing rows preserve keyboard focus during polling. Real Chromium screenshots inspected. Remaining weaknesses: form density, limited visual hierarchy and simple character art, incomplete accessibility/contrast audit, no certified native overlay or real camera output.
+
+## v0.9 review
+Privacy controls are a progressive disclosure within the selected agent's library rather than a new dashboard. They explain the difference between encrypted exported files and unencrypted live storage, expose irreversible data deletion behind confirmation, and retain the user's agent identity. Actual Chromium screenshot inspected; long expanded settings remain vertically dense. The animated stage now follows engine-generated mouth poses where available and retains amplitude fallback.

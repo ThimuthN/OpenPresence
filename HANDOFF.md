@@ -1,6 +1,12 @@
-# OpenPresence 0.8.0 — development evidence and continuation
+# OpenPresence 0.9.0 — development evidence and continuation
 
 ## Current checkpoint (supersedes historical notes below)
+
+v0.9: encrypted portable per-agent backups, transactional restore, saved-chat retention and bulk erase; actual eSpeak phoneme-derived timing for Linux system voice with amplitude fallback; requirement-aware source launcher. See `docs/VERIFICATION-0.9.md` for fresh evidence and `OpenPresence-history-v0.9.0.bundle` for recovery. Live SQLite remains unencrypted; expiry occurs on library access, not an unattended timer. No change to manual meeting speech approval. Actual target Windows and Kokoro viseme timings remain open.
+
+Next priorities: authorized live meetings, GPU/voice/embedding/physical camera tests, direct supported bot camera and full-duplex voice, premium humanoid assets and imported VRM validation, optional native overlay/tray/hotkeys, actual standalone installer, live database encryption and dependency/license audit. No public push or remote CI. Preserve all safety gates.
+
+## Historical v0.8 checkpoint
 
 Persistent bounded local semantic vector cache, model digest invalidation and index controls; consent-gated curated Ollama downloads; experimental user-side virtual webcam (bundled characters only, no audio routing). See `docs/VERIFICATION-0.8.md` for exact fresh evidence. Restore `OpenPresence-history-v0.8.0.bundle`.
 

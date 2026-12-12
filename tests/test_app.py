@@ -79,3 +79,21 @@ def test_diagnostics(client):
     assert client.get('/api/diagnostics').status_code==403
     r=client.get('/api/diagnostics',headers=auth(client));assert r.status_code==200
     d=r.json();assert isinstance(d['gpus'],list) and isinstance(d['ollama_running'],bool) and d['recommended_model']
+
+@pytest.mark.skipif(not voice_available(),reason='No OS speech engine')
+def test_timed_speech_returns_matching_audio(client):
+    import io,wave,os
+    from ctypes.util import find_library
+    r=client.post('/api/speech',headers=auth(client),json={'text':'Mom, we see you. Hello from OpenPresence.','timing':True})
+    assert r.status_code==200
+    with wave.open(io.BytesIO(r.content)) as wav:
+        duration=wav.getnframes()/wav.getframerate()*1000
+    if os.name!='nt' and (find_library('espeak-ng') or find_library('espeak')):
+        timeline=json.loads(r.headers['x-op-visemes'])
+        assert len(timeline)>5
+        assert {shape for _,shape in timeline}>={'closed','round','wide'}
+        assert [ms for ms,_ in timeline]==sorted(ms for ms,_ in timeline)
+        assert 0<=timeline[0][0]<timeline[-1][0]<=duration
+        assert duration-timeline[-1][0]<2
+    else:
+        assert 'x-op-visemes' not in r.headers

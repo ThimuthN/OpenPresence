@@ -8,15 +8,15 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from contextlib import asynccontextmanager
 from typing import Literal
-from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Depends
+from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form, Depends
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from . import __version__
 from .providers import stream_answer, validate_endpoint
-from .voice import voice_available, synthesize, transcribe
+from .voice import voice_available, synthesize, synthesize_timed, transcribe
 from .diagnostics import diagnostics
-from . import library, semantic, model_setup
+from . import library, semantic, model_setup, backup
 from .camera import CameraOutput, FRAME_BYTES
 camera_output = CameraOutput()
 from .semantic import retrieve as retrieve_knowledge
@@ -44,6 +44,16 @@ async def local_only(request, call_next):
     origin = request.headers.get('origin')
     if origin and origin != f'{request.url.scheme}://{request.headers.get("host")}':
         return Response('Invalid origin', 403)
+    # Reject oversized or unauthenticated backup uploads before multipart parsing.
+    # Browser FormData supplies Content-Length on the loopback HTTP transport.
+    if request.method=='POST' and request.url.path=='/api/agents/restore':
+        if not secrets.compare_digest(request.headers.get('x-op-token',''),TOKEN):
+            return Response('Invalid session token.',403)
+        length=request.headers.get('content-length','')
+        if not length.isascii() or not length.isdecimal():
+            return Response('A bounded backup upload requires Content-Length.',411)
+        if len(length)>10 or int(length)>backup.MAX_BYTES+65536:
+            return Response('Backup upload exceeds its size limit.',413)
     result = await call_next(request)
     result.headers['X-Content-Type-Options'] = 'nosniff'
     result.headers['Referrer-Policy'] = 'no-referrer'
@@ -78,6 +88,7 @@ class Speech(BaseModel):
     rate: int = Field(default=165, ge=100, le=300)
     voice_provider: Literal['system','kokoro'] = 'system'
     voice: Literal['af_heart','am_michael','bf_emma','bm_george'] = 'af_heart'
+    timing: bool = False
 
 @app.get('/')
 async def index():
@@ -177,6 +188,9 @@ async def chat(data: Chat):
 @app.post('/api/speech', dependencies=[Depends(authorized)])
 async def speech(data: Speech):
     try:
+        if data.timing:
+            wav,timeline=await asyncio.to_thread(synthesize_timed,data.text,data.rate,data.voice_provider,data.voice)
+            return Response(wav,media_type='audio/wav',headers={'X-OP-Visemes':json.dumps(timeline,separators=(',',':'))} if timeline else {})
         wav = await asyncio.to_thread(synthesize, data.text, data.rate, data.voice_provider, data.voice)
         return Response(wav, media_type='audio/wav')
     except Exception:
@@ -225,6 +239,51 @@ def agent_delete(agent_id:str):
 
 class ConversationSnapshot(BaseModel):
     messages: list[Message] = Field(min_length=1,max_length=22)
+
+class PrivacyPolicy(BaseModel):
+    chat_retention_days: Literal[0,7,30,90]
+
+class BackupPassword(BaseModel):
+    password: str
+
+class EraseConfirmation(BaseModel):
+    confirm: bool = False
+
+@app.get('/api/agents/{agent_id}/privacy',dependencies=[Depends(authorized)])
+def privacy_get(agent_id:str):
+    try:return library.privacy_policy(agent_id)
+    except KeyError:raise HTTPException(404,'Agent not found.') from None
+
+@app.put('/api/agents/{agent_id}/privacy',dependencies=[Depends(authorized)])
+def privacy_set(agent_id:str,data:PrivacyPolicy):
+    try:return library.set_privacy_policy(agent_id,data.chat_retention_days)
+    except KeyError:raise HTTPException(404,'Agent not found.') from None
+
+@app.post('/api/agents/{agent_id}/erase',dependencies=[Depends(authorized)])
+def privacy_erase(agent_id:str,data:EraseConfirmation):
+    if not data.confirm:raise HTTPException(400,'Confirm erasing this agent’s saved data.')
+    try:return library.erase_agent_data(agent_id)
+    except KeyError:raise HTTPException(404,'Agent not found.') from None
+
+@app.post('/api/agents/{agent_id}/backup',dependencies=[Depends(authorized)])
+def backup_export(agent_id:str,data:BackupPassword):
+    if not 12<=len(data.password)<=256:raise HTTPException(422,'Use a backup password of 12–256 characters.')
+    try:blob=backup.export_agent(agent_id,data.password)
+    except KeyError:raise HTTPException(404,'Agent not found.') from None
+    except ValueError as exc:raise HTTPException(400,str(exc)) from None
+    except RuntimeError as exc:raise HTTPException(409,str(exc)) from None
+    return Response(blob,media_type='application/octet-stream',headers={'Content-Disposition':'attachment; filename="agent.opbackup"'})
+
+@app.post('/api/agents/restore',dependencies=[Depends(authorized)],status_code=201)
+async def backup_restore(backup_file:UploadFile=File(...,alias='backup'),password:str=Form(...)):
+    try:
+        blob=await backup_file.read(backup.MAX_BYTES+1)
+        if len(blob)>backup.MAX_BYTES:raise HTTPException(413,'Backup exceeds 32 MB.')
+        if not 12<=len(password)<=256:raise HTTPException(422,'Use a backup password of 12–256 characters.')
+        return await asyncio.to_thread(backup.restore_agent,blob,password)
+    except ValueError as exc:raise HTTPException(400,str(exc)) from None
+    except RuntimeError as exc:raise HTTPException(409,str(exc)) from None
+    finally:await backup_file.close()
 
 @app.get('/api/agents/{agent_id}/conversation',dependencies=[Depends(authorized)])
 def conversation_get(agent_id:str):

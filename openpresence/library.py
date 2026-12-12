@@ -32,9 +32,11 @@ def db():
         CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY,agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,title TEXT NOT NULL,body TEXT NOT NULL,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
         CREATE INDEX IF NOT EXISTS documents_agent ON documents(agent_id);
         CREATE TABLE IF NOT EXISTS conversations(agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE, messages TEXT NOT NULL, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+        CREATE TABLE IF NOT EXISTS privacy(agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE, chat_retention_days INTEGER NOT NULL CHECK(chat_retention_days IN (0,7,30,90)));
         CREATE TABLE IF NOT EXISTS semantic_state(agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE, generation INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS semantic_vectors(doc_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE, offset INTEGER NOT NULL, revision TEXT NOT NULL, content_hash TEXT NOT NULL, vector BLOB NOT NULL, PRIMARY KEY(doc_id,offset));''')
         conn.execute('INSERT OR IGNORE INTO agents VALUES(?,?,?,?,?)',(DEFAULT_AGENT,'Nova','Warm, thoughtful and concise.','nova','#a9f5c2'))
+        prune_expired_chats(conn)
         yield conn
         conn.commit()
     finally:
@@ -135,3 +137,36 @@ def delete_conversation(agent_id):
     with db() as c:
         check_agent(c, agent_id)
         c.execute('DELETE FROM conversations WHERE agent_id=?',(agent_id,))
+
+
+def prune_expired_chats(conn):
+    # UTC timestamps from SQLite; 0 means explicitly saved until deleted.
+    conn.execute("""DELETE FROM conversations WHERE EXISTS (
+        SELECT 1 FROM privacy WHERE privacy.agent_id=conversations.agent_id
+        AND chat_retention_days>0
+        AND conversations.updated <= datetime('now', '-' || chat_retention_days || ' days'))""")
+
+
+def privacy_policy(agent_id):
+    with db() as c:
+        check_agent(c,agent_id)
+        row=c.execute('SELECT chat_retention_days FROM privacy WHERE agent_id=?',(agent_id,)).fetchone()
+        return {'chat_retention_days': row[0] if row else 0}
+
+
+def set_privacy_policy(agent_id, days):
+    if days not in (0,7,30,90): raise ValueError('Unsupported retention period.')
+    with db() as c:
+        check_agent(c,agent_id)
+        c.execute('INSERT INTO privacy VALUES(?,?) ON CONFLICT(agent_id) DO UPDATE SET chat_retention_days=excluded.chat_retention_days',(agent_id,days))
+        prune_expired_chats(c)
+    return {'chat_retention_days':days}
+
+
+def erase_agent_data(agent_id):
+    with db() as c:
+        check_agent(c,agent_id)
+        c.execute('DELETE FROM documents WHERE agent_id=?',(agent_id,))
+        c.execute('DELETE FROM conversations WHERE agent_id=?',(agent_id,))
+        c.execute('INSERT INTO semantic_state(agent_id,generation) VALUES(?,1) ON CONFLICT(agent_id) DO UPDATE SET generation=generation+1',(agent_id,))
+    return {'erased':True}

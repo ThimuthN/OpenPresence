@@ -17,3 +17,5 @@ dist/
 *.sqlite3-shm
 
 .skill-review/
+
+*.opbackup
