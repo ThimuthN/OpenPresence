@@ -1,0 +1,4 @@
+# Dependency and asset notices
+The source includes original vector assets and a procedural avatar generator. No external character art was downloaded. Aster's metadata proposes CC0 for the original asset; official VRM validation and final release-license review remain pending. MIT is selected as the default for original project code; confirm the release and separate asset licensing before publishing.
+
+Separate dependencies are installed by the user: FastAPI, Uvicorn, HTTPX, python-multipart, faster-whisper (optional), FastMCP (optional), Three.js, three-vrm, esbuild (optional), Ollama, and upstream Joinly container. Their original licenses apply. Review pinned dependency versions, container transitive licenses and separate model/weight licenses before redistribution. Upstream Joinly README describes MIT licensing and local Whisper/Kokoro defaults: https://github.com/joinly-ai/joinly. No third-party binaries or model weights are included in this archive.

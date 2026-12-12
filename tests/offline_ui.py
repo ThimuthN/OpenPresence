@@ -1,0 +1,33 @@
+"""Isolated UI test: inject source + controlled API fixtures into about:blank.
+No navigation to a restricted host, no live meeting, no model inference.
+"""
+import base64
+import json
+import os
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+from openpresence.voice import synthesize,voice_available
+ROOT=Path(__file__).resolve().parent.parent
+html=(ROOT/'web/index.html').read_text().replace('<link rel="stylesheet" href="/assets/style.css">','').replace('<script type="module" src="/assets/app.js"></script>','')
+# Use local bundled SVG assets as embedded data for isolated inspection.
+for name in ['nova','orbit','miso']:
+    data=base64.b64encode((ROOT/f'web/characters/{name}.svg').read_bytes()).decode()
+    html=html.replace(f'/assets/characters/{name}.svg',f'data:image/svg+xml;base64,{data}')
+js=(ROOT/'web/characters.js').read_text().replace('export const characters','const characters')+'\n'+(ROOT/'web/app.js').read_text().replace("import {characters} from './characters.js';",'')
+wav=base64.b64encode(synthesize('Hello, I am OpenPresence. I am glad to be here.')).decode() if voice_available() else ''
+with sync_playwright() as p:
+    browser=p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox'])
+    page=browser.new_page(viewport={'width':1440,'height':900});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+    page.set_content(html);page.add_style_tag(content=(ROOT/'web/style.css').read_text())
+    page.evaluate('''(wav)=>{let meeting='idle';window.fetch=async (url,opt={})=>{let obj={};if(url==='/api/session')obj={token:'test',speech:!!wav,transcription_installed:false,remote_enabled:false};else if(url==='/api/chat')return new Response('{"delta":"Fixture answer."}\\n{"done":true}\\n');else if(url==='/api/speech')return new Response(Uint8Array.from(atob(wav),c=>c.charCodeAt(0)));else if(url.endsWith('/join')){meeting='connected';obj={state:meeting}}else if(url.endsWith('/leave')){meeting='idle';obj={state:meeting}}else if(url.endsWith('/draft'))obj={text:'Approved draft.'};else if(url.endsWith('/transcript'))obj={text:'Participant: Hello'};else if(url.endsWith('/speak'))obj={submitted:true};else obj={state:meeting,client_installed:true};return new Response(JSON.stringify(obj),{headers:{'Content-Type':'application/json'}})}}''',wav)
+    page.add_script_tag(content=js)
+    page.wait_for_function("document.querySelector('#voiceStatus').textContent.includes('Local speech')")
+    if os.getenv('OP_SCREENSHOT'):page.screenshot(path=os.environ['OP_SCREENSHOT'])
+    if wav:
+        page.locator('#voicePreview').click();page.wait_for_function("document.querySelector('#stage').dataset.state==='speaking'");page.wait_for_function("document.querySelector('#mouth').getAttribute('fill')==='var(--accent)'");page.locator('#stop').click();assert page.locator('#stage').get_attribute('data-state')=='idle'
+    page.locator('[data-page=studio]').click();page.locator('[data-avatar=miso]').click();assert page.locator('#stage').get_attribute('data-character')=='miso';page.locator('[data-avatar=orbit]').click();assert page.locator('#stage').get_attribute('data-character')=='orbit'
+    page.locator('[data-page=companion]').click();page.locator('#speak').uncheck();page.locator('#prompt').fill('Hello');page.locator('#send').click();page.get_by_text('Fixture answer.').wait_for();page.wait_for_function("document.querySelector('#stage').dataset.state==='idle'")
+    page.locator('[data-page=meetings]').click();page.locator('#meetingUrl').fill('https://meet.google.com/abc-defg-hij');assert page.locator('#joinMeeting').is_disabled();page.locator('#meetingConsent').check();page.locator('#joinMeeting').click();page.locator('#meetingQuestion').fill('What should I say?');page.locator('#draftMeeting').click();page.wait_for_function("document.querySelector('#meetingReply').value==='Approved draft.'");page.locator('#speakMeeting').click();page.locator('#readTranscript').click();page.get_by_text('Participant: Hello').wait_for();page.locator('#leaveMeeting').click();page.get_by_text('No transcript loaded.').wait_for();
+    page.set_viewport_size({'width':390,'height':844});assert page.evaluate('document.documentElement.scrollWidth<=innerWidth');assert not errors,errors
+    browser.close()
+print('PASS: isolated UI fixture, character switching, chat, consent, draft/speak/transcript/leave, mobile viewport.')

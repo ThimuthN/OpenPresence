@@ -1,0 +1,15 @@
+# Acceptance gates
+- [x] Core HTTP service and local-only security checks.
+- [x] Model streaming adapter contracts against real local test servers.
+- [x] Real local OS speech WAV; playback/lip-sync verified with browser fixture.
+- [x] Original animated 2D character picker and UI fixture tests.
+- [x] Meeting URL/consent checks, mocked lifecycle and manual draft review.
+- [x] Generated original 3D asset structural checks.
+- [ ] Actual GPU-backed Ollama inference and representative benchmark.
+- [ ] Real local microphone transcription and streaming speech pipeline.
+- [ ] Runtime VRM rendering, official asset validation, lip-sync quality.
+- [ ] Live Google Meet, Zoom, Teams join/transcribe/speak/leave tests with consent.
+- [ ] Animated camera output.
+- [ ] Multi-agent profiles, memory, RAG and scoped integrations.
+- [ ] Native overlay and verified clean Windows install/portable executable.
+- [ ] Full browser-server end-to-end, accessibility, threat model and production reliability.

@@ -1,0 +1,1 @@
+{"name":"openpresence-avatar","private":true,"version":"0.1.0","type":"module","scripts":{"vendor":"esbuild avatar/vrm.js --bundle --format=esm --outfile=web/vendor/vrm.js"},"dependencies":{"three":"^0.180.0","@pixiv/three-vrm":"^3.4.0"},"devDependencies":{"esbuild":"^0.25.0"}}

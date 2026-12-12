@@ -1,0 +1,43 @@
+@echo off
+setlocal
+cd /d "%~dp0"
+title OpenPresence optional setup
+if not exist ".venv\Scripts\python.exe" (
+  echo Run Start OpenPresence.cmd first.
+  pause
+  exit /b 1
+)
+echo 1. Local microphone transcription (downloads model on first use)
+echo 2. 3D VRM avatars (requires Node.js and npm)
+echo 3. Meeting client (requires Docker Desktop separately)
+echo 4. Pull local Ollama model (requires Ollama installed and running)
+choice /c 1234 /m "Choose an optional component"
+if errorlevel 4 goto ollama
+if errorlevel 3 goto meeting
+if errorlevel 2 goto avatar
+.venv\Scripts\python.exe -m pip install -r requirements-voice.txt
+goto finish
+:avatar
+where npm >nul 2>nul
+if errorlevel 1 goto missingnode
+call npm install --ignore-scripts
+if errorlevel 1 goto finish
+call npm run vendor
+goto finish
+:missingnode
+echo Install Node.js LTS from https://nodejs.org/ and retry.
+goto finish
+:meeting
+.venv\Scripts\python.exe -m pip install -r requirements-meetings.txt
+goto finish
+:ollama
+where ollama >nul 2>nul
+if errorlevel 1 (
+ echo Install Ollama from https://ollama.com/download and retry.
+ goto finish
+)
+ollama pull qwen3:4b
+:finish
+if errorlevel 1 echo Setup reported an error. See the output above.
+echo Close and restart OpenPresence to detect newly installed components.
+pause
