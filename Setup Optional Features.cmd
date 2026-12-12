@@ -9,7 +9,7 @@ if not exist ".venv\Scripts\python.exe" (
 )
 echo 1. Local microphone transcription (downloads model on first use)
 echo 2. 3D VRM avatars (requires Node.js and npm)
-echo 3. Meeting client (requires Docker Desktop separately)
+echo 3. Optional meeting SDK client (built-in HTTP client is included)
 echo 4. Pull local Ollama model (requires Ollama installed and running)
 echo 5. PDF and DOCX knowledge import
 echo 6. Local neural voice (Kokoro, CPU; first use downloads weights)

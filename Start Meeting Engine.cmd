@@ -13,6 +13,7 @@ if errorlevel 1 (
  pause
  exit /b 1
 )
+echo OpenPresence includes a limited local HTTP client; the optional SDK is not mandatory.
 echo Joinly runs locally using CPU-based Whisper and Kokoro. First run may download a large image.
 echo The MCP endpoint has no authentication. It is bound to localhost only.
 choice /c YN /m "Start local meeting engine"

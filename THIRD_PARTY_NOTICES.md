@@ -6,3 +6,7 @@ Separate dependencies installed by the user include FastAPI, Uvicorn, HTTPX, pyt
 
 - `cryptography` (Apache-2.0 OR BSD-3-Clause upstream dual license): authenticated backup encryption and scrypt; installed as a core Python dependency, not vendored source. Transitive notices and final distribution review remain required.
 - System-installed eSpeak/eSpeak NG: optional native timing adapter uses the public `speak_lib.h` ABI (see https://sources.debian.org/src/espeak/1.48.15%2Bdfsg-2/src/speak_lib.h and https://github.com/espeak-ng/espeak-ng). No native library or engine code bundled by this change. Review applicable license obligations before distributing any engine binaries.
+
+## v0.10
+
+Sage SVG and rig are original project artwork; no external avatar assets were added. The built-in Joinly client uses the existing httpx dependency and published MCP protocol, not copied SDK source. Actual dependency and model redistribution review remains open.

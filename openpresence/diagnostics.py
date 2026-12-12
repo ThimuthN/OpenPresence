@@ -23,4 +23,4 @@ async def diagnostics(root: Path):
             response=await client.get('http://127.0.0.1:11434/api/tags');response.raise_for_status()
             models=[str(m.get('name',''))[:200] for m in response.json().get('models',[]) if isinstance(m,dict)][:100];ollama=True
     except (httpx.HTTPError,ValueError,AttributeError,TypeError):pass
-    return {'os':platform.system(),'gpus':gpus,'ollama_running':ollama,'models':models,'docker_cli':bool(shutil.which('docker')),'vrm_renderer':(root/'web/vendor/vrm.js').is_file(),'meeting_client':importlib.util.find_spec('fastmcp') is not None,'recommended_model':'qwen3:4b' if gpus and max(g['vram_mib'] for g in gpus)>=6000 else 'qwen3:1.7b'}
+    return {'os':platform.system(),'gpus':gpus,'ollama_running':ollama,'models':models,'docker_cli':bool(shutil.which('docker')),'vrm_renderer':(root/'web/vendor/vrm.js').is_file(),'meeting_client':True,'meeting_client_mode':'sdk' if importlib.util.find_spec('fastmcp') is not None else 'builtin-http','recommended_model':'qwen3:4b' if gpus and max(g['vram_mib'] for g in gpus)>=6000 else 'qwen3:1.7b'}

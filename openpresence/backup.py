@@ -17,6 +17,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 from . import library
+from .preferences import VoicePreferences
 
 MAGIC = b'OPBACKUP\x01'
 HEADER_BYTES = len(MAGIC) + 16 + 12
@@ -31,8 +32,9 @@ class StrictModel(BaseModel):
 class Profile(StrictModel):
     name: str = Field(min_length=1,max_length=60)
     personality: str = Field(max_length=2000)
-    avatar: Literal['nova','orbit','miso','aster']
+    avatar: Literal['nova','orbit','miso','aster','sage']
     accent: str = Field(pattern=r'^#[0-9a-fA-F]{6}$')
+    voice_settings: VoicePreferences | None = None
 
 
 class Document(StrictModel):
@@ -94,7 +96,7 @@ def export_agent(agent_id,password):
             library.check_agent(c,agent_id)
             size=c.execute('SELECT coalesce(sum(length(cast(body AS BLOB))),0) FROM documents WHERE agent_id=?',(agent_id,)).fetchone()[0]
             if size>MAX_BYTES:raise ValueError('Agent library is too large for one backup.')
-            p=dict(c.execute('SELECT name,personality,avatar,accent FROM agents WHERE id=?',(agent_id,)).fetchone())
+            p=library.agent_record(c.execute(library._AGENT_QUERY+' WHERE agents.id=?',(agent_id,)).fetchone());p.pop('id')
             docs=[dict(r) for r in c.execute('SELECT title,body,created FROM documents WHERE agent_id=? ORDER BY created,id',(agent_id,))]
             row=c.execute('SELECT messages,updated FROM conversations WHERE agent_id=?',(agent_id,)).fetchone()
             chat={'messages':json.loads(row['messages']),'updated':row['updated']} if row else None
@@ -126,6 +128,7 @@ def restore_agent(blob,password):
             aid=uuid.uuid4().hex
             p=data.profile
             c.execute('INSERT INTO agents VALUES(?,?,?,?,?)',(aid,p.name,p.personality,p.avatar,p.accent))
+            if p.voice_settings is not None:library.write_voice_preferences(c,aid,p.voice_settings.model_dump())
             c.execute('INSERT INTO privacy VALUES(?,?)',(aid,data.chat_retention_days))
             c.executemany('INSERT INTO documents(id,agent_id,title,body,created) VALUES(?,?,?,?,?)',[(uuid.uuid4().hex,aid,d.title,d.body,d.created) for d in data.documents])
             if data.conversation:

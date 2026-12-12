@@ -32,6 +32,7 @@ def db():
         CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY,agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,title TEXT NOT NULL,body TEXT NOT NULL,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
         CREATE INDEX IF NOT EXISTS documents_agent ON documents(agent_id);
         CREATE TABLE IF NOT EXISTS conversations(agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE, messages TEXT NOT NULL, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+        CREATE TABLE IF NOT EXISTS agent_voice(agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE, settings TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS privacy(agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE, chat_retention_days INTEGER NOT NULL CHECK(chat_retention_days IN (0,7,30,90)));
         CREATE TABLE IF NOT EXISTS semantic_state(agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE, generation INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS semantic_vectors(doc_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE, offset INTEGER NOT NULL, revision TEXT NOT NULL, content_hash TEXT NOT NULL, vector BLOB NOT NULL, PRIMARY KEY(doc_id,offset));''')
@@ -43,8 +44,31 @@ def db():
         conn.close()
 
 
+def agent_record(row):
+    data=dict(row)
+    raw=data.pop('voice_settings',None)
+    data['voice_settings']=json.loads(raw) if raw else None
+    return data
+
+
+_AGENT_QUERY='SELECT agents.*,agent_voice.settings AS voice_settings FROM agents LEFT JOIN agent_voice ON agent_voice.agent_id=agents.id'
+
+
 def agents():
-    with db() as c: return [dict(r) for r in c.execute('SELECT * FROM agents ORDER BY rowid')]
+    with db() as c: return [agent_record(r) for r in c.execute(_AGENT_QUERY+' ORDER BY agents.rowid')]
+
+
+def set_voice_preferences(agent_id,data):
+    from .preferences import VoicePreferences
+    settings=VoicePreferences.model_validate(data).model_dump()
+    with db() as c:
+        check_agent(c,agent_id)
+        write_voice_preferences(c,agent_id,settings)
+    return settings
+
+
+def write_voice_preferences(c,agent_id,settings):
+    c.execute('INSERT INTO agent_voice(agent_id,settings) VALUES(?,?) ON CONFLICT(agent_id) DO UPDATE SET settings=excluded.settings',(agent_id,json.dumps(settings,separators=(',',':'))))
 
 
 def save_agent(agent_id, data):
@@ -55,7 +79,7 @@ def save_agent(agent_id, data):
             c.execute('INSERT INTO agents VALUES(?,?,?,?,?)',(agent_id,data['name'],data['personality'],data['avatar'],data['accent']))
         else:
             if not c.execute('UPDATE agents SET name=?,personality=?,avatar=?,accent=? WHERE id=?',(data['name'],data['personality'],data['avatar'],data['accent'],agent_id)).rowcount: raise KeyError(agent_id)
-        return dict(c.execute('SELECT * FROM agents WHERE id=?',(agent_id,)).fetchone())
+        return agent_record(c.execute(_AGENT_QUERY+' WHERE agents.id=?',(agent_id,)).fetchone())
 
 
 def delete_agent(agent_id):

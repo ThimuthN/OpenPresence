@@ -49,6 +49,19 @@ with sync_playwright() as p:
     page.locator('#voiceMode').click();page.wait_for_function("document.querySelector('#stage').dataset.state==='idle'")
     assert page.evaluate("voiceStats.tracks.every(t=>t.readyState==='ended')")
     assert page.locator('#voiceMode').get_attribute('aria-pressed')=='false'
+    # Second session: interrupt an active model reply, then start a new capture.
+    page.evaluate('voiceStats.mic=0;voiceStats.stt=0;voiceStats.chat=0;voiceStats.tts=[]')
+    page.locator('#voiceMode').click()
+    page.wait_for_function("document.querySelector('#stage').dataset.state==='speaking'")
+    page.locator('#interruptVoice').click(timeout=3000)
+    page.wait_for_function("voiceStats.mic===2 && document.querySelector('#stage').dataset.state==='recording'")
+    page.wait_for_timeout(2200) # old stream completes, must not stop the new turn
+    assert page.evaluate("voiceStats.tracks.filter(t=>t.readyState==='live').length===1")
+    assert page.evaluate('voiceStats.tts.length===1')
+    assert page.locator('#voiceMode').get_attribute('aria-pressed')=='true'
+    assert '[Interrupted]' in page.locator('#messages').inner_text()
+    page.locator('#voiceMode').click()
+    assert page.evaluate("voiceStats.tracks.every(t=>t.readyState==='ended')")
     page.locator('[data-page=engine]').click();page.locator('#endpoint').fill('https://example.org/v1');page.locator('[data-page=companion]').click();page.locator('#voiceMode').click()
     assert page.evaluate('voiceStats.mic===2') and page.locator('#error').is_visible()
     assert not errors,errors

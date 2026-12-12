@@ -1,4 +1,4 @@
-# Acceptance gates — v0.9.0
+# Acceptance gates — v0.10.0
 
 ## Verified with real code or controlled fixtures
 - [x] Core loopback HTTP and local-only security checks.
@@ -30,6 +30,12 @@
 - [x] Authenticated encrypted backup export, password/tamper checks, transactional restore as a new agent, bounded upload and actual browser file download/restore; per-agent saved-chat expiry and bulk data erase.
 - [x] Local eSpeak-generated audio with engine phoneme timestamps, browser audio-clock mouth shapes, bounded metadata and fallback; shared pose contract for presentation/camera.
 - [x] Source launcher requirements fingerprint and repair tests; changed or missing dependencies trigger setup.
+
+- [x] Authentication and bounded body handling before JSON/multipart parsing, including oversized chunked requests and invalid lengths.
+- [x] Manual interrupt-and-listen cancels pending speech and starts a fresh recording; actual Chromium synthetic-audio regression.
+- [x] Original Sage vector character with expressions and presentation/camera support; actual browser rendering.
+- [x] Agent-specific saved companion voice, rate and speak preference; SQLite isolation and backup/restore.
+- [x] Built-in bounded stateful Joinly HTTP client with negotiated session headers, SSE/JSON response matching and fail-closed invalid handshake tests using an actual controlled HTTP server.
 
 ## Open release gates
 - [ ] Real GPU/CPU model inference benchmark, memory/latency and OOM recovery on target hardware.

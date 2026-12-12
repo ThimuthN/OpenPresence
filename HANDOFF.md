@@ -1,6 +1,12 @@
-# OpenPresence 0.9.0 — development evidence and continuation
+# OpenPresence 0.10.0 — development evidence and continuation
 
 ## Current checkpoint (supersedes historical notes below)
+
+v0.10: pre-parser authenticated API body limits, manual interrupt-and-listen for half-duplex voice, original illustrated human Sage, saved per-agent companion voice preferences, bounded built-in stateful HTTP Joinly transport (optional SDK still preferred if installed). See `docs/VERIFICATION-0.10.md`. Restore `OpenPresence-history-v0.10.0.bundle`. The built-in transport uses existing httpx, negotiates legacy session versions, rejects stateless/unsupported sessions, never retries side effects, and has no general MCP support. It passed real HTTP fixture tests, not real Joinly admission. Sage is 2D; full external VRM, natural full-duplex audio, direct bot video, physical camera, native installer and live provider verification remain open. Per-agent voice settings apply to the companion, not the meeting engine. Model/provider selection remains global.
+
+Fresh runtime check: Ollama, Docker, NVIDIA tools, Windows/Inno Setup tools, FastMCP, faster-whisper, Kokoro, pywebview, pyvirtualcam, SQLCipher and PyInstaller unavailable. Previous registry/direct-download failures recorded below; no new network installation claim. The built-in adapter is a practical alternative for the missing client SDK only. Continue on authorized Windows machine with the actual runtime tests in ACCEPTANCE.md; no remote CI or public push.
+
+## Historical v0.9 checkpoint
 
 v0.9: encrypted portable per-agent backups, transactional restore, saved-chat retention and bulk erase; actual eSpeak phoneme-derived timing for Linux system voice with amplitude fallback; requirement-aware source launcher. See `docs/VERIFICATION-0.9.md` for fresh evidence and `OpenPresence-history-v0.9.0.bundle` for recovery. Live SQLite remains unencrypted; expiry occurs on library access, not an unattended timer. No change to manual meeting speech approval. Actual target Windows and Kokoro viseme timings remain open.
 

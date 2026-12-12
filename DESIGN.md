@@ -17,3 +17,7 @@ The studio now places the actual live preview beside editable identity and appea
 
 ## v0.9 review
 Privacy controls are a progressive disclosure within the selected agent's library rather than a new dashboard. They explain the difference between encrypted exported files and unencrypted live storage, expose irreversible data deletion behind confirmation, and retain the user's agent identity. Actual Chromium screenshot inspected; long expanded settings remain vertically dense. The animated stage now follows engine-generated mouth poses where available and retains amplitude fallback.
+
+## v0.10 character and conversation refinement
+
+Sage is an original restrained illustrated human character, with shared mouth poses, brow expression and state motion. It is intentionally not photoreal or a 3D humanoid. Manual Interrupt and listen is exposed only during voice-mode replies, rather than claiming automatic full-duplex interruption. Per-agent voice preferences are saved deliberately in AI Engine. The actual studio screenshot is exported as `openpresence-sage-v0.10.png`.

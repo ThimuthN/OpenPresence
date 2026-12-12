@@ -40,7 +40,7 @@ with tempfile.TemporaryDirectory() as tmp,patch.dict(os.environ,{'OPENPRESENCE_D
     # Bright central pixels prove that character geometry (not merely background/label) reached the sink.
     first=device.frames[-1]
     assert sum(first[i]>110 and first[i+1]>110 and first[i+2]>110 for y in range(40,300) for x in range(180,460) for i in [(y*640+x)*3])>1000
-    before=page.evaluate('''async()=>{const renderer=new CameraRenderer({original:originalCharacter,characters,loadAster});const frame={character:'nova',name:'Nova',accent:'#a9f5c2',state:'idle',mouth:0,reduced:true};await renderer.render(frame);const first=renderer.canvas.toDataURL();await renderer.render({...frame,state:'speaking',mouth:.9});const next=renderer.canvas.toDataURL();renderer.dispose();return first!==next}''')
+    before=page.evaluate('''async()=>{const renderer=new CameraRenderer({original:originalCharacter,characters,loadAster});const frame={character:'sage',name:'Sage',accent:'#a9f5c2',state:'idle',mouth:0,reduced:true};await renderer.render(frame);const first=renderer.canvas.toDataURL();await renderer.render({...frame,state:'speaking',mouth:.9});const next=renderer.canvas.toDataURL();renderer.dispose();return first!==next}''')
     assert before,'speech mouth did not change pixels'
     if os.getenv('OP_SCREENSHOT'):
         raw=page.evaluate('cameraJob.renderer.canvas.toDataURL("image/png")').split(',',1)[1];Path(os.environ['OP_SCREENSHOT']).write_bytes(base64.b64decode(raw))

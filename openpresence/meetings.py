@@ -26,8 +26,12 @@ def meeting_provider(url: str) -> str:
 
 
 def make_client(name):
-    from fastmcp import Client
-    from fastmcp.client.transports import StreamableHttpTransport
+    try:
+        from fastmcp import Client
+        from fastmcp.client.transports import StreamableHttpTransport
+    except ImportError:
+        from .joinly_http import JoinlyHttpClient
+        return JoinlyHttpClient(name, url=MCP_URL)
     return Client(StreamableHttpTransport(url=MCP_URL, headers={'joinly-settings':json.dumps({'name':name})}))
 
 

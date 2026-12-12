@@ -21,6 +21,8 @@ from .camera import CameraOutput, FRAME_BYTES
 camera_output = CameraOutput()
 from .semantic import retrieve as retrieve_knowledge
 from .documents import preview_document, MAX_UPLOAD
+from .request_limits import BoundedRequests
+from .preferences import VoicePreferences
 
 ROOT = Path(__file__).resolve().parent.parent
 TOKEN = secrets.token_urlsafe(32)
@@ -35,6 +37,11 @@ async def lifespan(app):
 
 app = FastAPI(title='OpenPresence', version=__version__, docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 
+app.add_middleware(BoundedRequests, owner_token=TOKEN,
+    authorize_delegate=lambda token: delegation.authorize(meeting, token),
+    limits={'/api/transcribe':12_000_000+65536, '/api/documents/preview':MAX_UPLOAD+65536,
+            '/api/agents/restore':backup.MAX_BYTES+65536, '/api/camera/frame':FRAME_BYTES})
+
 @app.middleware('http')
 async def local_only(request, call_next):
     # Guard against DNS rebinding and cross-origin browser calls.
@@ -47,7 +54,7 @@ async def local_only(request, call_next):
     # Reject oversized or unauthenticated backup uploads before multipart parsing.
     # Browser FormData supplies Content-Length on the loopback HTTP transport.
     if request.method=='POST' and request.url.path=='/api/agents/restore':
-        if not secrets.compare_digest(request.headers.get('x-op-token',''),TOKEN):
+        if not secrets.compare_digest(request.headers.get('x-op-token','').encode(),TOKEN.encode()):
             return Response('Invalid session token.',403)
         length=request.headers.get('content-length','')
         if not length.isascii() or not length.isdecimal():
@@ -63,7 +70,7 @@ async def local_only(request, call_next):
 
 
 def authorized(request: Request):
-    if not secrets.compare_digest(request.headers.get('x-op-token', ''), TOKEN):
+    if not secrets.compare_digest(request.headers.get('x-op-token', '').encode(), TOKEN.encode()):
         raise HTTPException(403, 'Invalid session token. Reload the app.')
 
 class Message(BaseModel):
@@ -99,7 +106,7 @@ async def health():return {'status':'ready'}
 
 @app.get('/api/session')
 async def session(request:Request):
-    if not secrets.compare_digest(request.headers.get('x-op-bootstrap',''),BOOTSTRAP_TOKEN):
+    if not secrets.compare_digest(request.headers.get('x-op-bootstrap','').encode(),BOOTSTRAP_TOKEN.encode()):
         raise HTTPException(403,'Open this app using its launcher. The owner session is not paired.')
     return {'token':TOKEN, 'version':__version__, 'speech': bool(voice_available()), 'neural_speech_installed': importlib.util.find_spec('kokoro') is not None, 'transcription_installed': importlib.util.find_spec('faster_whisper') is not None, 'remote_enabled': os.getenv('OPENPRESENCE_ALLOW_REMOTE') == '1'}
 
@@ -211,7 +218,7 @@ async def stt(audio: UploadFile = File(...)):
 class AgentProfile(BaseModel):
     name: str = Field(min_length=1,max_length=60)
     personality: str = Field(max_length=2000)
-    avatar: Literal['nova','orbit','miso','aster'] = 'nova'
+    avatar: Literal['nova','orbit','miso','aster','sage'] = 'nova'
     accent: str = Field(default='#a9f5c2',pattern=r'^#[0-9a-fA-F]{6}$')
 
 class DocumentInput(BaseModel):
@@ -229,6 +236,11 @@ def agent_create(data:AgentProfile):
 @app.put('/api/agents/{agent_id}',dependencies=[Depends(authorized)])
 def agent_update(agent_id:str,data:AgentProfile):
     try:return library.save_agent(agent_id,data.model_dump())
+    except KeyError:raise HTTPException(404,'Agent not found.') from None
+
+@app.put('/api/agents/{agent_id}/voice',dependencies=[Depends(authorized)])
+def agent_voice_update(agent_id:str,data:VoicePreferences):
+    try:return library.set_voice_preferences(agent_id,data.model_dump())
     except KeyError:raise HTTPException(404,'Agent not found.') from None
 
 @app.delete('/api/agents/{agent_id}',dependencies=[Depends(authorized)])
@@ -353,18 +365,18 @@ class MeetingJoin(BaseModel):
 
 @app.get('/api/meetings/status', dependencies=[Depends(authorized)])
 async def meeting_status():
-    return {**meeting.status(), 'client_installed': importlib.util.find_spec('fastmcp') is not None}
+    return {**meeting.status(), 'client_installed': True, 'client_mode': 'sdk' if importlib.util.find_spec('fastmcp') is not None else 'builtin-http'}
 
 @app.get('/api/meetings/health', dependencies=[Depends(authorized)])
 async def meeting_health():
-    installed=importlib.util.find_spec('fastmcp') is not None
+    mode='sdk' if importlib.util.find_spec('fastmcp') is not None else 'builtin-http'
     healthy=False
     try:
         async with httpx.AsyncClient(timeout=2,trust_env=False,follow_redirects=False) as client:
             result=await client.get('http://127.0.0.1:8000/health')
             healthy=result.status_code==200 and result.json().get('status')=='healthy'
     except (httpx.HTTPError,ValueError,AttributeError): pass
-    return {'client_installed':installed,'engine_healthy':healthy}
+    return {'client_installed':True,'client_mode':mode,'engine_healthy':healthy}
 
 @app.post('/api/meetings/join', dependencies=[Depends(authorized)])
 async def meeting_join(data: MeetingJoin):

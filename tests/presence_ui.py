@@ -32,7 +32,7 @@ with sync_playwright() as p:
     assert frame.evaluate("Math.abs(document.querySelector('#character').getBoundingClientRect().left+document.querySelector('#character').getBoundingClientRect().width/2-innerWidth/2)<4")
     page.locator('#voicePreview').click();frame.get_by_text('Speaking',exact=True).wait_for();frame.wait_for_function("document.querySelector('#mouth').getAttribute('fill')==='var(--accent)'")
     if os.getenv('OP_SCREENSHOT'):page.locator('#presentationFixture').screenshot(path=os.environ['OP_SCREENSHOT'])
-    page.locator('#stop').click();frame.get_by_text('At rest',exact=True).wait_for();page.locator('#presentationOpen').click();frame.get_by_text('Companion disconnected').wait_for(timeout=6000)
+    page.locator('#stop').click();frame.get_by_text('At rest',exact=True).wait_for();page.locator('[data-page=studio]').click();page.locator('[data-avatar=sage]').click();frame.wait_for_function("document.querySelector('#stage').dataset.character==='sage' && !!document.querySelector('#sageSkin')");page.locator('#studioVoice').click();frame.get_by_text('Speaking',exact=True).wait_for();frame.wait_for_function("document.querySelector('#mouth').getAttribute('fill')==='#6a343b'");page.locator('#stop').click();page.locator('#presentationOpen').click();frame.get_by_text('Companion disconnected').wait_for(timeout=6000)
     assert not errors,errors
     browser.close()
 print('PASS: real Chromium BroadcastChannel, separate visual view, real waveform mouth movement, disconnect timeout; no native camera or meeting tested.')

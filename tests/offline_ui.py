@@ -10,7 +10,7 @@ from openpresence.voice import synthesize_timed,voice_available
 ROOT=Path(__file__).resolve().parent.parent
 html=(ROOT/'web/index.html').read_text().replace('<link rel="stylesheet" href="/assets/style.css">','').replace('<script type="module" src="/assets/app.js"></script>','')
 # Use local bundled SVG assets as embedded data for isolated inspection.
-for name in ['nova','orbit','miso']:
+for name in ['nova','orbit','miso','sage']:
     data=base64.b64encode((ROOT/f'web/characters/{name}.svg').read_bytes()).decode()
     html=html.replace(f'/assets/characters/{name}.svg',f'data:image/svg+xml;base64,{data}')
 js=(ROOT/'web/presentation-channel.js').read_text().replace('export function','function')+'\n'+(ROOT/'web/voice-turn.js').read_text().replace('export class','class')+'\n'+(ROOT/'web/speech-segments.js').read_text().replace('export class','class')+'\n'+(ROOT/'web/aster.js').read_text().replace('export function','function').replace('export async function','async function')+'\n'+(ROOT/'web/characters.js').read_text().replace('export const characters','const characters')+'\n'+(ROOT/'web/camera-output.js').read_text().replace('export class','class').replace("import {mouthPath} from './presentation-channel.js';",'')+'\n'+(ROOT/'web/app.js').read_text().replace("import {CameraRenderer} from './camera-output.js';",'').replace("import {characters} from './characters.js';",'').replace("import {loadAster} from './aster.js';",'').replace("import {SpeechQueue} from './speech-segments.js';",'').replace("import {VoiceTurn} from './voice-turn.js';",'').replace("import {presentationFrame,parseVisemes,visemeAt,mouthPath} from './presentation-channel.js';",'')

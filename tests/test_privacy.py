@@ -30,6 +30,7 @@ def test_retention_expiry_and_scope(client):
 
 def test_encrypted_backup_roundtrip_and_tamper(client):
     base='/api/agents/default'
+    assert client.put(base,json={'name':'Sage','personality':'Concise','avatar':'sage','accent':'#93a7d5'}).status_code==200
     assert client.post(base+'/documents',json={'title':'Secret','body':'Secret knowledge 123'}).status_code==201
     assert client.put(base+'/conversation',json={'messages':MESSAGES}).status_code==200
     assert client.put(base+'/privacy',json={'chat_retention_days':30}).status_code==200
@@ -44,6 +45,7 @@ def test_encrypted_backup_roundtrip_and_tamper(client):
     assert len(client.get('/api/agents').json())==1
     r=restore(blob,PASSWORD);assert r.status_code==201,r.text
     other=r.json()['id']; assert other!='default'
+    assert next(a for a in client.get('/api/agents').json() if a['id']==other)['avatar']=='sage'
     assert client.get(f'/api/agents/{other}/privacy').json()['chat_retention_days']==30
     assert client.get(f'/api/agents/{other}/conversation').json()['messages']==MESSAGES
     assert library.retrieve(other,'secret knowledge')[0]['excerpt']=='Secret knowledge 123'

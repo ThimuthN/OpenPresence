@@ -14,3 +14,10 @@ def test_vrm_structure():
     for view in doc['bufferViews']:assert view['byteOffset']+view['byteLength']<=length
     for expr in v['expressions']['preset'].values():
         for b in expr['morphTargetBinds']:assert b['index']<len(doc['meshes'][doc['nodes'][b['node']]['mesh']]['weights'])
+
+def test_original_sage_character_has_animation_rig():
+    tree=ET.parse(ROOT/'web/characters/sage.svg')
+    ids={e.get('id') for e in tree.iter()}
+    classes={c for e in tree.iter() for c in e.get('class','').split()}
+    assert 'mouth' in ids
+    assert {'float','head','eyes','body'}<=classes

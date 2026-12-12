@@ -25,7 +25,7 @@ export class CameraRenderer {
     if(svg.localName!=='svg')throw Error('Character frame could not be rendered.');
     const t=frame.reduced?0:performance.now()/1000,mouth=svg.querySelector('#mouth');
     const open=frame.state==='speaking'?frame.mouth:0;
-    if(mouth){mouth.setAttribute('d',mouthPath(open,frame.pose));mouth.setAttribute('fill',open>.07?(frame.character==='miso'?'#4d3833':frame.accent):'none');}
+    if(mouth){mouth.setAttribute('d',mouthPath(open,frame.pose));mouth.setAttribute('fill',open>.07?(frame.character==='miso'?'#4d3833':frame.character==='sage'?'#6a343b':frame.accent):'none');}
     svg.querySelector('.float')?.setAttribute('transform',`translate(0 ${frame.reduced?0:-4-4*Math.sin(t*1.3)})`);
     const listening=frame.state==='recording',speaking=frame.state==='speaking';
     svg.querySelector('.head')?.setAttribute('transform',`rotate(${frame.reduced?0:listening?-6:speaking?Math.sin(t*3)*2:0} 180 200)`);

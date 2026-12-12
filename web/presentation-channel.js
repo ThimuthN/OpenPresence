@@ -1,4 +1,4 @@
-const allowedCharacters=new Set(['nova','miso','orbit','aster']);
+const allowedCharacters=new Set(['nova','miso','orbit','aster','sage']);
 const allowedStates=new Set(['idle','thinking','speaking','recording','requesting','transcribing','preparing','meeting-speaking']);
 export function presentationFrame({character,name,accent,state,mouth,reduced,pose}){
   return {character:allowedCharacters.has(character)?character:'nova',name:String(name||'AI companion').slice(0,60),accent:/^#[0-9a-f]{6}$/i.test(accent)?accent:'#a9f5c2',state:allowedStates.has(state)?state:'idle',mouth:state==='speaking'&&Number.isFinite(mouth)?Math.max(0,Math.min(1,mouth)):0,reduced:!!reduced,...(state==='speaking'&&visemeNames.has(pose)?{pose}:{})};
