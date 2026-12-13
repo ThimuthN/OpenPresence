@@ -16,6 +16,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from . import __version__
 from .providers import stream_answer, validate_endpoint
 from .voice import voice_available, synthesize, synthesize_timed, transcribe
+from .speech_work import synthesis_worker, transcription_worker, SpeechBusy
+from .audio_input import AudioInputError, AudioTooLong
 from .diagnostics import diagnostics
 from . import library, semantic, model_setup, backup
 from .camera import CameraOutput, FRAME_BYTES
@@ -246,10 +248,12 @@ async def chat(data: Chat):
 async def speech(data: Speech):
     try:
         if data.timing:
-            wav,timeline=await asyncio.to_thread(synthesize_timed,data.text,data.rate,data.voice_provider,data.voice)
+            wav,timeline=await synthesis_worker.run(synthesize_timed,data.text,data.rate,data.voice_provider,data.voice)
             return Response(wav,media_type='audio/wav',headers={'X-OP-Visemes':json.dumps(timeline,separators=(',',':'))} if timeline else {})
-        wav = await asyncio.to_thread(synthesize, data.text, data.rate, data.voice_provider, data.voice)
+        wav = await synthesis_worker.run(synthesize, data.text, data.rate, data.voice_provider, data.voice)
         return Response(wav, media_type='audio/wav')
+    except SpeechBusy as exc:
+        raise HTTPException(409, str(exc)) from None
     except Exception:
         raise HTTPException(503, 'Local speech generation failed. Check the selected voice engine, dependencies and model files.') from None
 
@@ -259,9 +263,13 @@ async def stt(audio: UploadFile = File(...)):
     if not raw or len(raw) > 12_000_000:
         raise HTTPException(413, 'Record a shorter clip (maximum 12 MB).')
     try:
-        return {'text': await asyncio.to_thread(transcribe, raw)}
-    except RuntimeError as exc:
-        raise HTTPException(503, str(exc)) from None
+        return {'text': await transcription_worker.run(transcribe, raw)}
+    except SpeechBusy as exc:
+        raise HTTPException(409, str(exc)) from None
+    except AudioTooLong as exc:
+        raise HTTPException(413, str(exc)) from None
+    except AudioInputError as exc:
+        raise HTTPException(400, str(exc)) from None
     except Exception:
         raise HTTPException(503, 'Local transcription failed. Check model installation and audio format.') from None
 

@@ -36,3 +36,7 @@ The local inference preset contains provider, endpoint, model and retrieval mode
 
 
 Optional VRM loading now validates the GLB size and header, counts of objects, declared buffers and geometry before invoking the third-party loader. A loading-manager URL allowlist permits embedded binary/image data or object URLs only. These conservative limits can reject some legitimate large models; compressed texture decode and parser isolation still need deeper hardening.
+
+## v0.16 audio input and execution boundaries
+
+The owner-only speech routes reserve one worker per operation class before submission; requests while busy fail immediately. Cancellation of an HTTP await does not stop a native model already running or release its slot prematurely. Running model/decoder code may still hang; process-level resource isolation, hard termination and aggregate request quotas are future work. The recording decoder accepts only WAV, WebM/Matroska, Ogg and MP4 audio containers, with explicit demuxer, one audio track, blocked secondary I/O, and decoded sample/rate/channel/frame/deadline checks. It avoids unbounded full-file decode and no longer writes uploaded microphone recordings to temporary disk during STT. Native PyAV is not sandboxed; a hostile codec/file may still exploit or stall it. Raw optional-runtime exceptions are not returned to the client. The smoke workflow downloads public weights and processes synthetic audio only; no user recordings or credentials.

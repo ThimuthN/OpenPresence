@@ -10,6 +10,8 @@ import subprocess
 import tempfile
 import threading
 from pathlib import Path
+from .audio_input import decode_recording
+from .neural_timing import segment_poses, finish_poses
 
 _lock = threading.Lock()
 _model = None
@@ -49,6 +51,12 @@ def synthesize(text, rate=165, provider='system', voice='af_heart'):
 
 
 def synthesize_neural(text, rate, voice):
+    return _synthesize_neural(text, rate, voice, timing=False)[0]
+
+
+def _synthesize_neural(text, rate, voice, timing):
+    if not 100 <= rate <= 300:
+        raise ValueError('Speech rate must be between 100 and 300.')
     if voice not in NEURAL_VOICES:
         raise ValueError('Choose a supported neural voice.')
     try:
@@ -64,12 +72,27 @@ def synthesize_neural(text, rate, voice):
         pipeline = _neural_pipelines[lang]
         buf = io.BytesIO()
         count = 0
+        poses = []
+        timing_valid = timing
         with wave.open(buf,'wb') as out:
             out.setnchannels(1); out.setsampwidth(2); out.setframerate(24000)
-            for _, _, audio in pipeline(text, voice=voice, speed=rate/165):
+            for result in pipeline(text, voice=voice, speed=rate/165):
+                _, phones, audio = result
                 if audio is None: continue
+                # Do not materialize an unexpectedly large tensor as Python objects.
+                size = audio.numel() if hasattr(audio,'numel') else (audio.size if isinstance(getattr(audio,'size',None),int) else len(audio))
+                if size > 24000*180-count:
+                    raise RuntimeError('Speech output is too long. Use a shorter reply.')
                 if hasattr(audio,'detach'): audio = audio.detach().cpu().reshape(-1).tolist()
                 elif hasattr(audio,'reshape'): audio = audio.reshape(-1).tolist()
+                if not len(audio): continue
+                if timing_valid:
+                    segment = segment_poses(phones,getattr(result,'pred_dur',None),getattr(getattr(pipeline,'model',None),'vocab',None),len(audio),count)
+                    if segment is None or len(poses)+len(segment)>4096:
+                        timing_valid = False
+                        poses.clear()
+                    else:
+                        poses.extend(segment)
                 count += len(audio)
                 if count > 24000*180: raise RuntimeError('Speech output is too long. Use a shorter reply.')
                 def pcm(x):
@@ -79,7 +102,7 @@ def synthesize_neural(text, rate, voice):
                 if sys.byteorder != 'little': samples.byteswap()
                 out.writeframes(samples.tobytes())
         if not count: raise RuntimeError('Neural voice returned no audio.')
-        return buf.getvalue()
+        return buf.getvalue(), finish_poses(poses,count) if timing_valid else []
 
 def transcribe(audio: bytes):
     global _model
@@ -87,21 +110,31 @@ def transcribe(audio: bytes):
         from faster_whisper import WhisperModel
     except ImportError:
         raise RuntimeError('Install requirements-voice.txt to enable local transcription.') from None
-    with _lock, tempfile.TemporaryDirectory() as folder:
-        path = Path(folder) / 'recording'
-        path.write_bytes(audio)
+    with _lock:
+        samples = decode_recording(audio)
         if _model is None:
             _model = WhisperModel(os.getenv('OPENPRESENCE_STT_MODEL', 'base'), device='cpu', compute_type='int8')
-        segments, _ = _model.transcribe(str(path), vad_filter=True, beam_size=1)
-        return ' '.join(s.text.strip() for s in segments).strip()
+        segments, _ = _model.transcribe(samples, vad_filter=True, beam_size=1)
+        parts = []
+        total = 0
+        for segment in segments:
+            text = segment.text.strip()
+            total += len(text) + 1
+            if total > 12000 or len(parts) >= 1000:
+                raise RuntimeError('Transcription exceeded its output limit.')
+            if text:
+                parts.append(text)
+        return ' '.join(parts)
 
 
 def synthesize_timed(text, rate=165, provider='system', voice='af_heart'):
     """Return WAV and optional phoneme-derived visual timing from the same audio.
 
-    Native worker crashes/timeouts cannot take the server down. System SAPI,
-    neural voices, frozen builds and missing eSpeak shared libraries use RMS.
+    Native eSpeak worker crashes/timeouts cannot take the server down. Kokoro
+    uses model-predicted durations where validated; SAPI and missing timing use RMS.
     """
+    if provider=='kokoro':
+        return _synthesize_neural(text,rate,voice,timing=True)
     if provider=='system' and os.name!='nt' and not getattr(sys,'frozen',False):
         import json, struct
         try:

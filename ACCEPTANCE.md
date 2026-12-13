@@ -1,4 +1,4 @@
-# Acceptance gates — v0.15.1
+# Acceptance gates — v0.16.0
 
 ## Verified with real code or controlled fixtures
 - [x] Core loopback HTTP and local-only security checks.
@@ -58,6 +58,8 @@
 - [x] v0.15 remote Windows installer and Linux/Windows regression passed (runs 49084392663 and 49084392773), before optional renderer refinement.
 - [x] VRM pre-parser validation for file, geometry, object and external-reference bounds, with four new Node tests. Full loader/WebGL and broad external avatar compatibility require separate runtime evidence.
 
+- [x] Bounded speech execution slots with cancellation/failure retention, encoded and decoded input format/duration guards, safe API errors, and predicted Kokoro duration-to-viseme mapping (controlled fixtures; optional native codec tests run separately).
+
 ## Open release gates
 - [ ] Real GPU/CPU model inference benchmark, memory/latency and OOM recovery on target hardware.
 - [ ] Real local neural voice and faster-whisper; physical microphone and real neural/LLM tests, full-duplex streaming STT and natural barge-in, physical device selection.
@@ -69,4 +71,4 @@
 - [ ] Dependency lockfiles, supply-chain and model/asset license review, signed release. Remote v0.12–v0.15 core CI passed; optional renderer changes must be checked separately.
 
 - [x] Actual Three-VRM loader with bundled Aster, software WebGL, expression changes, cleanup and zero external requests (49084789370).
-- [ ] v0.15.1 Windows build with bundled renderer and notices; verify both packaged service and installed service.
+- [x] v0.15.1 Windows build with bundled renderer and notices, packaged/installed service and uninstall/data-retention checks passed (49099168246); cross-platform regressions passed (49099168108).

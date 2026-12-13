@@ -1,10 +1,10 @@
-# OpenPresence · 0.15.1 developer preview
+# OpenPresence · 0.16.0 developer preview
 
 A local-first animated personal AI companion. Real streaming provider adapters, OS speech, optional local neural voice and microphone transcription, original characters, agent-scoped knowledge, saved conversation snapshots, local hands-free voice turns, character-only presentation and experimental meeting assistance. No mandatory paid AI API or account. This is a developer preview, not a certified production release.
 
 ## Get started on Windows
 
-**Try the unsigned v0.15 Windows installer preview:** [verified GitHub Actions build](https://github.com/ThimuthN/OpenPresence/actions/runs/49084392663). Sign in to GitHub, download `OpenPresence-Windows-installer-preview` under Artifacts, extract the ZIP and run the setup executable. The Windows runner passed installation, startup and uninstall/data-preservation checks. The installer includes the core app, document import and native host; it does not include Ollama, Docker, model weights or all optional runtimes. For optional Python components use the source installation below. This verified build includes guided setup, model presets and the engine compatibility check; the optional full VRM renderer is separately built.
+**Try the unsigned v0.15.1 Windows installer preview:** [verified GitHub Actions build](https://github.com/ThimuthN/OpenPresence/actions/runs/49099168246). Sign in to GitHub, download `OpenPresence-Windows-installer-preview` under Artifacts, extract the ZIP and run the setup executable. The Windows runner passed installation, startup and uninstall/data-preservation checks. The installer includes the core app, document import and native host; it does not include Ollama, Docker, model weights or all optional runtimes. For optional Python components use the source installation below. This verified build includes guided setup, model presets, the meeting engine compatibility check, and the full VRM renderer with dependency notices. It predates the v0.16 voice changes.
 
 On first launch choose **Set up local AI** in the conversation, or AI Engine → Check my computer. The guide checks CPU threads, total RAM, NVIDIA VRAM and free space on the app's data volume; it does not determine Ollama's model-drive capacity or available GPU memory. Start Ollama if it is missing. Select an installed model, or prepare a curated download and explicitly approve it. The recommendation is conservative, not a guarantee of model fit. Test the selected local model and try the voice preview before connecting optional microphone or meeting runtimes.
 
@@ -124,3 +124,9 @@ The [v0.15 real Joinly smoke](https://github.com/ThimuthN/OpenPresence/actions/r
 ## v0.15.1 renderer packaging
 
 The Windows CI build now builds and includes the full VRM renderer and collects notices from the actual bundled npm inputs. Node.js is a build-time dependency, not required by the resulting installer. The new packaged build must pass its own smoke test. Source-only setup still requires Node.js for this optional feature.
+
+## v0.16 voice reliability
+
+Local synthesis and recognition each allow one in-flight native operation. Cancelling playback stops the client promptly; a running native job may still finish before its worker becomes available. Busy requests fail with a retry message instead of accumulating in an unbounded queue. Browser audio is decoded in memory with explicit container types, single-track and duration limits (65 seconds decoded, 12 MB encoded). A decoder is not a security sandbox. The Kokoro adapter uses validated model-predicted phoneme durations where available; these are coarse predicted poses, not measured acoustic alignments. It falls back to RMS when timing is missing or inconsistent. Windows system voices retain RMS. Optional Python voice engines still require a source installation and first-use model downloads.
+
+Run `python -m scripts.neural_runtime_smoke` in an environment with the optional CPU voice packages installed. This uses three synthetic Kokoro-to-Whisper iterations with the lightweight `tiny.en` test model and a duration-limit check. It reports actual package versions, synthesis/recognition times, text similarity and pose counts. It does not test a physical microphone, GPU, noisy environment, multilingual accuracy or full-duplex behavior. See Actions for the latest run.

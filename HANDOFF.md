@@ -1,6 +1,10 @@
-# OpenPresence 0.15.1 — development evidence and continuation
+# OpenPresence 0.16.0 — development evidence and continuation
 
 ## Current checkpoint (supersedes historical notes below)
+
+v0.16: one in-flight synthesis job and one recognition job, held until native work completes even when a browser cancels. No queued native speech backlog; safe busy/invalid/too-long errors. Audio is decoded in memory via allowlisted PyAV demuxers, secondary opens rejected, single audio track, bounded decoded samples/time. Kokoro predicted duration metadata maps to bounded coarse visemes, with RMS fallback. Local regression and browser evidence in `docs/VERIFICATION-0.16.md`. Actual optional neural voice and codec CI workflow uses synthetic audio and tiny.en, not a real mic or GPU. The prior v0.15.1 Windows installer and full regression passed after the UTF-8 test correction (49099168246, 49099168108); bundled Three-VRM and notices verified. New version must pass fresh CI before installer distribution. Source installer still needed for optional STT/Kokoro. Remaining physical GPU, actual microphone, real meetings, direct bot video, premium avatars, native desktop and security gates remain open.
+
+## Historical v0.15 checkpoint
 
 v0.15: per-agent inference connection presets (machine-local, no keys, no portable endpoint restore), stricter endpoint parsing, explicit reactivation of external presets, credential clearing on profile switches, no-join Joinly compatibility inspection with bounded tools/resources listing and schema checks. Actual model-to-speech smoke passed on GitHub-hosted CPU after readiness retry repair (run 49083563957). v0.14 Windows installer and Linux/Windows regression passed (49082860035, 49082860063). Real upstream Joinly v0.5.4 smoke passed (49084392696): MCP 2025-06-18, required advertised tools/resources, no join. Pin the verified image digest. v0.15 installer and regression runs 49084392663 and 49084392773 passed. Optional full VRM boundary validation, damped pose/expression transitions and bounded frame scheduling added; actual renderer CI runs separately. See `docs/VERIFICATION-0.15.md`; physical GPU, neural audio, camera, live meetings, premium characters and native desktop still require work.
 

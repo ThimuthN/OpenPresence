@@ -1,0 +1,52 @@
+name: Real local neural voice and recognition smoke test
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/neural-runtime-smoke.yml'
+      - 'scripts/neural_runtime_smoke.py'
+      - 'openpresence/audio_input.py'
+      - 'openpresence/neural_timing.py'
+      - 'openpresence/voice.py'
+      - 'openpresence/speech_work.py'
+      - 'tests/test_voice_limits.py'
+      - 'requirements-voice.txt'
+      - 'requirements-neural-voice.txt'
+permissions:
+  contents: read
+concurrency:
+  group: neural-runtime-smoke
+  cancel-in-progress: true
+jobs:
+  synthetic-voice-roundtrip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      HF_HUB_DISABLE_XET: '1'
+      OMP_NUM_THREADS: '4'
+      MKL_NUM_THREADS: '4'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: sudo apt-get update && sudo apt-get install -y espeak-ng ffmpeg
+      - name: Install CPU torch and optional voice dependencies
+        run: |
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r requirements-dev.txt -r requirements-voice.txt -r requirements-neural-voice.txt
+          python -m pip check
+      - run: python -m pytest -q tests/test_voice_limits.py tests/test_neural_voice.py
+      - name: Synthesize and recognize real local audio
+        run: |
+          set -euo pipefail
+          python -m scripts.neural_runtime_smoke | tee neural-runtime.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenPresence-neural-runtime-evidence
+          path: neural-runtime.json
+          if-no-files-found: error

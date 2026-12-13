@@ -46,7 +46,7 @@ async function say(text,run,options=voiceOptions(),duringResponse=false){
   if(neural?!session?.neural_speech_installed:!session?.speech)throw Error('Selected voice engine is not installed. See AI engine settings.');
   setState('preparing');
   const r=await fetch('/api/speech',{method:'POST',headers:headers(),body:JSON.stringify({text:text.slice(0,3000),...options,timing:true}),signal});
-  if(!r.ok)throw Error('Speech synthesis failed. Check your local voice engine.');
+  if(!r.ok){const d=await r.json().catch(()=>null);throw Error(typeof d?.detail==='string'?d.detail:'Speech synthesis failed. Check your local voice engine.');}
   const buffer=await r.arrayBuffer();if(run!==epoch||signal?.aborted)return;
   const ctx=ensureAudio();await ctx.resume();if(run!==epoch||signal?.aborted)return;
   const decoded=await ctx.decodeAudioData(buffer);if(run!==epoch||signal?.aborted)return;
