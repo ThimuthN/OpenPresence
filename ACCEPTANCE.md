@@ -1,4 +1,4 @@
-# Acceptance gates — v0.11.0
+# Acceptance gates — v0.12.0
 
 ## Verified with real code or controlled fixtures
 - [x] Core loopback HTTP and local-only security checks.
@@ -40,6 +40,8 @@
 - [x] Consent-gated synthetic local inference check, no private data or key, real controlled streaming HTTP test and browser results display. Real model and GPU performance still unverified.
 - [x] Destination-bound UI credential clearing, untrusted retrieved text kept out of the system prompt, transcript normalization that prevents multiline text from creating extra speaker turns.
 - [x] Owner-only display-name participant list through the bounded meeting HTTP contract; optional rolling transcript refresh and explicit plaintext export; Chromium UI verification with controlled engine.
+
+- [x] Experimental session-only headphone interruption: sustained amplitude gate, short-noise and stale-sample rejection, reuse of the active stream for a new recording, Escape/navigation cleanup, and actual Chromium synthetic-audio regression. Physical microphone/echo accuracy unverified.
 
 ## Open release gates
 - [ ] Real GPU/CPU model inference benchmark, memory/latency and OOM recovery on target hardware.

@@ -1,6 +1,10 @@
-# OpenPresence 0.11.0 — development evidence and continuation
+# OpenPresence 0.12.0 — development evidence and continuation
 
 ## Current checkpoint (supersedes historical notes below)
+
+v0.12: experimental headphone-only automatic interruption with session-local opt-in, generation-scoped mic lifetime, stream reuse, Escape and navigation/hide cancellation for manual recording. Default remains microphone-off during replies. New browser regression passes using synthetic audio; not full-duplex/STT streaming/physical echo verification. See `docs/VERIFICATION-0.12.md`. GitHub destination `ThimuthN/OpenPresence` now exists, public, push permission verified via connector. Direct Git HTTPS still cannot resolve github.com in this runtime. Transfer/remote status is reported separately from the immutable source commit; never overwrite existing unrelated history.
+
+## Historical v0.11 checkpoint
 
 v0.11: synthetic local model timing test, destination-bound credential clearing, untrusted retrieval context kept out of system prompt, recent transcript live-refresh/export, owner-only participant display names. All features tested against controlled model/meeting fixtures; no actual GPU or live meeting certification. See `docs/VERIFICATION-0.11.md`. Restore `OpenPresence-history-v0.11.0.bundle`. The user requested a GitHub push. Connected account `ThimuthN` is reachable via GitHub connector; installed repository search for OpenPresence returned no match, exact `ThimuthN/OpenPresence` lookup returned 404 (nonexistent or inaccessible), connector has no create-repository action, and direct git HTTPS failed DNS resolution. No GitHub CLI found. Do not overwrite unrelated repositories or claim remote push. Create/authorize a dedicated empty private repo, then push main and tags from the full bundle using README commands on a networked machine. No remote CI/Windows build has run.
 

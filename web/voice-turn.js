@@ -15,3 +15,18 @@ export class VoiceTurn {
     return now-this.start>=this.initialTimeout?'timeout':'waiting';
   }
 }
+
+/** Conservative amplitude gate for explicitly opted-in headphone mode.
+ * Not a speech classifier or acoustic echo canceller. Sampling gaps reset it.
+ */
+export class SpeechInterrupt {
+  constructor({threshold=.045, minSpeech=240, maxGap=100}={}) {
+    Object.assign(this,{threshold,minSpeech,maxGap});this.first=null;this.last=null;
+  }
+  observe(rms, now) {
+    if(!Number.isFinite(now)||!Number.isFinite(rms)||rms<this.threshold){this.first=null;this.last=null;return false;}
+    if(this.last===null||now<this.last||now-this.last>this.maxGap)this.first=now;
+    this.last=now;
+    return now-this.first>=this.minSpeech;
+  }
+}

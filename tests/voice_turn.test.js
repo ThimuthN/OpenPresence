@@ -14,3 +14,20 @@ test('sustained speech, pause and resumed speech, then silence end turn',()=>{
 test('maximum turn duration prevents unlimited recording',()=>{
  const v=new VoiceTurn(0);v.observe(.1,100);v.observe(.1,250);assert.equal(v.observe(.1,45000),'complete');
 });
+
+test('headphone interruption requires consecutive sustained speech', async()=>{
+ const {SpeechInterrupt}=await import('../web/voice-turn.js');
+ const detector=new SpeechInterrupt();
+ assert.equal(detector.observe(.1,0),false);
+ assert.equal(detector.observe(.1,80),false);
+ assert.equal(detector.observe(.002,120),false);
+ for(let t=160;t<400;t+=40)assert.equal(detector.observe(.1,t),false);
+ assert.equal(detector.observe(.1,400),true);
+});
+test('headphone interruption ignores stale sample gaps and invalid input',async()=>{
+ const {SpeechInterrupt}=await import('../web/voice-turn.js');
+ const detector=new SpeechInterrupt();
+ detector.observe(.1,0);assert.equal(detector.observe(.1,1000),false);
+ assert.equal(detector.observe(NaN,1040),false);
+ assert.equal(detector.observe(.1,2000),false);
+});

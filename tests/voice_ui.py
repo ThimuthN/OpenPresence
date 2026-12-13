@@ -21,7 +21,7 @@ with sync_playwright() as p:
       Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{enumerateDevices:async()=>[{kind:'audioinput',deviceId:'synthetic-mic',label:'Synthetic microphone'},{kind:'audiooutput',deviceId:'speaker',label:'Speaker'}],getUserMedia:async(constraints)=>{stats.requestedDevice=constraints.audio.deviceId?.exact;
         const ctx=new AudioContext();await ctx.resume();const osc=ctx.createOscillator(),gain=ctx.createGain(),dest=ctx.createMediaStreamDestination();
         osc.connect(gain);gain.connect(dest);gain.gain.value=.12;osc.start();stats.mic++;stats.tracks.push(dest.stream.getAudioTracks()[0]);
-        if(stats.mic===1)gain.gain.setValueAtTime(0,ctx.currentTime+.5);else gain.gain.value=0;
+        if(stats.mic===1)gain.gain.setValueAtTime(0,ctx.currentTime+.5);else if(stats.autoInterrupt&&stats.mic===2){gain.gain.value=0;gain.gain.setValueAtTime(.14,ctx.currentTime+.1);gain.gain.setValueAtTime(0,ctx.currentTime+1.2);}else gain.gain.value=0;
         const track=dest.stream.getAudioTracks()[0],stop=track.stop.bind(track);track.stop=()=>{stop();osc.stop();ctx.close()};return dest.stream;
       }}});
       window.fetch=async(url,opt={})=>{
@@ -62,8 +62,24 @@ with sync_playwright() as p:
     assert '[Interrupted]' in page.locator('#messages').inner_text()
     page.locator('#voiceMode').click()
     assert page.evaluate("voiceStats.tracks.every(t=>t.readyState==='ended')")
-    page.locator('[data-page=engine]').click();page.locator('#endpoint').fill('https://example.org/v1');page.locator('[data-page=companion]').click();page.locator('#voiceMode').click()
-    assert page.evaluate('voiceStats.mic===2') and page.locator('#error').is_visible()
+    # Explicit headphone mode: a second input stream detects sustained sound
+    # during inference, interrupts, and is reused for the fresh recording.
+    page.evaluate('voiceStats.mic=0;voiceStats.stt=0;voiceStats.chat=0;voiceStats.tts=[];voiceStats.autoInterrupt=true')
+    page.locator('[data-page=engine]').click();page.locator('#headphoneInterrupt').check();page.locator('[data-page=companion]').click()
+    page.locator('#voiceMode').click()
+    page.wait_for_function("voiceStats.mic===2 && document.querySelector('#stage').dataset.state==='recording' && voiceStats.chat===1",timeout=15000)
+    assert page.evaluate("voiceStats.tracks.filter(t=>t.readyState==='live').length===1")
+    assert page.locator('#messages').inner_text().count('[Interrupted]')>=2
+    page.keyboard.press('Escape')
+    assert page.evaluate("voiceStats.tracks.every(t=>t.readyState==='ended')")
+    assert page.locator('#voiceMode').get_attribute('aria-pressed')=='false'
+    # Manual recordings must also stop when navigating away.
+    page.locator('#mic').click()
+    page.wait_for_function("document.querySelector('#stage').dataset.state==='recording'")
+    page.locator('[data-page=engine]').click()
+    assert page.evaluate("voiceStats.tracks.every(t=>t.readyState==='ended')")
+    page.locator('#endpoint').fill('https://example.org/v1');page.locator('[data-page=companion]').click();page.locator('#voiceMode').click()
+    assert page.evaluate('voiceStats.mic===3') and page.locator('#error').is_visible()
     assert not errors,errors
     browser.close()
-print('PASS: real browser recording, synthetic voice endpoint detection, STT fixture, early ordered speech, microphone release, Stop, remote-mode refusal.')
+print('PASS: real browser recording, synthetic voice endpoint detection, STT fixture, early ordered speech, microphone release, manual and experimental automatic interruption, Escape and navigation cleanup, remote-mode refusal.')
