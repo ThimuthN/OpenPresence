@@ -21,7 +21,7 @@ def test_notices_from_actual_inputs(tmp_path):
     result = collect(tmp_path)
     assert '@example/avatar 1.0.0 (MIT)' in result
     assert 'Example license text' in result
-    assert (tmp_path / 'web/vendor/THIRD_PARTY_LICENSES.txt').read_text() == result
+    assert (tmp_path / 'web/vendor/THIRD_PARTY_LICENSES.txt').read_text(encoding='utf-8') == result
 
 
 def test_unreviewed_license_rejected(tmp_path):
