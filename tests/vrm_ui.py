@@ -1,0 +1,46 @@
+"""Actual optional Three-VRM renderer smoke in Chromium/SwiftShader.
+Requires `npm install --ignore-scripts && npm run vendor` and Playwright Chromium.
+No downloaded character assets; use our bundled original Aster.
+"""
+import base64
+import json
+import os
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+ROOT=Path(__file__).resolve().parent.parent
+bundle=ROOT/'web/vendor/vrm.js'
+if not bundle.is_file():
+    raise RuntimeError('Build the optional VRM renderer first: npm run vendor')
+model=base64.b64encode((ROOT/'web/characters/aster.vrm').read_bytes()).decode()
+with sync_playwright() as p:
+    browser=p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH') or None,
+        args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+    page=browser.new_page(viewport={'width':900,'height':700})
+    errors=[];requests=[]
+    page.on('pageerror',lambda e:errors.append(str(e)))
+    page.on('request',lambda r:requests.append(r.url) if r.url.startswith(('https:','http:')) else None)
+    page.set_content('<body style="background:#223438;margin:0"><div id="mount" style="width:540px;height:620px;margin:auto"></div></body>')
+    report=page.evaluate('''async ({bundle,model})=>{
+      const url=URL.createObjectURL(new Blob([bundle],{type:'text/javascript'}));
+      try{window.avatarModule=await import(url);}finally{URL.revokeObjectURL(url);}
+      const mount=document.querySelector('#mount');
+      const file=new Blob([Uint8Array.from(atob(model),c=>c.charCodeAt(0))]);
+      window.avatar=await avatarModule.loadAvatar(file,mount);
+      const canvas=mount.querySelector('canvas');const gl=canvas.getContext('webgl2');
+      if(!gl)throw Error('WebGL2 unavailable');
+      window.capture=()=>{const c=mount.querySelector('canvas'),g=c.getContext('webgl2'),pixels=new Uint8Array(c.width*c.height*4);g.readPixels(0,0,c.width,c.height,g.RGBA,g.UNSIGNED_BYTE,pixels);let nonzero=0,hash=2166136261;for(let i=0;i<pixels.length;i++){if(i%4===3&&pixels[i])nonzero++;hash=Math.imul(hash^pixels[i],16777619)>>>0;}return {nonzero,hash,width:c.width,height:c.height};};
+      return capture();
+    }''',{'bundle':bundle.read_text(encoding='utf-8'),'model':model})
+    assert report['nonzero']>1000,report
+    page.wait_for_timeout(80)
+    speaking=page.evaluate("()=>{avatar.update('speaking',.9,true,'neutral','round');return capture();}")
+    assert speaking['nonzero']>1000 and speaking['hash']!=report['hash'],(report,speaking)
+    assert page.locator('canvas').get_attribute('data-mouth')=='0.90'
+    if os.getenv('OP_SCREENSHOT'):page.screenshot(path=os.environ['OP_SCREENSHOT'])
+    page.evaluate('avatar.dispose()');assert page.locator('canvas').count()==0
+    # Failure must not leave a new GPU canvas mounted or trigger a network fetch.
+    failed=page.evaluate("async()=>{try{await avatarModule.loadAvatar(new Blob([new Uint8Array(32)]),document.querySelector('#mount'));return false}catch{return true}}")
+    assert failed and page.locator('canvas').count()==0 and not errors and not requests,(errors,requests)
+    browser.close()
+print(json.dumps({'actual_webgl':True,'rest':report,'speaking':speaking,'cleanup':True,'external_requests':0},indent=2))

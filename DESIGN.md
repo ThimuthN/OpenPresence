@@ -21,3 +21,8 @@ Privacy controls are a progressive disclosure within the selected agent's librar
 ## v0.10 character and conversation refinement
 
 Sage is an original restrained illustrated human character, with shared mouth poses, brow expression and state motion. It is intentionally not photoreal or a 3D humanoid. Manual Interrupt and listen is exposed only during voice-mode replies, rather than claiming automatic full-duplex interruption. Per-agent voice preferences are saved deliberately in AI Engine. The actual studio screenshot is exported as `openpresence-sage-v0.10.png`.
+
+
+## Optional full VRM renderer refinement
+
+The imported-avatar renderer blends bone poses and facial expressions toward state-specific targets, lowers arms from the normalized T-pose, uses restrained speech gestures and stops rendering hidden mounts. It caps rendering at 30 FPS and limits canvas resolution; reduced-motion mode only redraws changed states. These are design and resource guards, not measured GPU performance or certification of all humanoid models.

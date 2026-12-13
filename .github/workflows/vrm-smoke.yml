@@ -1,0 +1,49 @@
+name: Full VRM renderer smoke test
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/vrm-smoke.yml'
+      - 'avatar/**'
+      - 'package.json'
+      - 'tests/vrm_ui.py'
+      - 'web/characters/**'
+permissions:
+  contents: read
+concurrency:
+  group: real-vrm-renderer-smoke
+  cancel-in-progress: true
+jobs:
+  renderer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm run vendor
+      - run: node --test tests/avatar_validation.test.js
+      - run: python -m pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - name: Import actual VRM and render speech morph in WebGL
+        env:
+          OP_SCREENSHOT: vrm-preview.png
+        run: |
+          set -euo pipefail
+          python tests/vrm_ui.py | tee vrm-smoke.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenPresence-VRM-renderer-evidence
+          path: |
+            vrm-preview.png
+            vrm-smoke.json
+            package-lock.json
+          if-no-files-found: error

@@ -54,6 +54,10 @@
 - [x] v0.14 real CPU Ollama 0.40.21/Qwen3 0.6B inference, app stream completion and actual eSpeak timed WAV synthesis, GitHub run 49083563957. Single synthetic measurement, not GPU, STT or conversational latency.
 - [x] v0.14 Windows/Linux regression and packaged Windows installation/startup/uninstall smoke passed.
 
+- [x] Actual upstream Joinly v0.5.4 no-join contract smoke passed (run 49084392696); stateful MCP negotiation, required advertised tool input schemas and transcript resource. Pinned tested image digest. No live admission or audio test.
+- [x] v0.15 remote Windows installer and Linux/Windows regression passed (runs 49084392663 and 49084392773), before optional renderer refinement.
+- [x] VRM pre-parser validation for file, geometry, object and external-reference bounds, with four new Node tests. Full loader/WebGL and broad external avatar compatibility require separate runtime evidence.
+
 ## Open release gates
 - [ ] Real GPU/CPU model inference benchmark, memory/latency and OOM recovery on target hardware.
 - [ ] Real local neural voice and faster-whisper; physical microphone and real neural/LLM tests, full-duplex streaming STT and natural barge-in, physical device selection.
@@ -62,4 +66,4 @@
 - [ ] Actual third-party MCP interoperability, broader least-privilege integrations, real semantic model and index performance, live-storage encryption, broader retention policy, multi-agent speaking coordination, human approvals for all tool actions.
 - [ ] Actual physical Windows UI and clean-machine installation, optional dependency/model onboarding, actual native overlay/tray/shortcut controls, cross-platform release.
 - [ ] Full keyboard, contrast, assistive-tech, responsive, performance, real browser-server and security audit.
-- [ ] Dependency lockfiles, supply-chain and model/asset license review, signed release. Remote v0.12–v0.14 CI passed; v0.15 CI must be checked separately.
+- [ ] Dependency lockfiles, supply-chain and model/asset license review, signed release. Remote v0.12–v0.15 core CI passed; optional renderer changes must be checked separately.
