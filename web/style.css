@@ -112,4 +112,12 @@ body{font-size:14px;line-height:1.45}.shell{grid-template-columns:202px minmax(0
 .stage[data-character^="p1-"][data-preview=happy] .head{animation:none;transform:rotate(3deg)}
 @keyframes attend{0%,26%,64%,100%{transform:rotate(0)}34%,48%{transform:rotate(2deg)}77%,84%{transform:rotate(-1deg)}}
 @keyframes soft-blink{0%,23%,25%,68%,70%,74%,76%,100%{transform:scaleY(1)}24%,69%,75%{transform:scaleY(.07)}}
-@media(max-width:650px){.stage .avatar-mount{inset:40px 0 74px}}
+#avatarName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stage-bottom>div:first-child{flex:1;min-width:0}
+.stage-actions{flex-shrink:0}
+@media(max-width:650px){
+  .stage .avatar-mount{inset:40px 0 96px}
+  .stage-actions button{padding:8px;font-size:12px}
+  .stage-bottom h2{font-size:23px}
+  .stage-bottom p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}

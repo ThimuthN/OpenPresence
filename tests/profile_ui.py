@@ -57,6 +57,19 @@ with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,{'OPENPRESENCE_
     assert page.locator('#character .portrait').is_visible()
     page.locator('#reduceMotion').check()
     page.wait_for_function("document.querySelector('.portrait .gaze').getAttribute('transform')==='translate(0.0 0.0)'")
+    viewport = page.viewport_size
+    page.locator('#name').fill('Long name ' * 6)
+    page.locator('[data-page=companion]').click()
+    for width in (320, 390):
+        page.set_viewport_size({'width':width,'height':844})
+        assert page.evaluate('''() => {
+            const bounds = selector => document.querySelector(selector).getBoundingClientRect();
+            return bounds('.portrait').bottom < bounds('.stage-bottom').top &&
+                bounds('#stop').right <= bounds('#stage').right &&
+                bounds('#avatarName').width > 0;
+        }''')
+    page.set_viewport_size(viewport)
+    page.locator('[data-page=studio]').click()
     page.locator('#reduceMotion').uncheck()
     page.locator('#name').fill('Engineering')
     page.locator('[data-avatar=sage]').click();page.locator('#saveProfile').click();page.get_by_text('Profile saved.').wait_for();page.locator('[data-expression=happy]').click();page.wait_for_function("document.querySelector('#mouth').getAttribute('d')==='M162 182 Q180 205 198 182'")

@@ -8,6 +8,8 @@ Local Windows checks passed with 183 Python tests (5 skipped), 25 Node tests, al
 
 GitHub confirmed Linux/Windows regression, full VRM and Windows packaging on c1627a6. Both unsigned artifacts are available in [run 49127630412](https://github.com/ThimuthN/OpenPresence/actions/runs/49127630412) while GitHub retains them.
 
+Follow-up after c1627a6 keeps long names and portrait bounds clear of mobile controls and delays portrait edits until initial profile loading settles. The linked CI installer predates this follow-up.
+
 ## Historical v0.23 checkpoint
 
 v0.23: meeting uncertainty ends participation and drains queued commands; cancelled departure requests cannot cancel cleanup. Active-command cancellation leaves; queued cancellation is skipped. Destination-bound owner consent attestation can be withdrawn, with join/leave request ordering. Windows native tray and opt-in Ctrl+Alt+O use window-only capabilities, with conflict/cleanup tests and actual WebView2 smoke. LGPL tray source stays replaceable outside the frozen archive, with corresponding source and licenses. npm dependencies are locked and renderer workflows use npm ci. Vulnerable HTTP, PDF, Pillow and cryptography floors repaired; final exact 32-package installed inventory has no known advisories. UI fixture sources explicitly decode UTF-8 on Windows. See docs/VERIFICATION-0.23.md for actual tests and unresolved gates. No standalone original master specification is present in this checkout; ACCEPTANCE.md, ROADMAP.md, DESIGN.md and historical handoffs were inspected as the available baseline. Do not describe a reconstructed summary as the original specification.

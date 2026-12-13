@@ -276,7 +276,17 @@ function chooseCharacter(name){
   avatarEpoch++;importedAvatar=false;$('asterAvatar').setAttribute('aria-pressed','false');vrm?.dispose();vrm=null;$('character').removeAttribute('hidden');$('character').innerHTML=characters.resolve(name);$('stage').dataset.character=name;config.character=name;$('vrmFile').value='';$('vrmStatus').textContent='Bundled character active.';for(const b of document.querySelectorAll('[data-avatar]'))b.setAttribute('aria-pressed',String(b.dataset.avatar===name));save()}
 for(const b of document.querySelectorAll('[data-avatar]'))b.addEventListener('click',()=>chooseCharacter(b.dataset.avatar));
 $('resetAvatar').addEventListener('click',()=>chooseCharacter(config.character||'nova'));chooseCharacter((['nova','orbit','miso','aster','sage'].includes(config.character)||characters.portrait(config.character))?config.character:'nova');
-init().then(()=>{refreshMeeting();loadProfiles();meetingPoll=setInterval(refreshMeeting,2500)});
+// Prevent the first profile response from overwriting a portrait edited during startup.
+$('makePortrait').disabled=true;
+for(const option of portraitOptions)option.disabled=true;
+init().then(()=>{
+  refreshMeeting();
+  meetingPoll=setInterval(refreshMeeting,2500);
+  loadProfiles().finally(()=>{
+    $('makePortrait').disabled=false;
+    for(const option of portraitOptions)option.disabled=false;
+  });
+});
 
 let meetingJoinPending=null;
 let meetingBusy=false, meetingState='idle', meetingPoll=null, meetingEpoch=0, meetingRefresh=0, meetingMuted=false, leaveUnconfirmed=false;
