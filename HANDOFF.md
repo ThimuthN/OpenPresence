@@ -1,4 +1,13 @@
-# OpenPresence 0.28.0 developer handoff
+# OpenPresence 0.29.0 developer handoff
+
+Based on `c3536e0`. Start with the [presenter guide](docs/PRESENTER.md), [direct calls](docs/DIRECT_CALLS.md) and [release gates](ACCEPTANCE.md).
+
+- One question at a time, with explicit microphone activation and review. The public presenter only receives the character and approved speech. A local draft can prepare audio during review. Editing the reply invalidates the audio.
+- For a separate participant, test the Joinly connector. Check the actual room, visible AI identity and explicit consent even when the roster appears complete. A host acknowledgment is bound to one admission. Controller loss triggers departure. Test this with a real engine and check that the provider removes the participant.
+- The four stylized human rigs use the same renderer for the chooser, conversation and sharing. Rebuild the vendor bundle after editing the source rigs. Keep generated runtime dependencies and private model files outside Git.
+- Recheck release readiness against [measured timings](BENCHMARKS.md). All external call, physical microphone and redistribution gates remain open.
+
+## 0.28.0 history
 
 Based on `bdfcc73`. Start with [direct calls](docs/DIRECT_CALLS.md). Test both the ordinary build and a separately staged Windows Studio build. See [benchmarks](BENCHMARKS.md) and [acceptance gates](ACCEPTANCE.md) before making distribution claims.
 

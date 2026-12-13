@@ -1,0 +1,24 @@
+@font-face{font-family:Newsreader;src:url('/assets/type/Newsreader.ttf')}
+@font-face{font-family:'DM Sans';src:url('/assets/type/DMSans.ttf')}
+*{box-sizing:border-box}
+body{margin:0;color:#21382e;background:#eae9e0;font:500 clamp(16px,1.5vw,28px)/1.4 'DM Sans',sans-serif}
+header{display:flex;justify-content:space-between;gap:1em;align-items:center;height:14dvh;padding:0 5vw}
+header span:first-child{font:480 clamp(21px,2.3vw,42px) Newsreader,serif;letter-spacing:-.035em}
+#identity{max-width:55%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+main{height:82dvh;display:grid;grid-template-columns:49% 51%;align-items:center}
+#character{display:grid;place-items:center;overflow:hidden}
+#character canvas{width:100%;max-height:76dvh;object-fit:contain}
+#words{padding:0 6vw 3vh 1vw;overflow-wrap:anywhere;max-height:80dvh;overflow:auto}
+#badge{display:flex;align-items:center;gap:.55em;font-weight:550;color:#39574a}
+#badge::before{content:"";width:.58em;height:.58em;background:currentColor;border-radius:50%}
+#caption{font:450 clamp(29px,min(4.15vw,7.3vh),96px)/1.09 Newsreader,Georgia,serif;letter-spacing:-.035em;white-space:pre-line;margin:.45em 0 0}
+#caption[data-long]{font-size:clamp(20px,min(2.7vw,5vh),58px)}
+button{font:inherit;border:0;border-radius:40px;background:#233f32;color:#fff;padding:.85em 1.7em;cursor:pointer;margin-top:1em}
+button:focus-visible{outline:3px solid #a24b19;outline-offset:5px}
+@media(min-aspect-ratio:1/1){
+  body[data-portrait] main{height:86dvh}
+  body[data-portrait] #character{display:flex;height:100%;align-items:end;justify-content:center;min-width:0}
+  body[data-portrait] #character canvas{flex:none;height:min(86dvh,51vw);width:auto;max-width:none;max-height:none}
+}
+@media(max-aspect-ratio:1/1){main{grid-template-columns:100%;grid-template-rows:46dvh 1fr}#character canvas{max-height:46dvh}header{height:10dvh}#words{padding:2vw 8vw;max-height:39dvh}#caption{font-size:clamp(26px,5.6vw,56px)}}
+@media(prefers-reduced-motion:no-preference){body[data-speaking] #badge::before{animation:talk 1s infinite alternate}@keyframes talk{to{box-shadow:0 0 0 .22em #63897440}}}

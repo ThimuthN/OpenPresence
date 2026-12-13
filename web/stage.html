@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>OpenPresence · AI presenter</title>
+  <link rel="stylesheet" href="/assets/stage.css">
+</head>
+<body>
+  <header><span>OpenPresence</span><span id="identity">AI presenter</span></header>
+  <main>
+    <section id="character" aria-label="Animated character"></section>
+    <section id="words">
+      <div id="badge" role="status">Connecting…</div>
+      <p id="caption" aria-live="polite"></p>
+      <button id="enable" type="button" hidden>Enable sound</button>
+    </section>
+  </main>
+  <script type="module" src="/assets/stage.js"></script>
+</body>
+</html>

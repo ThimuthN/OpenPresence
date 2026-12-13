@@ -49,8 +49,8 @@ export function wardrobe(root,helpers,fabric,outfit,human){
   if(human){
     const torso=garment([
       [-1.466,.021,.02,0,0],[-1.441,.616,.402,0,0],[-1.307,.755,.479,0,0],
-      [-.89,.733,.478,0,0],[-.558,.795,.428,0,0],[-.371,.729,.359,0,0],
-      [-.263,.466,.315,0,0],[-.219,.341,.288,0,0],[-.153,.251,.218,0,0]
+      [-.89,.746,.478,0,0],[-.558,.844,.428,0,0],[-.371,.77,.359,0,0],
+      [-.263,.492,.315,0,0],[-.219,.341,.288,0,0],[-.153,.251,.218,0,0]
     ]);
     mesh(root,torso,jacket,0,0,0);
   }
@@ -88,6 +88,10 @@ export function wardrobe(root,helpers,fabric,outfit,human){
     const suit=helpers.group(root,0,human?0:.016,human?0:.28);
     if(!human)suit.scale.set(.967,.795,1);
     const cotton=0xf2e6d5;
+    if(human){
+      lapel(suit,mesh,1,0xc4b6a7,.511,[[-.241,-.124],[0,-.161],[.241,-.124],[.125,-.4],[-.125,-.4]]);
+      line(suit,0xc4b6a7,[[.041,-.307,.521],[.041,-.538,.521],[.041,-.816,.521]],.005);
+    }
     lapel(suit,mesh,1,cotton,.514,[[-.242,-.17],[-.135,-.618],[0,-1.036],
       [.135,-.618],[.242,-.17],[0,-.267]]);
     for(const s of [-1,1]){
@@ -103,7 +107,12 @@ export function wardrobe(root,helpers,fabric,outfit,human){
       for(const s of [-1,1])oval(suit,fabric,s*.124,-.399,.594,.148,.094,.063).rotation.z=s*.263;
       oval(suit,darken(fabric,.53),0,-.399,.64,.069,.063,.044);
     }else{
-      line(root,0xebe5dc,[[.399,-.74,.426],[.569,-.717,.339]],.012);
+      for(const s of [-1,1]){
+        line(suit,darken(fabric,.298),[[s*.474,-.493,.536],[s*.228,-.798,.536],[s*.014,-1.088,.536]],.006);
+      }
+      lapel(suit,mesh,1,0xf6e6ce,.509,[[.343,-.726],[.451,-.646],[.532,-.692],[.584,-.636],[.621,-.713]]);
+      line(suit,darken(fabric,.59),[[.339,-.733,.515],[.625,-.709,.515]],.025);
+      line(suit,darken(fabric,.184),[[.339,-.755,.514],[.625,-.731,.514]],.007);
       oval(root,accent,.002,-1.136,.519,.046,.047,.016,true);
     }
   }else{
@@ -130,10 +139,10 @@ export function sleeves(root,helpers,jacket,skin,arms){
   const {mesh,group,oval}=helpers;
   const hem=new THREE.Plane(new THREE.Vector3(0,1,0),1.72);
   for(const s of [-1,1]){
-    const shoulder=group(root,s*.743,-.578,-.013);
+    const shoulder=group(root,s*.778,-.584,-.013);
     mesh(shoulder,garment([
       [-.627,.018,.047,0,0],[-.542,.203,.239,0,0],[-.27,.239,.276,0,0],
-      [.043,.211,.271,0,0],[.169,.162,.168,-s*.076,0],[.235,.05,.054,-s*.173,0]
+      [.031,.214,.271,0,0],[.158,.19,.194,-s*.063,0],[.24,.094,.109,-s*.141,0],[.277,.034,.047,-s*.207,0]
     ]),jacket,0,0,0);
     const elbow=group(shoulder,0,-.445,.024);
     mesh(elbow,garment([[-.133,.048,.044,0,0],[-.057,.193,.21,0,0],

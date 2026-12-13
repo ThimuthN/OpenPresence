@@ -12,7 +12,7 @@ from test_meeting_contract import wait_connected
 
 @pytest.fixture
 def roster():
-    return [{'name':'Alex','email':'fixture@example.com'}]
+    return [{'name':'Alex','email':'fixture@example.com'}, {'name':'Nova (AI)','infos':['You']}]
 
 
 @pytest.fixture
@@ -70,7 +70,7 @@ def test_local_http_transport_meeting_lifecycle(engine):
             await asyncio.sleep(.02)
         assert session.state=='connected'
         assert await session.command('transcript')=='Alex: Hello'
-        assert await session.command('participants')==['Alex']
+        assert await session.command('participants')==['Alex','Nova (AI)']
         assert await session.command('speak','Approved reply')=={'submitted':False,'interrupted':True}
         with pytest.raises(RuntimeError):await session.command('chat','Rejected')
         assert await session.command('mute')=={'muted':True}
@@ -96,6 +96,34 @@ def test_changed_roster_closes_http_session_without_sending(engine, roster):
     asyncio.run(run())
     assert [e['params']['name'] for e in events if e['method']=='tools/call'] == [
         'join_meeting', 'get_participants', 'get_participants', 'leave_meeting']
+    assert events[-1]['method'] == 'DELETE'
+
+
+def test_lobby_wait_and_visibility_on_one_http_session(engine, roster, monkeypatch):
+    url, events = engine
+    roster.clear()
+    monkeypatch.setattr('openpresence.meetings.ADMISSION_INTERVAL', .03)
+
+    async def run():
+        session = MeetingSession(lambda name: JoinlyHttpClient(name, url=url))
+        await session.start('https://zoom.us/j/123', 'Nova', True, 'pass')
+        try:
+            async with asyncio.timeout(3):
+                while sum(e.get('params', {}).get('name') == 'get_participants' for e in events) < 2:
+                    await asyncio.sleep(.01)
+                assert session.state == 'waiting'
+                roster.append({'name': 'Alex'})
+                while session.state != 'confirming':
+                    await asyncio.sleep(.01)
+                await session.confirm_visible(session.status()['visibility_id'], True)
+                assert session.state == 'connected'
+        finally:
+            await session.stop()
+
+    asyncio.run(run())
+    tools = [e['params']['name'] for e in events if e['method'] == 'tools/call']
+    assert [t for t in tools if t != 'get_participants'] == ['join_meeting', 'leave_meeting']
+    assert sum(e['method'] == 'initialize' for e in events) == 1
     assert events[-1]['method'] == 'DELETE'
 
 

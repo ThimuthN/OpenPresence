@@ -19,6 +19,41 @@ def test_providers(url,expected): assert meeting_provider(url)==expected
 def test_rejects(url):
     with pytest.raises(ValueError): meeting_provider(url)
 
+
+@pytest.mark.parametrize('url,provider', [
+    ('https://teams.live.com/meet/1234567890123?p=abc', 'Microsoft Teams'),
+    ('https://teams.microsoft.com/l/meetup-join/19%3ameeting_Yj%40thread.v2/0?context=%7B%7D', 'Microsoft Teams'),
+    ('https://us04web.zoom.us/wc/123456789/join?pwd=abc', 'Zoom'),
+    ('https://zoom.us/wc/join/123456789?pwd=abc', 'Zoom'),
+    ('https://zoom.us/my/meeting.room', 'Zoom'),
+    ('https://meet.google.com/abc-defg-hij?authuser=0', 'Google Meet'),
+])
+def test_current_invitations(url, provider):
+    assert meeting_provider(url) == meeting_provider(url, browser_only=True) == provider
+
+
+@pytest.mark.parametrize('url,provider', [
+    ('https://teams.cloud.microsoft/meet/123?p=test', 'Microsoft Teams'),
+    ('https://us02web.zoom.com/j/123?pwd=abc', 'Zoom'),
+])
+def test_browser_links_unsupported_by_joinly(url, provider):
+    assert meeting_provider(url, browser_only=True) == provider
+    with pytest.raises(ValueError):
+        meeting_provider(url)
+
+
+@pytest.mark.parametrize('url', [
+    'https://zoom.us/j/123/../../other', 'https://zoom.us/my/..', 'https://example.com.zoom.us/j/123',
+    'https://teams.microsoft.com/meet/', 'https://teams.microsoft.com/meet/not-a-code',
+    'https://teams.microsoft.com/l/meetup-join/%2e%2e/0', 'https://teams.microsoft.com/l/meetup-join/a%2Fb',
+    'https://teams.cloud.microsoft.invalid/meet/123', 'https://meet.google.com/abc-defg-hij#fragment',
+    'https://us02web.zoom.com/j/123/extra', 'https://zoom.us:/j/123', 'https://zoom.us/j/１２３',
+])
+def test_unexpected_paths_and_origins_are_never_opened(url):
+    for browser_only in (False, True):
+        with pytest.raises(ValueError):
+            meeting_provider(url, browser_only=browser_only)
+
 class MockClient:
     def __init__(self,fail=False): self.calls=[];self.fail=fail
     async def __aenter__(self): return self
@@ -26,7 +61,8 @@ class MockClient:
     async def call_tool(self,name,args):
         self.calls.append((name,args))
         if name=='get_participants':
-            return SimpleNamespace(structured_content={'result':[{'name':'Alex'}]})
+            bot = next(args['participant_name'] for tool, args in reversed(self.calls) if tool=='join_meeting')
+            return SimpleNamespace(structured_content={'result':[{'name':'Alex'}, {'name':bot,'infos':['You']}]})
         return SimpleNamespace(is_error=self.fail and name=='join_meeting')
     async def read_resource(self,name): return [SimpleNamespace(text=json.dumps({'segments':[{'speaker':'A','text':'Hello'}]}))]
 

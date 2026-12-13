@@ -1,6 +1,13 @@
 # Product acceptance roadmap
 
-## 0.28 release hold
+## 0.29 release hold
+
+1. Verify the AI label, host admission, roster changes, mute, visible departure and withdrawal during speech in consented Meet, Teams and Zoom calls. Test shared-tab sound independently of bot participation.
+2. Measure microphone-to-first-word latency on more than one PC. Keep inference warm with explicit resource limits, test interruptions with speakers and headphones and preserve approval on every public reply.
+3. Test presenter mode on native WebView2, clean Windows installations and mixed-DPI displays. Check voice quality and mouth timing with people who have not seen the scripts.
+4. Clear the remaining license, security, signing and distribution gates in [acceptance](ACCEPTANCE.md).
+
+## 0.28 work carried forward
 
 1. Measure time to the first audible word across machines, repeated turns, cold loads and interruption. Evaluate a resident local engine with bounded lifetime and explicit unloading. Reopening the model each turn costs time.
 2. Compare natural answers and pronunciations in blind listening sessions. Track wrong perspectives, invented details, spelling fallback and unsupported languages. Verify phoneme timing separately from volume.

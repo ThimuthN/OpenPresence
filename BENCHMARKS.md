@@ -1,5 +1,21 @@
 # Benchmarks and measurement protocol
 
+## 0.29 on Windows x64
+
+A private Windows build on one development PC used local tiny.en speech recognition, Qwen3 4B and the Studio English voice. A generated spoken question went through browser microphone capture, WebM encoding and the actual local recognizer. The model used a supplied launch date and presenter name. Review preceded every public reply. The direct call used two independent browser sessions on the same machine. The presenter used a private tab and a shared view on that machine.
+
+| Trial | Record to transcript or draft start | Model draft | Approve to playback start |
+| --- | ---: | ---: | ---: |
+| Direct WebRTC call, concurrent test load | 13.274 s | 59.470 s | 4.960 s |
+| Presenter 1 | 6.915 s | 11.023 s | 0.095 s |
+| Presenter 2 | 12.720 s | 14.083 s | 0.080 s |
+
+The first column includes speaking time. The last column measures the local playback signal, excluding human review and remote network delivery. In the presenter, speech synthesis starts during review. Changing the answer invalidates prepared speech. Timing samples are individual observations under different loads, unsuitable for comparative performance claims. The introduction film shortens waits. The current delays do not support a natural, overlapping conversation.
+
+- The guest received the approved answer as non-silent audio over WebRTC. The recognizer got the date question and the model answered June 18 and Priya. Both live call microphones were muted. No physical microphone, provider or second PC was involved.
+- Chromium rendered 63 distinct style combinations plus expression and interruption checks on a GeForce RTX 3060 Ti with Direct3D 11 and separately with SwiftShader. This covers rendering only. Studio mouth animation is not verified phoneme alignment.
+- Local checks included 309 Python tests with staged speech dependencies and the native speech worker, 53 Node tests and 17 browser suites. Provider admission tests used controlled responses. See [acceptance](ACCEPTANCE.md) for remaining work.
+
 ## 0.28 on Windows x64
 
 One development PC with GeForce RTX 3060 Ti. All timings below are observations from one local run. Do not infer latency on other systems.

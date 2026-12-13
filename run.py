@@ -48,7 +48,7 @@ def wait_ready(server, thread=None, timeout=10):
 
 
 class CharacterWindowHost:
-    """Narrow native bridge: only a read-only character view at our own origin."""
+    """Narrow native bridge: only the companion and presentation views at our own origin."""
     def __init__(self,module,owner_url):
         u=urlsplit(owner_url)
         if u.scheme!='http' or u.hostname!='127.0.0.1' or u.username or u.password:
@@ -68,6 +68,12 @@ class CharacterWindowHost:
             except Exception:pass  # already closed by the user or GUI teardown
 
     def open_character(self,key):
+        return self._open_view(key, stage=False)
+
+    def open_stage(self,key):
+        return self._open_view(key, stage=True)
+
+    def _open_view(self,key,*,stage):
         if not isinstance(key,str) or not re.fullmatch(r'[0-9a-f]{32}',key):
             raise ValueError('Invalid character view key.')
         # GUI calls can synchronously wait for callbacks on another thread.
@@ -84,7 +90,12 @@ class CharacterWindowHost:
         window=None
         closed_early=False
         try:
-            window=self._module.create_window('OpenPresence — Companion',self._origin+'/assets/presence.html#'+key,width=360,height=420,min_size=(260,300),on_top=True,background_color='#182629')
+            if stage:
+                window=self._module.create_window('OpenPresence — AI presenter',
+                    self._origin+'/assets/stage.html#'+key,width=1060,height=660,
+                    min_size=(360,320),background_color='#eae9e0')
+            else:
+                window=self._module.create_window('OpenPresence — Companion',self._origin+'/assets/presence.html#'+key,width=360,height=420,min_size=(260,300),on_top=True,background_color='#182629')
             if window is None:raise RuntimeError('Native character window could not open.')
             if hasattr(window,'events'):
                 def closed():

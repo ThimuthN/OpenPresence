@@ -1,5 +1,6 @@
 import {DirectPeer} from './direct-peer.js';
 import {startDirectRoom} from './direct-room.js';
+import {createMeetingMic} from './meeting-mic.js';
 import {CameraRenderer} from './camera-output.js';
 import {characters} from './characters.js';
 import {loadAster} from './aster.js';
@@ -43,6 +44,7 @@ export async function openRoom(options,checkReady) {
     if (options) {
       const {name,frame,tasks,draft,headers,voice} = options;
       startDirectRoom(dialog, DirectPeer, {name,tasks,draft,
+        createMic:options.transcription ? config => createMeetingMic({...config, headers, constraints:options.constraints}) : null,
         createAvatar:()=>callAvatar(frame),
         speak:args=>speak({...args,voice,headers})});
     } else startDirectRoom(dialog, DirectPeer);

@@ -9,16 +9,19 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT=Path(__file__).resolve().parent.parent
-bundle=ROOT/'web/vendor/vrm.js'
+bundle=Path(os.environ.get('OP_RENDERER_BUNDLE',ROOT/'web/vendor/vrm.js'))
+gpu=os.getenv('OP_AVATAR_GPU')=='1'
 if not bundle.is_file():
     raise RuntimeError('Build the optional VRM renderer first: npm run vendor')
 model=base64.b64encode((ROOT/'web/characters/aster.vrm').read_bytes()).decode()
 with sync_playwright() as p:
+    backend=['--use-angle=d3d11','--enable-gpu'] if gpu else ['--use-angle=swiftshader','--enable-unsafe-swiftshader']
     browser=p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH') or None,
-        args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+        args=['--no-sandbox','--use-gl=angle',*backend])
     page=browser.new_page(viewport={'width':900,'height':700})
     errors=[];requests=[]
     page.on('pageerror',lambda e:errors.append(str(e)))
+    page.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
     page.on('request',lambda r:requests.append(r.url) if r.url.startswith(('https:','http:')) else None)
     page.set_content('<body style="background:#223438;margin:0"><div id="mount" style="width:540px;height:620px;margin:auto"></div></body>')
     report=page.evaluate('''async ({bundle,model})=>{
@@ -32,6 +35,13 @@ with sync_playwright() as p:
       window.capture=()=>{const c=mount.querySelector('canvas'),g=c.getContext('webgl2'),pixels=new Uint8Array(c.width*c.height*4);g.readPixels(0,0,c.width,c.height,g.RGBA,g.UNSIGNED_BYTE,pixels);let nonzero=0,hash=2166136261;for(let i=0;i<pixels.length;i++){if(i%4===3&&pixels[i])nonzero++;hash=Math.imul(hash^pixels[i],16777619)>>>0;}return {nonzero,hash,width:c.width,height:c.height};};
       return capture();
     }''',{'bundle':bundle.read_text(encoding='utf-8'),'model':model})
+    renderer=page.evaluate('''()=>{
+      const gl=document.querySelector('canvas').getContext('webgl2');
+      return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL||gl.RENDERER)
+    }''')
+    if gpu:
+        assert 'Direct3D11' in renderer and not any(name in renderer.lower() for name in
+            ['swiftshader','microsoft basic','warp','software']),renderer
     assert report['nonzero']>1000,report
     page.wait_for_timeout(80)
     speaking=page.evaluate("()=>{avatar.update('speaking',.9,true,'neutral','round');return capture();}")
@@ -86,6 +96,19 @@ with sync_playwright() as p:
     assert before==after and before!=moving,(before,moving,after)
     assert len(fingerprints)==7
     assert page.evaluate("""()=>{try{friend.configure('f1-<svg>');return false}catch{return true}}""")
+    # Expressions must remain legible even when all idle movement is off.
+    # Interruption during a tooth-bearing phoneme must restore the rest pose.
+    for code in ['5201010','5122001-10','5331002-21','5130002-31']:
+        expressions=page.evaluate("""code=>{
+            friend.configure('f1-'+code)
+            const frame=(state,expression,pose=null)=>{
+                friend.update(state,.92,true,expression,pose)
+                return capture().hash
+            }
+            return [frame('idle','neutral'),frame('idle','happy'),frame('idle','surprised'),
+                frame('speaking','neutral','teeth'),frame('recording','neutral'),frame('idle','neutral')]
+        }""",code)
+        assert len(set(expressions[:5]))==5 and expressions[0]==expressions[-1],(code,expressions)
     # Palette variations with the same short haircut must retain each face family.
     result=page.evaluate("""()=>{
       const heads=['00010','11211','22422','33110','42200','5201010','5130002','5331002','5122001'];
@@ -117,4 +140,4 @@ with sync_playwright() as p:
     failed=page.evaluate("async()=>{try{await avatarModule.loadAvatar(new Blob([new Uint8Array(32)]),document.querySelector('#mount'));return false}catch{return true}}")
     assert failed and page.locator('canvas').count()==0 and not errors and not requests,(errors,requests)
     browser.close()
-print(json.dumps({'custom_3d_styles_checked':len(fingerprints),'actual_webgl':True,'rest':report,'speaking':speaking,'cleanup':True,'external_requests':0},indent=2))
+print(json.dumps({'custom_3d_styles_checked':len(fingerprints),'actual_webgl':True,'renderer':renderer,'style_matrix':result,'rest':report,'speaking':speaking,'cleanup':True,'external_requests':0},indent=2))

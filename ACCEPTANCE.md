@@ -1,4 +1,13 @@
-# Acceptance gates for v0.28.0
+# Acceptance gates for v0.29.0
+
+- [x] Windows test build recognized a generated spoken question, drafted from selected facts with a local model and delivered the approved answer to the remote WebRTC track on the same PC.
+- [x] Separate [AI presenter](docs/PRESENTER.md) tested locally with a private controller, review, approved audio and captions. Admission and controller loss tested against controlled engine responses.
+- [x] Human styles, expressions and interruption checks passed in Chromium on an RTX 3060 Ti and a software renderer.
+- [ ] Verify sound and screen privacy through each provider, then test the separate visible bot in actual Meet, Teams and Zoom calls. Include late arrivals, owner closure, withdrawal and confirmed departure.
+- [ ] Test real microphones, natural overlapping turns, echo, interruption and recovery on two devices. Measure end-to-end response time. Confirm phoneme timing for each speech engine.
+- [ ] Verify native sharing, accessibility, clean installation, third-party licenses, production security and signing before distributing any new binary.
+
+## 0.28.0 history
 
 - [x] Two independent Chromium sessions on one Windows machine established a direct call, declined and then accepted the assistant, displayed the remote character, delivered an approved reply, removed the AI and left. See [direct call setup](docs/DIRECT_CALLS.md).
 - [x] Private Windows Studio build answered a typed question from host-selected Today details via local inference. Guest received the approved text and audible speech. Fixture and delayed-operation tests cover additional failure paths.

@@ -51,3 +51,5 @@ jobs:
           python tests/direct_peer_ui.py
           python tests/direct_room_races.py
           python tests/direct_room_ui.py
+          python tests/meeting_mic_ui.py
+          python tests/presenter_ui.py

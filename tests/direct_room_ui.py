@@ -147,7 +147,7 @@ def exercise(browser, address, key, temp, live=False):
         guest.close()
 
 
-def run():
+def run(check=exercise):
     package = os.getenv('OP_MEETING_PACKAGE')
     with TemporaryDirectory() as folder, sync_playwright() as driver:
         temp = Path(folder)
@@ -168,7 +168,7 @@ def run():
             else:raise RuntimeError('App did not start.')
             browser=driver.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH') or None,
                 args=['--mute-audio','--use-gl=angle',*(['--use-angle=d3d11','--enable-gpu'] if package else ['--use-angle=swiftshader','--enable-unsafe-swiftshader'])])
-            try: exercise(browser,address,key,temp,bool(package))
+            try: check(browser,address,key,temp,bool(package))
             finally: browser.close()
         finally:
             proc.terminate()

@@ -54,6 +54,10 @@
         <form id="drAskForm">
           <label for="drQuestion" id="drAskLabel">Question</label>
           <div class="dr-row"><input id="drQuestion" maxlength="1600" placeholder="Ask a question" required autocomplete="off"><button id="drAsk" type="submit">Ask</button></div>
+          <div id="drDictation" hidden>
+            <button id="drDictate" type="button" aria-describedby="drDictationStatus">Dictate question</button>
+            <span id="drDictationStatus" class="dr-note" role="status"></span>
+          </div>
         </form>
         <div id="drPrivate" hidden>
           <details id="drNotes">

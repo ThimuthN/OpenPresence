@@ -39,12 +39,12 @@ async def lifespan(app):
     warmup = asyncio.create_task(asyncio.to_thread(starter.warmup)) if starter.available() else None
     voice_load = asyncio.create_task(asyncio.to_thread(local_voice.warmup)) if local_voice.available() else None
     yield
+    await meeting.stop()
     if voice_load:
         # Allow the app to keep running with other voices after a local load failure.
         await asyncio.gather(voice_load, return_exceptions=True)
     if warmup:
         await warmup
-    await meeting.stop()
     await asyncio.to_thread(camera_output.stop)
 
 app = FastAPI(title='OpenPresence', version=__version__, docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
@@ -440,7 +440,7 @@ def doc_delete(agent_id:str,doc_id:str):
 app.mount('/assets', StaticFiles(directory=ROOT / 'web'), name='assets')
 
 # Meeting control is intentionally separate from general tool access and speech.
-from .meetings import MeetingSession
+from .meetings import MeetingSession, meeting_provider
 from . import partner_answer
 meeting = MeetingSession()
 
@@ -451,7 +451,8 @@ class MeetingJoin(BaseModel):
     passcode: str | None = Field(default=None,max_length=128)
 
 @app.get('/api/meetings/status', dependencies=[Depends(authorized)])
-async def meeting_status():
+async def meeting_status(request: Request):
+    meeting.renew_controller(request.headers.get('x-op-controller'))
     return {**meeting.status(), 'client_installed': True, 'client_mode': 'sdk' if importlib.util.find_spec('fastmcp') is not None else 'builtin-http'}
 
 @app.get('/api/meetings/health', dependencies=[Depends(authorized)])
@@ -497,10 +498,42 @@ async def meeting_join(data: MeetingJoin):
         return result
     except ValueError as e: raise HTTPException(400,str(e)) from None
 
+class MeetingVisibility(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    visibility_id: str = Field(pattern=r'^[a-f0-9]{32}$')
+    consent: bool
+
+
+@app.post('/api/meetings/confirm-visible', dependencies=[Depends(authorized)])
+async def meeting_visible(data: MeetingVisibility):
+    try:
+        return await meeting.confirm_visible(data.visibility_id, data.consent)
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(409, str(exc)) from None
+
+
+class PresentationLink(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    url: str = Field(min_length=1, max_length=4000)
+
+
+@app.post('/api/meetings/presentation-link', dependencies=[Depends(authorized)])
+async def presentation_link(data: PresentationLink):
+    # Validate locally. Never fetch an invitation, forward its query or follow redirects.
+    try:
+        return {'provider': meeting_provider(data.url, browser_only=True)}
+    except ValueError:
+        raise HTTPException(400, 'Use a Google Meet, Microsoft Teams or Zoom invitation.') from None
+
+
 @app.post('/api/meetings/leave', dependencies=[Depends(authorized)])
-async def meeting_leave():
+async def meeting_leave(request: Request):
+    try:
+        result = await meeting.stop(request.headers.get('x-op-controller'))
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from None
     delegation.revoke()
-    return await meeting.stop()
+    return result
 
 @app.get('/api/meetings/transcript', dependencies=[Depends(authorized)])
 async def meeting_transcript():

@@ -91,7 +91,7 @@ def test_idle_departure_triggers_leave_without_reading_transcript(monkeypatch):
     asyncio.run(run())
 
 
-@pytest.mark.parametrize('names', [[], [' '], ['x' * 121], ['Alex'] * 201, [None]])
+@pytest.mark.parametrize('names', [[' '], ['x' * 121], ['Alex'] * 201, [None]])
 def test_unverifiable_initial_roster_never_connects(names):
     async def run():
         engine = ChangingRoster()
@@ -109,7 +109,7 @@ def test_owner_roster_route(monkeypatch):
         async def call_tool(self,name,args):
             if name=='get_participants':
                 self.calls.append((name,args))
-                return NS(is_error=False,content=[NS(text='[{"name":"Alex","email":"private@example.com"}]')])
+                return NS(is_error=False,content=[NS(text='[{"name":"Alex","email":"private@example.com"},{"name":"Nova (AI)"}]')])
             return await super().call_tool(name,args)
     engine=RosterClient();session=MeetingSession(lambda name:engine);monkeypatch.setattr(appmod,'meeting',session)
     with TestClient(appmod.app) as c:
@@ -120,7 +120,7 @@ def test_owner_roster_route(monkeypatch):
         for _ in range(100):
             if c.get('/api/meetings/status',headers=headers).json()['state']=='connected':break
         r=c.get('/api/meetings/participants',headers=headers)
-        assert r.status_code==200 and r.json()=={'names':['Alex']}
+        assert r.status_code==200 and r.json()=={'names':['Alex','Nova (AI)']}
         assert 'private@example.com' not in r.text
         assert ('get_participants',{}) in engine.calls
         c.post('/api/meetings/leave',headers=headers)

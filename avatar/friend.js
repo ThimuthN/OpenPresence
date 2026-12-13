@@ -63,8 +63,7 @@ function softlyLit(color,atlas,finish,vertexColors=false){
 }
 
 // Vary the cross-section along an authored path to create locks with a fine tip.
-function lockGeometry(points,width,depth){
-  const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
+function lockGeometry(curve,width,depth){
   const steps=32,sides=24,positions=[],uv=[],indices=[];
   for(let i=0;i<=steps;i++){
     const t=i/steps,center=curve.getPoint(t),tangent=curve.getTangent(t);
@@ -125,20 +124,30 @@ function build(scene,code,atlas){
     g.computeVertexNormals();return g;
   }
   function lock(parent,color,points,width,depth){
-    return mesh(parent,lockGeometry(points,width,depth),color,0,0,0);
+    const path=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
+    return mesh(parent,lockGeometry(path,width,depth),color,0,0,0);
   }
   const root=group(scene,0,-.34),head=group(root,0,.49,.02);
   const ears=[],eyes=[],pupils=[],brows=[],arms=[];
   const helpers={line,mesh,group,oval,lock};
   if(kind===5){
-    const skin=[0xffd7bb,0xffb788,0xdb8960,0xa36044,0x754638][fur];
+    const skin=[0xffdbcc,0xf9b895,0xd88969,0xa0604a,0x764537][fur];
 
     const cut=Number(code[9]);
     head.position.y=.476;
     head.scale.setScalar(.948);
-    const face=sculptFace(head,helpers,skin,hair,irises[iris],accessory,style,outfit);
+    const face=sculptFace(head,helpers,skin,hair,irises[iris],accessory,style,outfit,cut);
     sculptHair(head,lockGeometry,hair,cut,accessory,style);
-    oval(root,skin,0,-.063,-.036,.259,.512,.242);
+    const neck=new THREE.CylinderGeometry(.226,.279,.531,36,16);
+    const tones=[];
+    for(let i=0;i<neck.attributes.position.count;i++){
+      const lift=clamp((.122-neck.attributes.position.getY(i))*4.38);
+      tones.push(.39+lift*.53,.259+lift*.58,.286+lift*.55);
+    }
+    neck.setAttribute('color',new THREE.Float32BufferAttribute(tones,3));
+    const neckMesh=new THREE.Mesh(neck,softlyLit(skin,atlas,'skin',true));
+    neckMesh.position.set(0,-.055,-.033);
+    root.add(neckMesh);
     const jacket=wardrobe(root,helpers,fabric,outfit,true);
     const hem=sleeves(root,helpers,jacket,skin,arms);
     return {root,head,arms,kind,hem,...face};
@@ -319,8 +328,11 @@ export function createFriend(mount,initial){
     const t=reduced?0:phase;
     // A quick eyelid drop followed by a softer recovery. Sometimes blink twice.
     if(t>blinkAt+.15)blinkAt=t+(Math.random()<.12?.115:2.2+Math.random()*3.3);
-    const lid=clamp((t-blinkAt)/(t<blinkAt?-.074:.15));
-    const blink=reduced?0:1-lid*lid*(3-2*lid);
+    function blink(offset){
+      const elapsed=t-blinkAt-offset;
+      const lid=clamp(elapsed/(elapsed<0?-.074:.15));
+      return reduced?0:1-lid*lid*(3-2*lid);
+    }
     const approach=(a,b,rate=9)=>reduced?b:a+(b-a)*(1-Math.exp(-dt*rate));
     const lookingAway=state==='thinking'||state==='transcribing';
     if(t>=glanceAt){
@@ -341,7 +353,7 @@ export function createFriend(mount,initial){
     joy=approach(joy,Number(happy));
     surprised=approach(surprised,Number(surprise));
     attention=approach(attention,Number(listening));
-    head.rotation.set(pitch,yaw+(human?.074:0),roll+(human?.025:0));
+    head.rotation.set(pitch,yaw+(human?.109:0),roll+(human?.025:0));
     root.position.y=-.34+.021*Math.sin(t*2.12);
     if(human)rig.hem.constant=1.39-root.position.y;
     gesture=reduced?0:Math.max(0,gesture-dt*.79);
@@ -353,17 +365,26 @@ export function createFriend(mount,initial){
       if(!human)ears[i].rotation.z=-s*([.395,.51,.185,1.35,.31][kind]+.065*joy+(reduced?0:.036*Math.sin(t*1.87+i))+.22*wave);
       if(human){
         const eye=eyes[i];
-        eye.lid.value=blink;
+        // Offset the closing lids by a few milliseconds and lift the
+        // eyebrows slightly in anticipation of a glance.
+        eye.lid.value=blink(s*.005);
         eye.joy.value=joy;
         eye.surprise.value=surprised;
-        eye.gaze.value.set(.141*eyeX-s*.055,-eyeY*.105);
+        eye.gaze.value.set(.213*eyeX-s*.049,-eyeY*.161);
       }else{
-        eyes[i].scale.y=Math.max(.046,(1-blink)*(1-.18*joy+.1*surprised));
+        eyes[i].scale.y=Math.max(.046,(1-blink(0))*(1-.18*joy+.1*surprised));
         eyes[i].rotation.y=s*.27;
         pupils[i].position.set(eyeX*.015,-eyeY*.01,0);
       }
-      brows[i].position.y=(human?.57:.72)+.072*surprised+.041*joy+.035*nod+(i===1?.063*attention:0);
-      brows[i].rotation.z=s*(.08-.25*joy-.12*emphasis);
+      if(human){
+        const lift=.065*surprised+.028*joy+.028*nod+(i===1?.058*attention:0);
+        brows[i].position.y=.555+lift+s*.009-.013*eyes[i].lid.value-.021*eyeY;
+        brows[i].position.z=-.174*lift;
+        brows[i].rotation.z=s*(.043-.129*joy-.107*emphasis-.084*attention);
+      }else{
+        brows[i].position.y=.72+.072*surprised+.041*joy+.035*nod+(i===1?.063*attention:0);
+        brows[i].rotation.z=s*(.08-.25*joy-.12*emphasis);
+      }
       if(kind===3){
         wings[i].rotation.y=s*(.275+.14*Math.sin(t*2.37)-.26*wave);
         wings[i].rotation.z=s*(.024+.138*wave);

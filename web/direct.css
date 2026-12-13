@@ -53,6 +53,9 @@
 .dr #drConsentBox p{line-height:1.5}
 .dr .dr-row {display:flex;flex-wrap:nowrap}
 .dr .dr-row :is(input,select){flex:1;margin:0}
+.dr #drDictation{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:10px}
+.dr #drDictationStatus{flex:1 1 155px;line-height:1.35}
+.dr #drDictate[aria-pressed=true]{background:#853620;color:white}
 .dr .dr-exchange small{font-weight:600}
 .dr .dr-exchange p{font-size:17px;max-height:16vh;overflow:auto;white-space:pre-wrap}
 .dr #drSpeaker:not(:empty){display:block;margin-top:16px;color:#345a42}

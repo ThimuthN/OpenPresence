@@ -2,28 +2,41 @@
 import asyncio
 import json
 import re
+import secrets
 from collections import Counter
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 MCP_URL = 'http://127.0.0.1:8000/mcp/'
 ROSTER_INTERVAL = 5
 MAX_PARTICIPANTS = 200
+ADMISSION_INTERVAL = 2
+ADMISSION_TIMEOUT = 60
+VISIBILITY_TIMEOUT = 60
+CONTROLLER_TIMEOUT = 90
 
 
-def meeting_provider(url: str) -> str:
+def meeting_provider(url: str, *, browser_only: bool = False) -> str:
+    """Allow direct invitation paths. Joinly supports fewer hosts than a normal browser."""
     try:
         u = urlsplit(url)
         host = u.hostname or ''
-        if (u.scheme != 'https' or u.username is not None or u.password is not None
-                or u.port not in (None,443) or not url.isprintable()
+        if (u.scheme != 'https' or u.netloc.lower() not in {host, host + ':443'}
+                or len(url) > 4000 or not url.isprintable() or '#' in url
                 or any(c.isspace() for c in url) or '\\' in url):
             raise ValueError
         if host == 'meet.google.com' and re.fullmatch(r'/[a-z]{3}-[a-z]{4}-[a-z]{3}/?',u.path):
             return 'Google Meet'
-        if (host == 'zoom.us' or host.endswith('.zoom.us') or host == 'zoom.com' or host.endswith('.zoom.com')) and re.match(r'/(?:j/\d+|wc/(?:join/)?\d+|my/[\w.-]+)(?:/|$)',u.path):
-            return 'Zoom'
-        if host in {'teams.microsoft.com','teams.live.com','teams.cloud.microsoft'} and (u.path.startswith('/l/meetup-join/') or u.path.startswith('/meet/')):
-            return 'Microsoft Teams'
+        zoom = re.fullmatch(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)?zoom\.(us|com)', host)
+        if zoom and (browser_only or zoom[1] == 'us'):
+            if re.fullmatch(r'/(?:j/[0-9]+|wc/(?:join/[0-9]+|[0-9]+(?:/join)?)|my/[A-Za-z0-9_-][A-Za-z0-9_.-]*)/?', u.path):
+                return 'Zoom'
+        if host in {'teams.microsoft.com','teams.live.com'} or (browser_only and host == 'teams.cloud.microsoft'):
+            if re.fullmatch(r'/meet/[0-9]+/?', u.path):
+                return 'Microsoft Teams'
+            match = re.fullmatch(r'/l/meetup-join/([^/]+)(?:/([^/]+))?/?', u.path)
+            if match and all(re.fullmatch(r'[a-zA-Z0-9_-][a-zA-Z0-9_.:@~-]*', unquote(part))
+                             for part in match.groups() if part):
+                return 'Microsoft Teams'
     except ValueError:
         pass
     raise ValueError('Paste an HTTPS Google Meet, Zoom or Microsoft Teams invitation link.')
@@ -36,7 +49,14 @@ def make_client(name):
     except ImportError:
         from .joinly_http import JoinlyHttpClient
         return JoinlyHttpClient(name, url=MCP_URL)
-    return Client(StreamableHttpTransport(url=MCP_URL, headers={'joinly-settings':json.dumps({'name':name})}))
+
+    class JoinlyClient(Client):
+        async def call_tool(self, name, arguments):
+            # Return explicit MCP rejections like the built-in transport. A thrown
+            # transport error must never be confused with a waiting-room response.
+            return await super().call_tool(name, arguments, raise_on_error=False)
+
+    return JoinlyClient(StreamableHttpTransport(url=MCP_URL, headers={'joinly-settings':json.dumps({'name':name})}))
 
 
 def transcript_text(resource):
@@ -67,7 +87,7 @@ def transcript_text(resource):
 
 
 
-def participant_names(result):
+def participant_names(result, *, allow_empty=False):
     """Read Joinly's participant list, retaining only bounded display names."""
     payload = getattr(result, 'structured_content', None)
     if payload is None:
@@ -92,7 +112,7 @@ def participant_names(result):
         elif 'name' in payload:
             payload = [payload]
     # Truncating names or dropping excess entries could hide a roster change.
-    if not isinstance(payload, list) or not 1 <= len(payload) <= MAX_PARTICIPANTS:
+    if not isinstance(payload, list) or len(payload) > MAX_PARTICIPANTS or (not payload and not allow_empty):
         raise ValueError('Unexpected participant list.')
     names = []
     for participant in payload:
@@ -138,12 +158,43 @@ class MeetingSession:
         self.name = None
         self.active_command = None
         self.lock = asyncio.Lock()
+        self.visibility_id = None
+        self.controller_id = None
+        self._expiry = None
+
+    def renew_controller(self, controller_id):
+        # Status requests from other tabs must not keep a lost controller alive.
+        if not controller_id or controller_id != self.controller_id:
+            return
+        if self._expiry:
+            self._expiry.cancel()
+        self._expiry = asyncio.get_running_loop().call_later(
+            CONTROLLER_TIMEOUT, self._controller_lost, controller_id)
+
+    def _controller_lost(self, controller_id):
+        if (controller_id != self.controller_id or self.state == 'disconnecting'
+                or not self.task or self.task.done()):
+            return
+        self.error = 'Lost the meeting controls. Check that the AI has left the call.'
+        self.state = 'disconnecting'
+        self.task.cancel()  # _run owns departure, including uncertain outcomes.
+
+    def _clear_controller(self):
+        if self._expiry:
+            self._expiry.cancel()
+            self._expiry = None
+        self.controller_id = None
 
     def status(self):
-        return {'state':self.state,'provider':self.provider,'error':self.error,'muted':self.muted,'leave_unconfirmed':self.leave_unconfirmed}
+        status = {'state':self.state,'provider':self.provider,'error':self.error,'muted':self.muted,'leave_unconfirmed':self.leave_unconfirmed}
+        if self.state == 'confirming':
+            status.update(visibility_id=self.visibility_id, expected_name=self.name + ' (AI)')
+        return status
 
     async def start(self,url,name,consent,passcode=None):
         provider=meeting_provider(url)
+        parsed = urlsplit(url)
+        url = parsed._replace(netloc=parsed.hostname).geturl()
         name=' '.join(name.split())
         if not name:
             raise ValueError('Enter an agent name.')
@@ -161,20 +212,78 @@ class MeetingSession:
             self.state='connecting'; self.error=None; self.provider=provider; self.muted=False
             self.name=name.strip()[:60]
             self.task=asyncio.create_task(self._run(url, self.name+' (AI)', passcode))
-        return self.status()
+            self.controller_id = secrets.token_hex(16)
+            self.renew_controller(self.controller_id)
+        return {**self.status(), 'controller_id': self.controller_id}
 
     async def _check_roster(self, client, expected=None):
         """Detect reported changes. Display names cannot establish identity or consent."""
         try:
             reply = await asyncio.wait_for(client.call_tool('get_participants', {}), 5)
-            names = participant_names(check_result(reply))
-        except Exception:
+            names = participant_names(check_result(reply), allow_empty=expected is None)
+        except Exception as exc:
+            if expected is None and isinstance(exc, MeetingCommandRejected):
+                return []
             self.error = 'Could not verify the participant list. Check the call and confirm consent again before rejoining.'
             raise RuntimeError(self.error) from None
         if expected is not None and Counter(names) != expected:
             self.error = 'The participant list changed. Confirm everyone’s consent again before rejoining.'
             raise RuntimeError(self.error)
         return names
+
+    async def _admit(self, client, name):
+        # Joinly also returns join success in a lobby. Retry only the read-only
+        # participant tool before establishing the first nonempty roster.
+        self.state = 'waiting'
+        try:
+            async with asyncio.timeout(ADMISSION_TIMEOUT):
+                while True:
+                    names = await self._check_roster(client)
+                    if any(display != name for display in names):
+                        break
+                    await asyncio.sleep(ADMISSION_INTERVAL)
+        except TimeoutError:
+            self.error = 'Could not confirm meeting admission. Check the lobby and participant permissions before retrying.'
+            raise
+
+        roster = Counter(names)
+        if roster[name] != 1:
+            # Some providers omit the local participant. Require the host to
+            # check the disclosure in the actual call, bound to this session.
+            self._visibility_requested = asyncio.Event()
+            self._visibility_finished = asyncio.Event()
+            self.visibility_id = secrets.token_hex(16)
+            self.state = 'confirming'
+            try:
+                async with asyncio.timeout(VISIBILITY_TIMEOUT):
+                    while not self._visibility_requested.is_set():
+                        try:
+                            async with asyncio.timeout(ROSTER_INTERVAL):
+                                await self._visibility_requested.wait()
+                        except TimeoutError:
+                            await self._check_roster(client, roster)
+                    await self._check_roster(client, roster)
+            except TimeoutError:
+                self.error = 'No confirmation that the AI label was visible. Check the participant list before rejoining.'
+                raise
+            finally:
+                self.visibility_id = None
+                self._visibility_finished.set()
+        self.state = 'connected'
+        return roster
+
+    async def confirm_visible(self, visibility_id, consent):
+        if consent is not True:
+            raise ValueError('Confirm that the AI is visible and everyone has agreed.')
+        if (self.state != 'confirming' or not visibility_id or visibility_id != self.visibility_id
+                or self._visibility_requested.is_set()):
+            raise ValueError('This meeting is not waiting for your confirmation.')
+        task = self.task
+        self._visibility_requested.set()
+        await self._visibility_finished.wait()
+        if self.task is not task or self.state not in {'connected', 'speaking'}:
+            raise RuntimeError('The meeting ended or changed. Confirmation discarded.')
+        return self.status()
 
     async def _run(self,url,name,passcode):
         join_attempted=False
@@ -184,8 +293,7 @@ class MeetingSession:
                 try:
                     join_attempted=True
                     check_result(await asyncio.wait_for(client.call_tool('join_meeting',{'meeting_url':url,'participant_name':name,'passcode':passcode}),120))
-                    roster = Counter(await self._check_roster(client))
-                    self.state='connected'
+                    roster = await self._admit(client, name)
                     while True:
                         # Serialize polling with MCP commands and departure.
                         try:
@@ -258,6 +366,7 @@ class MeetingSession:
             if not self.error: self.error='Joinly could not connect or join. Start the local meeting engine and check host admission.'
             self.state='error'
         finally:
+            self._clear_controller()
             self.active_command=None
             self.muted=False; self.name=None
             if self.state=='disconnecting':
@@ -285,8 +394,11 @@ class MeetingSession:
                 await self.stop()
             raise
 
-    async def stop(self):
+    async def stop(self, controller_id=None):
         async with self.lock:
+            if controller_id is not None and controller_id != self.controller_id:
+                raise ValueError('This call has already ended.')
+            self._clear_controller()
             if self.task and not self.task.done():
                 if self.state!='disconnecting':
                     self.state='disconnecting'; self.task.cancel()
