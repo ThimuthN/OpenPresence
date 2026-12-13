@@ -1,0 +1,7 @@
+# Verification — 0.17.0
+
+- Base source tree `4199397b679c1f77f02682581790d3bd84bbe665` matches GitHub v0.16. Prior v0.16 Windows installation/uninstall and Windows/Linux regression passed: 49102240541, 49102240590. Real neural voice/recognition and four codec checks passed: 49102240582. See BENCHMARKS.md.
+- Windows timing uses documented `System.Speech.Synthesis.SpeechSynthesizer.VisemeReached`, `AudioPosition`, and English SAPI IDs. Reference: https://learn.microsoft.com/en-us/dotnet/api/system.speech.synthesis.speechsynthesizer.visemereached?view=netframework-4.8.1 . Fixed PowerShell/C# source, temporary UTF-8 input, bounded event metadata and actual WAV duration, fallback when unavailable. No interpolated user script.
+- New parser/worker tests and threaded fake-native-window tests: stale close, blocking close callback, pending open cancellation, shutdown. The native Windows timing test is skipped on Linux, not certified by a fake worker.
+- Local `python -m pytest -q`: 157 passed, 5 skipped (Windows timing and optional native PyAV codecs). `node --test tests/*.test.js`: 20 passed. `node --check web/app.js`: passed.
+- Actual Chromium `tests/presence_ui.py` and `tests/voice_ui.py`: passed; separate presentation, mouth updates, speech/microphone cancellation; controlled model and transcription fixtures. Native Windows GUI, physical microphone and GPU, live meetings and direct bot video remain unverified.

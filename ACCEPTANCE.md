@@ -1,4 +1,4 @@
-# Acceptance gates — v0.16.0
+# Acceptance gates — v0.17.0
 
 ## Verified with real code or controlled fixtures
 - [x] Core loopback HTTP and local-only security checks.
@@ -60,9 +60,13 @@
 
 - [x] Bounded speech execution slots with cancellation/failure retention, encoded and decoded input format/duration guards, safe API errors, and predicted Kokoro duration-to-viseme mapping (controlled fixtures; optional native codec tests run separately).
 
+- [x] Actual Kokoro and Faster Whisper CPU round trip, native audio codec and duration guards; run 49102240582.
+- [x] v0.16 Windows installer and cross-platform regression passed (49102240541, 49102240590).
+- [x] Windows SAPI viseme metadata parser and isolated worker contract; native window cancellation and threaded callback regressions. Actual Windows timed speech and GUI require separate verification.
+
 ## Open release gates
 - [ ] Real GPU/CPU model inference benchmark, memory/latency and OOM recovery on target hardware.
-- [ ] Real local neural voice and faster-whisper; physical microphone and real neural/LLM tests, full-duplex streaming STT and natural barge-in, physical device selection.
+- [ ] Physical microphone, target-machine neural/LLM tests, full-duplex streaming STT and natural barge-in, physical device selection.
 - [ ] Full external VRM renderer, official asset validation, phoneme timing on Windows/neural voices, more refined customizable human avatars, GPU/CPU benchmarks.
 - [ ] Authorized live Google Meet, Zoom and Teams admission/transcript/speech/chat/mute/leave tests; physical virtual camera compatibility and direct animated bot camera transport.
 - [ ] Actual third-party MCP interoperability, broader least-privilege integrations, real semantic model and index performance, live-storage encryption, broader retention policy, multi-agent speaking coordination, human approvals for all tool actions.

@@ -30,32 +30,72 @@ class CharacterWindowHost:
             raise ValueError('Native character window requires the local service.')
         self._origin=f'http://127.0.0.1:{u.port or 80}'
         self._module=module
-        self._lock=threading.RLock()
+        self._lock=threading.Lock()
         self._window=None
+        self._key=None
+        self._revision=0
+        self._shutdown=False
+
+    @staticmethod
+    def _destroy(window):
+        if window is not None:
+            try:window.destroy()
+            except Exception:pass  # already closed by the user or GUI teardown
 
     def open_character(self,key):
         if not isinstance(key,str) or not re.fullmatch(r'[0-9a-f]{32}',key):
             raise ValueError('Invalid character view key.')
+        # GUI calls can synchronously wait for callbacks on another thread.
+        # Never hold the state lock while creating or destroying a window.
         with self._lock:
-            self.close_character()
+            if self._shutdown:return {'opened':False}
+            self._revision+=1
+            revision=self._revision
+            old,self._window=self._window,None
+            self._key=key
+        self._destroy(old)
+        with self._lock:
+            if revision!=self._revision:return {'opened':False}
+        window=None
+        closed_early=False
+        try:
             window=self._module.create_window('OpenPresence — Companion',self._origin+'/assets/presence.html#'+key,width=360,height=420,min_size=(260,300),on_top=True,background_color='#182629')
-            if window is None: raise RuntimeError('Native character window could not open.')
-            self._window=window
+            if window is None:raise RuntimeError('Native character window could not open.')
             if hasattr(window,'events'):
                 def closed():
+                    nonlocal closed_early
                     with self._lock:
-                        if self._window is window:self._window=None
+                        closed_early=True
+                        if self._window is window:
+                            self._window=None
+                            self._key=None
                 window.events.closed += closed
-        return {'opened':True}
+            with self._lock:
+                current=revision==self._revision and not closed_early
+                if current:self._window=window
+                elif revision==self._revision:self._key=None
+            if not current:self._destroy(window)
+            return {'opened':current}
+        except Exception:
+            self._destroy(window)
+            with self._lock:
+                if revision==self._revision:self._key=None
+            raise
 
-    def close_character(self):
+    def close_character(self,key=None):
+        # A delayed close from an obsolete browser generation must not
+        # destroy a newer companion window.
         with self._lock:
-            window=self._window
-            self._window=None
-            if window is not None:
-                try:window.destroy()
-                except Exception:pass  # already closed by the user or GUI teardown
+            if key is not None and key!=self._key:return {'closed':False}
+            self._revision+=1
+            window,self._window=self._window,None
+            self._key=None
+        self._destroy(window)
         return {'closed':True}
+
+    def shutdown(self):
+        with self._lock:self._shutdown=True
+        self.close_character()
 
 
 def launch_native(server,url,module,browser=webbrowser.open):
@@ -68,9 +108,9 @@ def launch_native(server,url,module,browser=webbrowser.open):
         try:
             host=CharacterWindowHost(module,url)
             main=module.create_window('OpenPresence',url,width=1280,height=850,min_size=(760,540),js_api=host)
-            if hasattr(main,'events'):main.events.closed += host.close_character
+            if hasattr(main,'events'):main.events.closed += host.shutdown
             try:module.start(debug=False)
-            finally:host.close_character()
+            finally:host.shutdown()
             return True
         except Exception as exc:
             print(f'Native window unavailable ({type(exc).__name__}). Opening the local browser instead. Press Ctrl+C here to stop.')

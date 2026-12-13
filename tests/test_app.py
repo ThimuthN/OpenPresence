@@ -88,7 +88,7 @@ def test_timed_speech_returns_matching_audio(client):
     assert r.status_code==200
     with wave.open(io.BytesIO(r.content)) as wav:
         duration=wav.getnframes()/wav.getframerate()*1000
-    if os.name!='nt' and (find_library('espeak-ng') or find_library('espeak')):
+    if 'x-op-visemes' in r.headers or (os.name!='nt' and (find_library('espeak-ng') or find_library('espeak'))):
         timeline=json.loads(r.headers['x-op-visemes'])
         assert len(timeline)>5
         assert {shape for _,shape in timeline}>={'closed','round','wide'}

@@ -1,0 +1,123 @@
+"""Windows System.Speech audio-clock visemes, with bounded metadata.
+
+No user text is interpolated into PowerShell or C#. English SAPI IDs are
+mapped to the same six coarse poses used by the bundled character rigs.
+"""
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import wave
+
+# AudioPosition and English viseme groups: Microsoft System.Speech
+# SpeechSynthesizer.VisemeReached documentation (SAPI IDs 0 through 21).
+POSES = ('closed', 'open', 'open', 'round', 'wide', 'open', 'wide',
+         'round', 'round', 'open', 'round', 'open', 'neutral', 'neutral',
+         'neutral', 'teeth', 'round', 'teeth', 'teeth', 'neutral', 'neutral', 'closed')
+MAX_EVENTS = 4096
+MAX_HEADER = 5500
+
+SCRIPT = r'''$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Speech
+$code = @'
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Speech.Synthesis;
+using System.Threading;
+public static class OpenPresenceSapi {
+    public static void Run(string textPath, string wavPath, string posePath, int rate) {
+        SynchronizationContext.SetSynchronizationContext(null);
+        var events = new List<string>();
+        var gate = new object();
+        bool overflow = false;
+        Exception failure = null;
+        using (var completed = new ManualResetEvent(false))
+        using (var synth = new SpeechSynthesizer()) {
+            synth.Rate = Math.Max(-10, Math.Min(10, (int)Math.Round((rate - 165) / 15.0)));
+            bool english = synth.Voice.Culture.TwoLetterISOLanguageName == "en";
+            if (english) synth.VisemeReached += delegate(object sender, VisemeReachedEventArgs e) {
+                lock (gate) {
+                    if (events.Count >= 4096) { overflow = true; return; }
+                    events.Add(((long)Math.Round(e.AudioPosition.TotalMilliseconds)).ToString(CultureInfo.InvariantCulture)
+                        + "," + e.Viseme.ToString(CultureInfo.InvariantCulture));
+                }
+            };
+            synth.SpeakCompleted += delegate(object sender, SpeakCompletedEventArgs e) {
+                failure = e.Error;
+                if (e.Cancelled && failure == null) failure = new InvalidOperationException("Synthesis cancelled");
+                completed.Set();
+            };
+            synth.SetOutputToWaveFile(wavPath);
+            synth.SpeakAsync(File.ReadAllText(textPath));
+            if (!completed.WaitOne(45000)) {
+                synth.SpeakAsyncCancelAll();
+                throw new TimeoutException("SAPI synthesis timed out");
+            }
+            if (failure != null) throw failure;
+            synth.SetOutputToNull();
+            lock (gate) File.WriteAllLines(posePath, overflow ? new string[0] : events.ToArray());
+        }
+    }
+}
+'@
+Add-Type -TypeDefinition $code -ReferencedAssemblies @('System.dll', [System.Speech.Synthesis.SpeechSynthesizer].Assembly.Location)
+[OpenPresenceSapi]::Run($env:OP_TEXT, $env:OP_WAV, $env:OP_POSES, [int]$env:OP_RATE)
+'''
+
+
+def parse_poses(raw, duration_ms):
+    if not 0 < duration_ms <= 180000 or len(raw) > 65536:
+        return []
+    rows = raw.splitlines()
+    if not rows or len(rows) > MAX_EVENTS:
+        return []
+    result = [[0, 'closed']]
+    previous = -1
+    try:
+        for row in rows:
+            time, index = map(int, row.split(','))
+            if time < previous or not 0 <= time <= duration_ms or not 0 <= index < len(POSES):
+                return []
+            previous = time
+            pose = POSES[index]
+            if result[-1][0] == time:
+                result[-1] = [time, pose]
+            elif result[-1][1] != pose:
+                result.append([time, pose])
+    except (ValueError, TypeError):
+        return []
+    if not any(pose != 'closed' for _, pose in result):
+        return []
+    if result[-1][0] == duration_ms:
+        result[-1] = [duration_ms, 'closed']
+    else:
+        result.append([duration_ms, 'closed'])
+    return result if len(json.dumps(result, separators=(',', ':'))) <= MAX_HEADER else []
+
+
+def synthesize_sapi_timed(text, rate):
+    if not 100 <= rate <= 300:
+        raise ValueError('Speech rate must be between 100 and 300.')
+    with tempfile.TemporaryDirectory(prefix='op-sapi-') as folder:
+        root = Path(folder)
+        source, output, poses = (root / name for name in ('text.txt', 'speech.wav', 'poses.txt'))
+        source.write_text(text, encoding='utf-8-sig')
+        env = dict(os.environ, OP_TEXT=str(source), OP_WAV=str(output), OP_POSES=str(poses), OP_RATE=str(rate))
+        subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', SCRIPT],
+                       env=env, capture_output=True, check=True, timeout=60)
+        if not 44 <= output.stat().st_size <= 24_000_000:
+            raise ValueError('Invalid speech output size.')
+        audio = output.read_bytes()
+        with wave.open(io.BytesIO(audio)) as wav:
+            duration_ms = wav.getnframes() * 1000 // wav.getframerate()
+        if not 0 < duration_ms <= 180000:
+            raise ValueError('Invalid speech output duration.')
+        try:
+            raw = poses.read_text(encoding='utf-8-sig') if poses.stat().st_size <= 65536 else ''
+        except (OSError, UnicodeError):
+            raw = ''
+        return audio, parse_poses(raw, duration_ms)

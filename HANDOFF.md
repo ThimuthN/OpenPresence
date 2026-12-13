@@ -1,6 +1,10 @@
-# OpenPresence 0.16.0 — development evidence and continuation
+# OpenPresence 0.17.0 — development evidence and continuation
 
 ## Current checkpoint (supersedes historical notes below)
+
+v0.17: Windows English SAPI timed speech via System.Speech audio-position events, bounded metadata and ordinary system voice fallback. Native companion windows no longer hold a state lock across blocking GUI calls; generation-scoped close and shutdown discard stale windows. Real v0.16 Kokoro/Whisper synthetic CPU round trip and codec tests passed (49102240582); installer and regression passed (49102240541, 49102240590). New Windows timing test must pass remotely; GUI lifecycle is fixture-tested. See `docs/VERIFICATION-0.17.md`.
+
+## Historical v0.16 checkpoint
 
 v0.16: one in-flight synthesis job and one recognition job, held until native work completes even when a browser cancels. No queued native speech backlog; safe busy/invalid/too-long errors. Audio is decoded in memory via allowlisted PyAV demuxers, secondary opens rejected, single audio track, bounded decoded samples/time. Kokoro predicted duration metadata maps to bounded coarse visemes, with RMS fallback. Local regression and browser evidence in `docs/VERIFICATION-0.16.md`. Actual optional neural voice and codec CI workflow uses synthetic audio and tiny.en, not a real mic or GPU. The prior v0.15.1 Windows installer and full regression passed after the UTF-8 test correction (49099168246, 49099168108); bundled Three-VRM and notices verified. New version must pass fresh CI before installer distribution. Source installer still needed for optional STT/Kokoro. Remaining physical GPU, actual microphone, real meetings, direct bot video, premium avatars, native desktop and security gates remain open.
 

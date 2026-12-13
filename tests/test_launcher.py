@@ -48,3 +48,43 @@ def test_native_character_host_restricts_url_and_replaces_window():
     host.open_character('b'*32);assert first.destroyed
     host.close_character();assert calls[-1][2].destroyed
     host.close_character()
+
+
+def test_native_destroy_can_wait_for_closed_callback():
+    class Event:
+        def __init__(self):self.callback=None
+        def __iadd__(self,fn):self.callback=fn;return self
+    class Window:
+        def __init__(self):self.events=SimpleNamespace(closed=Event());self.callback_finished=False
+        def destroy(self):
+            thread=threading.Thread(target=self.events.closed.callback,daemon=True)
+            thread.start();thread.join(1)
+            self.callback_finished=not thread.is_alive()
+    windows=[]
+    def create(*args,**kwargs):
+        w=Window();windows.append(w);return w
+    host=run.CharacterWindowHost(SimpleNamespace(create_window=create),'http://127.0.0.1:8765')
+    assert host.open_character('a'*32)['opened']
+    assert host.open_character('b'*32)['opened']
+    assert windows[0].callback_finished
+    assert host.close_character('a'*32)=={'closed':False}
+    assert host.close_character('b'*32)=={'closed':True}
+    assert windows[1].callback_finished
+
+
+def test_native_close_while_window_is_being_created():
+    entered=threading.Event();finish=threading.Event();window=Mock(spec=['destroy'])
+    def create(*args,**kwargs):
+        entered.set();assert finish.wait(2);return window
+    host=run.CharacterWindowHost(SimpleNamespace(create_window=create),'http://127.0.0.1:8765')
+    result=[]
+    thread=threading.Thread(target=lambda:result.append(host.open_character('a'*32)))
+    thread.start()
+    try:
+        assert entered.wait(1)
+        assert host.close_character('a'*32)=={'closed':True}
+    finally:finish.set();thread.join(3)
+    assert result==[{'opened':False}]
+    window.destroy.assert_called_once()
+    host.shutdown()
+    assert host.open_character('b'*32)=={'opened':False}

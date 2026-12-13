@@ -20,3 +20,8 @@ The current hardware recommendation is an unbenchmarked starting heuristic. The 
 ## Actual CPU smoke — 2026-12-13
 
 [GitHub run 49083563957](https://github.com/ThimuthN/OpenPresence/actions/runs/49083563957), commit `c38bb2b07cf25c161b6eb86143c49b8345d28a9f`. GitHub-hosted Linux CPU runner, Ollama 0.40.21, Qwen3 0.6B digest `7df6b6e09427a769808717c0a93cadc4ae99ed4eb8bf5ca557c90846becea435`. Synthetic bicycle prompt. First text 1229 ms; total 2692 ms; 452 characters, 90 chunks, 167.9 characters/s including loading. Separate real chat reply: 32 characters; system-generated speech: 2.679 s, 22050 Hz, 23 timed viseme events. No physical GPU, microphone, neural TTS, semantic model or meeting was involved. One smoke sample, not percentile measurements or end-to-end response latency. The first attempt failed on a transient container startup connection reset; the bounded readiness retry passed. Evidence artifact is attached to the run.
+
+
+## Actual CPU neural speech smoke — 2026-12-13
+
+[GitHub run 49102240582](https://github.com/ThimuthN/OpenPresence/actions/runs/49102240582), v0.16 commit `703fcea00ba031692d6ee9ec086cbe1bb0c3fef7`. Kokoro af_heart and Faster Whisper tiny.en on CPU. Three repetitions of a fixed synthetic phrase produced 4.4 s of audio each and the correct transcript. Synthesis: 9.313 s cold (includes loading/download), 1.468 s and 1.362 s warm. Recognition: 0.997 s cold, 0.342 s and 0.342 s warm. Native codec/decoded-duration checks passed. These are not microphone, conversational latency, p95, or physical RTX measurements.

@@ -131,10 +131,17 @@ def synthesize_timed(text, rate=165, provider='system', voice='af_heart'):
     """Return WAV and optional phoneme-derived visual timing from the same audio.
 
     Native eSpeak worker crashes/timeouts cannot take the server down. Kokoro
-    uses model-predicted durations where validated; SAPI and missing timing use RMS.
+    uses model-predicted durations where validated; Windows SAPI uses audio-position
+    events for English voices. Missing timing uses RMS.
     """
     if provider=='kokoro':
         return _synthesize_neural(text,rate,voice,timing=True)
+    if provider=='system' and os.name=='nt':
+        from .sapi_timing import synthesize_sapi_timed
+        try:
+            return synthesize_sapi_timed(text,rate)
+        except (OSError,subprocess.SubprocessError,ValueError,wave.Error,EOFError):
+            pass  # Preserve the ordinary system voice if timed synthesis is unavailable.
     if provider=='system' and os.name!='nt' and not getattr(sys,'frozen',False):
         import json, struct
         try:
