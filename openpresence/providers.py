@@ -7,8 +7,12 @@ import httpx
 
 
 def validate_endpoint(endpoint: str) -> str:
+    if not endpoint or any(c.isspace() or ord(c)<32 or ord(c)==127 for c in endpoint) or '\\' in endpoint:
+        raise ValueError('Endpoint must not contain whitespace, control characters or backslashes.')
     u = urlsplit(endpoint.rstrip('/'))
-    if u.scheme not in {'http', 'https'} or not u.hostname or u.username or u.password or u.query or u.fragment:
+    if u.port == 0:
+        raise ValueError('Endpoint port must be between 1 and 65535.')
+    if u.scheme not in {'http', 'https'} or not u.hostname or u.username is not None or u.password is not None or u.query or u.fragment:
         raise ValueError('Enter an HTTP(S) endpoint without credentials, query or fragment.')
     if u.hostname not in {'localhost', '127.0.0.1', '::1'}:
         if os.getenv('OPENPRESENCE_ALLOW_REMOTE') != '1':

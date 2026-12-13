@@ -1,0 +1,61 @@
+name: Real local Joinly contract smoke test
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/meeting-engine-smoke.yml'
+      - 'scripts/meeting_engine_smoke.py'
+      - 'openpresence/joinly_http.py'
+permissions:
+  contents: read
+concurrency:
+  group: real-joinly-contract-smoke
+  cancel-in-progress: true
+jobs:
+  local-engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Versioned upstream release; record its resolved digest in the run.
+      JOINLY_IMAGE: ghcr.io/joinly-ai/joinly:v0.5.4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r requirements.txt
+      - name: Start real local meeting engine (no call)
+        run: |
+          set -euo pipefail
+          docker pull "$JOINLY_IMAGE"
+          docker image inspect "$JOINLY_IMAGE" --format '{{json .RepoDigests}}' | tee joinly-image.json
+          docker run -d --name op-smoke-joinly -p 127.0.0.1:8000:8000 "$JOINLY_IMAGE" --stt whisper --tts kokoro
+          ready=false
+          for attempt in $(seq 1 90); do
+            if curl --fail --silent --show-error --connect-timeout 2 --max-time 4 http://127.0.0.1:8000/health; then
+              ready=true
+              break
+            fi
+            if [ "$(docker inspect -f '{{.State.Running}}' op-smoke-joinly)" != true ]; then break; fi
+            sleep 2
+          done
+          if [ "$ready" != true ]; then exit 1; fi
+      - name: Check advertised MCP capabilities, without joining
+        run: |
+          set -euo pipefail
+          python -m scripts.meeting_engine_smoke | tee meeting-engine-smoke.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenPresence-Joinly-contract-evidence
+          path: |
+            joinly-image.json
+            meeting-engine-smoke.json
+          if-no-files-found: error
+      - name: Clean up local engine
+        if: always()
+        run: |
+          docker logs --tail 80 op-smoke-joinly || true
+          docker rm -f op-smoke-joinly || true

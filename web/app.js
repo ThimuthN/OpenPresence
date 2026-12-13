@@ -242,7 +242,7 @@ async function pollAssist(){if(!$('meetingAssist').checked||assistBusy||meetingB
 
 async function requestMeeting(path,method='GET',body){const r=await fetch('/api/meetings/'+path,{method,headers:headers(),...(body?{body:JSON.stringify(body)}:{})});const data=await r.json();if(!r.ok)throw Error(typeof data.detail==='string'?data.detail:'Meeting request failed.');return data}
 function meetingError(message){$('meetingError').textContent=message||'';$('meetingError').hidden=!message}
-function meetingControls(){const active=['connected','speaking'].includes(meetingState);$('joinMeeting').disabled=benchmarkBusy||modelPullController!==null||meetingBusy||leaveUnconfirmed||!token||!['idle','error'].includes(meetingState)||!$('meetingConsent').checked||!$('meetingUrl').value.trim();$('leaveMeeting').disabled=!token||['idle','error'].includes(meetingState);for(const id of ['draftMeeting','speakMeeting','readTranscript','readParticipants','muteMeeting','sendMeetingChat'])$(id).disabled=!active||meetingBusy;$('speakMeeting').disabled=!active||meetingBusy||meetingMuted;$('generateBrief').disabled=meetingState!=='connected'||meetingBusy;$('downloadBrief').disabled=!active||$('briefResult').hidden||!$('briefText').value.trim();$('meetingAssist').disabled=!active;$('liveTranscript').disabled=!active;$('downloadTranscript').disabled=!active||!transcriptExcerpt;$('delegatePair').disabled=meetingState!=='connected'||delegateBusy;$('delegateRevoke').disabled=!active||delegateBusy||!delegatePaired;$('muteMeeting').setAttribute('aria-pressed',String(meetingMuted));$('muteMeeting').textContent=meetingMuted?'Unmute agent':'Mute agent';}
+function meetingControls(){const active=['connected','speaking'].includes(meetingState);$('meetingPreflight').disabled=!token||meetingBusy||leaveUnconfirmed||!['idle','error'].includes(meetingState);$('joinMeeting').disabled=benchmarkBusy||modelPullController!==null||meetingBusy||leaveUnconfirmed||!token||!['idle','error'].includes(meetingState)||!$('meetingConsent').checked||!$('meetingUrl').value.trim();$('leaveMeeting').disabled=!token||['idle','error'].includes(meetingState);for(const id of ['draftMeeting','speakMeeting','readTranscript','readParticipants','muteMeeting','sendMeetingChat'])$(id).disabled=!active||meetingBusy;$('speakMeeting').disabled=!active||meetingBusy||meetingMuted;$('generateBrief').disabled=meetingState!=='connected'||meetingBusy;$('downloadBrief').disabled=!active||$('briefResult').hidden||!$('briefText').value.trim();$('meetingAssist').disabled=!active;$('liveTranscript').disabled=!active;$('downloadTranscript').disabled=!active||!transcriptExcerpt;$('delegatePair').disabled=meetingState!=='connected'||delegateBusy;$('delegateRevoke').disabled=!active||delegateBusy||!delegatePaired;$('muteMeeting').setAttribute('aria-pressed',String(meetingMuted));$('muteMeeting').textContent=meetingMuted?'Unmute agent':'Mute agent';}
 async function refreshMeeting(){if(!token)return;const revision=++meetingRefresh, run=meetingEpoch;try{const m=await requestMeeting('status');if(revision!==meetingRefresh||run!==meetingEpoch)return;meetingState=m.state;meetingMuted=!!m.muted;leaveUnconfirmed=!!m.leave_unconfirmed;$('meetingStatus').textContent=m.error||`${m.client_mode==='builtin-http'?'Built-in meeting client':m.client_installed?'Meeting client ready':'Meeting client unavailable'} · ${m.provider?m.provider+' · ':''}${m.state==='connected'?'engine reports joined':m.state}`;meetingControls();if(m.state==='connected'){void pollTranscript();if(!transcriptBusy)void pollAssist();}if(['connected','speaking'].includes(m.state))void refreshDelegation();else{clearDelegationView();if(['idle','error'].includes(m.state))clearTranscript();}}catch(e){meetingError(e.message)}}
 async function meetingAction(fn){if(meetingBusy||privacyBusy)return;const run=meetingEpoch;meetingBusy=true;meetingControls();meetingError('');try{await fn(()=>run===meetingEpoch)}catch(e){if(run===meetingEpoch)meetingError(e.message)}finally{meetingBusy=false;await refreshMeeting();meetingControls()}}
 $('meetingUrl').addEventListener('input',meetingControls);$('meetingConsent').addEventListener('change',meetingControls);
@@ -389,7 +389,7 @@ async function loadPrivacy(){
 $('privacyPanel').addEventListener('toggle',()=>{if($('privacyPanel').open)void loadPrivacy();else{$('backupPassword').value='';$('restoreFile').value='';privacyLoaded=false;privacyRevision++;privacyControls();}});
 async function privacyAction(fn){
   if(privacyBusy||!privacyLoaded||profileBusy||memoryBusy||documentBusy||!token)return;
-  if(state!=='idle'||meetingBusy||!['idle','error'].includes(meetingState)||leaveUnconfirmed){privacyMessage('Stop the conversation and confirm departure from any meeting first.');return;}
+  if(!canChangeModel()){privacyMessage('Finish the conversation, meeting, model test or download first.');return;}
   privacyBusy=true;privacyControls();const agent=activeAgent;
   try{await fn(agent);}catch(e){privacyMessage(e.message||'Local privacy operation failed.');}
   finally{privacyBusy=false;privacyControls();}
@@ -424,8 +424,46 @@ function applyAgentVoice(p,reset){
   $('voiceProvider').value=v.voice_provider;$('neuralVoice').value=v.voice;$('speechRate').value=String(v.rate);$('speak').checked=v.speak;
   $('agentVoiceStatus').textContent=p.voice_settings?`Saved voice for ${p.name}.`:'Voice not saved to this agent. Save to keep these choices.';
 }
-function applyProfile(p,reset=true){$('backupPassword').value='';$('restoreFile').value='';privacyRevision++;privacyLoaded=false;privacyControls();$('memoryStatus').textContent='';if(reset){stop();history=[];restoredHistory=false;$('messages').replaceChildren();$('documentTitle').value='';$('documentBody').value='';$('knowledgeFile').value='';$('documentList').replaceChildren();$('useKnowledge').checked=false;document.getElementById('meetingReply').value='';$('meetingSources').textContent='';$('meetingKnowledge').checked=false;clearTranscript()}activeAgent=p.id;$('name').value=p.name;if(reset)addMessage('assistant','Ready when you are.');$('personality').value=p.personality;$('accent').value=p.accent;applyAgentVoice(p,reset);chooseCharacter(p.avatar);save();try{localStorage.setItem('op.agent',activeAgent)}catch{}renderProfiles()}
-async function profileAction(fn){if(profileBusy||documentBusy||memoryBusy||privacyBusy||!token)return;if(state!=='idle'||meetingBusy||leaveUnconfirmed||!['idle','error'].includes(meetingState)){profileMessage('Stop the conversation or leave the meeting before changing agents.');return}profileBusy=true;try{await fn()}catch(e){profileMessage(e.message)}finally{profileBusy=false;renderProfiles()}}
+// Connection presets belong to one profile. External connections are never
+// automatically activated after a profile switch or application restart.
+const defaultEngine={provider:'ollama',endpoint:'http://127.0.0.1:11434',model:'qwen3:4b',knowledge_mode:'keyword'};
+function engineFields(){return {provider:$('provider').value,endpoint:$('endpoint').value.trim(),model:$('model').value.trim(),knowledge_mode:$('knowledgeMode').value};}
+function isLocalEngine(settings){try{return ['localhost','127.0.0.1','[::1]'].includes(new URL(settings.endpoint).hostname);}catch{return false;}}
+function clearEngineKey(){$('key').value='';keyDestination=null;$('credentialHint').textContent='Keys are cleared when switching agents or destinations.';}
+function setEngine(settings){clearEngineKey();$('provider').value=settings.provider;$('endpoint').value=settings.endpoint;$('model').value=settings.model;$('knowledgeMode').value=settings.knowledge_mode;save();}
+function applyAgentEngine(p,reset){
+  const stored=p.engine_settings;
+  // Retain legacy unsaved local configuration once for the default agent.
+  const legacy=engineFields();
+  const fallback=!reset&&p.id==='default'&&isLocalEngine(legacy)?legacy:defaultEngine;
+  if(stored&&isLocalEngine(stored)){
+    setEngine(stored);$('useSavedEngine').hidden=true;$('agentEngineStatus').textContent=`Saved model for ${p.name}.`;
+  }else{
+    setEngine(fallback);$('useSavedEngine').hidden=!stored;
+    $('agentEngineStatus').textContent=stored?'External connection saved. Activate it explicitly before use.':'Using a local connection. Save a model to keep it with this agent.';
+  }
+}
+$('saveAgentEngine').addEventListener('click',()=>profileAction(async()=>{
+  const agent=activeAgent,settings=engineFields();
+  $('saveAgentEngine').disabled=true;
+  try{const saved=await libraryRequest('/'+agent+'/engine','PUT',settings);profiles=profiles.map(p=>p.id===agent?{...p,engine_settings:saved}:p);$('useSavedEngine').hidden=true;$('agentEngineStatus').textContent=`Saved model for ${profiles.find(p=>p.id===agent)?.name||'this agent'}.`;}
+  catch(e){$('agentEngineStatus').textContent=e.message;}
+  finally{$('saveAgentEngine').disabled=false;}
+}));
+$('useSavedEngine').addEventListener('click',()=>profileAction(async()=>{
+  const settings=profiles.find(p=>p.id===activeAgent)?.engine_settings;
+  if(!settings)return;
+  if(!isLocalEngine(settings)){
+    if(!session?.remote_enabled){$('agentEngineStatus').textContent='External endpoints are disabled for this launch. See the remote connection instructions.';return;}
+    if(!confirm(`Activate the saved external connection ${settings.endpoint}? Future prompts and conversation context will be sent there. API keys must be entered again.`))return;
+  }
+  // A different destination must pass the existing conversation-disclosure
+  // check when submitting; do not change lastDestination here.
+  setEngine(settings);$('useSavedEngine').hidden=true;$('agentEngineStatus').textContent='Saved connection activated for this session.';
+}));
+for(const id of ['provider','endpoint','model','knowledgeMode'])$(id).addEventListener('change',()=>{$('agentEngineStatus').textContent='Connection changed. Save to keep these choices for this agent.'; $('useSavedEngine').hidden=!profiles.find(p=>p.id===activeAgent)?.engine_settings;});
+function applyProfile(p,reset=true){$('backupPassword').value='';$('restoreFile').value='';privacyRevision++;privacyLoaded=false;privacyControls();$('memoryStatus').textContent='';if(reset){stop();history=[];restoredHistory=false;$('messages').replaceChildren();$('documentTitle').value='';$('documentBody').value='';$('knowledgeFile').value='';$('documentList').replaceChildren();$('useKnowledge').checked=false;document.getElementById('meetingReply').value='';$('meetingSources').textContent='';$('meetingKnowledge').checked=false;clearTranscript()}activeAgent=p.id;$('name').value=p.name;if(reset)addMessage('assistant','Ready when you are.');$('personality').value=p.personality;$('accent').value=p.accent;applyAgentVoice(p,reset);applyAgentEngine(p,reset);chooseCharacter(p.avatar);save();try{localStorage.setItem('op.agent',activeAgent)}catch{}renderProfiles()}
+async function profileAction(fn){if(profileBusy||documentBusy||memoryBusy||privacyBusy||!token)return;if(!canChangeModel()){const message='Finish the conversation, meeting, model test or download before changing agents.';profileMessage(message);$('agentEngineStatus').textContent=message;return}profileBusy=true;try{await fn()}catch(e){profileMessage(e.message)}finally{profileBusy=false;renderProfiles()}}
 $('profileSelect').addEventListener('change',()=>{const target=$('profileSelect').value;renderProfiles();profileAction(async()=>{const p=profiles.find(x=>x.id===target);if(p){applyProfile(p);await loadDocuments();profileMessage('Switched to '+p.name+'.')}})});
 $('saveAgentVoice').addEventListener('click',()=>profileAction(async()=>{
   const agent=activeAgent;
@@ -455,6 +493,15 @@ let theme='dark';try{if(localStorage.getItem('op.theme')==='light')theme='light'
 $('speechRate').addEventListener('input',()=>{$('speechRateValue').textContent=$('speechRate').value});
 
 $('meetingHealth').addEventListener('click',async()=>{const b=$('meetingHealth');b.disabled=true;$('meetingHealthStatus').textContent='Checking local engine…';try{const d=await requestMeeting('health');$('meetingHealthStatus').textContent=!d.client_installed?'Install the optional meeting client first.':d.engine_healthy?'Local engine is responding. Live admission still depends on the host.':'Local engine is not responding. Start Meeting Engine and try again.'}catch(e){$('meetingHealthStatus').textContent=e.message}finally{b.disabled=false}});
+$('meetingPreflight').addEventListener('click',()=>meetingAction(async current=>{
+  if(!['idle','error'].includes(meetingState)||leaveUnconfirmed)throw Error('Confirm departure before checking compatibility.');
+  if(!confirm('Check the local Joinly engine? This may initialize its browser and speech models, but will not join a meeting.'))return;
+  $('meetingPreflightStatus').textContent='Inspecting local engine capabilities…';
+  try{const report=await requestMeeting('preflight','POST',{consent:true});if(!current())return;
+    const missing=[...(report.missing_tools||[]),...(report.incompatible_tools||[])];
+    $('meetingPreflightStatus').textContent=report.compatible?`Advertised capabilities match (MCP ${report.protocol}). Live admission still needs verification.`:`Engine contract differs: ${missing.join(', ')||'transcript resource'}${report.transcript_resource?'':'; live transcript unavailable'}. Check the installed engine version.`;
+  }catch(e){if(current())$('meetingPreflightStatus').textContent=e.message;throw e;}
+}));
 $('muteMeeting').addEventListener('click',()=>meetingAction(async current=>{const d=await requestMeeting('mute','POST',{muted:!meetingMuted});if(current()){$('meetingActionStatus').textContent=d.muted?'Agent muted.':'Agent unmuted.';meetingMuted=d.muted}}));
 $('sendMeetingChat').addEventListener('click',()=>meetingAction(async current=>{const text=$('meetingReply').value.trim();if(!text)throw Error('Review or enter a reply first.');if(!confirm('Send this exact text to the meeting chat?'))return;await requestMeeting('chat','POST',{text});if(current()){$('meetingReply').value='';$('meetingActionStatus').textContent='Chat command completed. Check the meeting to confirm.'}}));
 

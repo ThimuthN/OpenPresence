@@ -13,7 +13,13 @@ import httpx
 from . import __version__
 
 VERSIONS = ('2025-11-25', '2025-06-18', '2025-03-26')
-TOOLS = frozenset({'join_meeting', 'leave_meeting', 'speak_text', 'send_chat_message', 'mute_yourself', 'unmute_yourself', 'get_participants'})
+REQUIRED_TOOL_ARGS = {
+    'join_meeting': {'meeting_url', 'participant_name', 'passcode'},
+    'leave_meeting': set(), 'speak_text': {'text'},
+    'send_chat_message': {'message'}, 'mute_yourself': set(),
+    'unmute_yourself': set(), 'get_participants': set(),
+}
+TOOLS = frozenset(REQUIRED_TOOL_ARGS)
 MAX_RESPONSE = 3_000_000
 
 
@@ -42,7 +48,7 @@ class JoinlyHttpClient:
     async def __aenter__(self):
         self.http = httpx.AsyncClient(timeout=httpx.Timeout(120, connect=5), trust_env=False, follow_redirects=False, transport=self.transport)
         try:
-            result = await asyncio.wait_for(self._request('initialize', {'protocolVersion': VERSIONS[0], 'capabilities': {}, 'clientInfo': {'name': 'OpenPresence', 'version': __version__}}), 12)
+            result = await asyncio.wait_for(self._request('initialize', {'protocolVersion': VERSIONS[0], 'capabilities': {}, 'clientInfo': {'name': 'OpenPresence', 'version': __version__}}), 60)
             self.protocol = result.get('protocolVersion')
             if self.protocol not in VERSIONS or not self.session:
                 raise RuntimeError('Joinly must support a stateful MCP session. Try the optional SDK client.')
@@ -145,6 +151,55 @@ class JoinlyHttpClient:
                 except (TimeoutError, RuntimeError, httpx.HTTPError):
                     pass
             raise
+
+    async def _list(self, method, field):
+        """Bounded discovery; never invoke a tool returned by the engine."""
+        params = {}
+        seen = set()
+        entries = []
+        for _ in range(5):
+            page = await asyncio.wait_for(self._request(method, params), 10)
+            items = page.get(field)
+            if not isinstance(items, list) or len(entries) + len(items) > 256:
+                raise RuntimeError('Invalid or oversized meeting capability list.')
+            entries.extend(items)
+            cursor = page.get('nextCursor')
+            if cursor is None:
+                return entries
+            if not isinstance(cursor, str) or not cursor or len(cursor)>1024 or cursor in seen:
+                raise RuntimeError('Invalid meeting capability cursor.')
+            seen.add(cursor)
+            params = {'cursor':cursor}
+        raise RuntimeError('Meeting capability list exceeded its page limit.')
+
+    async def inspect_contract(self):
+        """Check advertised schemas only; no invitation, call or transcript data."""
+        tools = await self._list('tools/list', 'tools')
+        resources = await self._list('resources/list', 'resources')
+        known = {}
+        for tool in tools:
+            if not isinstance(tool, dict) or not isinstance(tool.get('name'), str):
+                raise RuntimeError('Invalid advertised meeting tool.')
+            name = tool['name']
+            if name in REQUIRED_TOOL_ARGS:
+                if name in known:
+                    raise RuntimeError('Duplicate advertised meeting tool.')
+                known[name] = tool.get('inputSchema')
+        missing = sorted(TOOLS - known.keys())
+        incompatible = []
+        for name, schema in known.items():
+            properties = schema.get('properties', {}) if isinstance(schema,dict) else None
+            required = schema.get('required', []) if isinstance(schema,dict) else None
+            if (not isinstance(properties,dict) or not isinstance(required,list)
+                    or any(not isinstance(x,str) for x in required)
+                    or schema.get('type') != 'object'
+                    or not REQUIRED_TOOL_ARGS[name] <= properties.keys()
+                    or not set(required) <= REQUIRED_TOOL_ARGS[name]):
+                incompatible.append(name)
+        transcript = any(isinstance(r,dict) and r.get('uri')=='transcript://live' for r in resources)
+        return {'compatible':not missing and not incompatible and transcript,
+                'protocol':self.protocol,'missing_tools':missing,
+                'incompatible_tools':sorted(incompatible),'transcript_resource':transcript}
 
     async def call_tool(self, name, args):
         if name not in TOOLS:

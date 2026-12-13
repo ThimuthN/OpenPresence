@@ -43,3 +43,8 @@ Rationale: choose minimal dependencies for distribution and protect GPU headroom
 
 ### Experimental automatic interruption (0.12)
 The default voice loop remains half-duplex. A separately owned, opt-in microphone monitor samples RMS during a reply; a generation-scoped sustained-amplitude detector requests interruption only after 240 ms of consecutive qualifying samples. Stop cancels the monitor and closes its tracks; interruption transfers the existing stream to the next recording so a second device request is not needed. Async permission completion is checked against the current generation. No rolling recording is maintained, so onset may be clipped. This is not a voice classifier or acoustic echo canceller.
+
+
+## v0.15 agent inference presets and meeting preflight
+
+`EnginePreferences` is a strict non-secret schema stored in a new agent-scoped `agent_engine` table with foreign-key cascade. Endpoint validation is shared with inference. The UI applies a saved local preset on profile selection and clears all keys; remote presets are dormant until explicitly activated on a remote-enabled launch. The v1 portable backup deliberately omits machine-local connection settings. `JoinlyHttpClient.inspect_contract()` discovers bounded MCP tools/resources without invoking meeting tools. The consent-gated owner preflight holds the existing meeting lifecycle lock, initializes a temporary local session and closes it. This checks advertised structure, not successful tool execution or provider admission. Dedicated GitHub CI runs exercise actual Ollama and Joinly runtimes without user data.

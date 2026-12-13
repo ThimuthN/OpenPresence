@@ -116,3 +116,99 @@ def test_response_budget_applies_to_sse_and_json(monkeypatch):
         with pytest.raises(RuntimeError,match='limit'):
             async with JoinlyHttpClient('Nova',transport=httpx.MockTransport(handler)):pass
     asyncio.run(run())
+
+
+def test_contract_inspection_only_discovers_and_never_executes():
+    import httpx
+    from openpresence.joinly_http import REQUIRED_TOOL_ARGS
+    seen=[]
+    def handler(req):
+        if req.method=='DELETE':return httpx.Response(200)
+        data=json.loads(req.content);method=data['method'];seen.append(method)
+        if method=='notifications/initialized':return httpx.Response(202)
+        if method=='initialize':
+            result={'protocolVersion':'2025-06-18','capabilities':{},'serverInfo':{'name':'joinly','version':'fixture'}}
+        elif method=='tools/list':
+            items=list(REQUIRED_TOOL_ARGS.items())
+            part=items[3:] if data['params'].get('cursor')=='next' else items[:3]
+            result={'tools':[{'name':name,'inputSchema':{'type':'object','properties':{arg:{} for arg in args}}} for name,args in part]}
+            if not data['params']:result['nextCursor']='next'
+        elif method=='resources/list':result={'resources':[{'uri':'transcript://live'}]}
+        else:raise AssertionError(method)
+        return httpx.Response(200,headers={'Mcp-Session-Id':'fixture'},json={'jsonrpc':'2.0','id':data['id'],'result':result})
+    async def run():
+        async with JoinlyHttpClient('Compatibility check',transport=httpx.MockTransport(handler)) as c:
+            report=await c.inspect_contract()
+            assert report['compatible'] and report['missing_tools']==[] and report['incompatible_tools']==[]
+            assert report['transcript_resource'] is True and report['protocol']=='2025-06-18'
+    asyncio.run(run())
+    assert seen==['initialize','notifications/initialized','tools/list','tools/list','resources/list']
+
+
+def test_contract_inspection_detects_missing_or_changed_inputs():
+    import httpx
+    def handler(req):
+        if req.method=='DELETE':return httpx.Response(200)
+        data=json.loads(req.content);method=data['method']
+        if method=='notifications/initialized':return httpx.Response(202)
+        if method=='initialize':result={'protocolVersion':'2025-06-18','capabilities':{}}
+        elif method=='tools/list':result={'tools':[{'name':'join_meeting','inputSchema':{'type':'object','properties':{'url':{}}}}]}
+        elif method=='resources/list':result={'resources':[]}
+        else:raise AssertionError(method)
+        return httpx.Response(200,headers={'Mcp-Session-Id':'fixture'},json={'jsonrpc':'2.0','id':data['id'],'result':result})
+    async def run():
+        async with JoinlyHttpClient('Compatibility check',transport=httpx.MockTransport(handler)) as c:
+            report=await c.inspect_contract()
+            assert report['compatible'] is False
+            assert 'speak_text' in report['missing_tools']
+            assert 'join_meeting' in report['incompatible_tools']
+            assert report['transcript_resource'] is False
+    asyncio.run(run())
+
+
+def test_owner_preflight_is_consent_gated_and_never_joins(monkeypatch):
+    import importlib
+    from fastapi.testclient import TestClient
+    from openpresence import joinly_http
+    module=importlib.import_module('openpresence.app')
+    events=[]
+    class Probe:
+        def __init__(self,name):events.append(name)
+        async def __aenter__(self):return self
+        async def __aexit__(self,*args):events.append('closed')
+        async def inspect_contract(self):
+            assert module.meeting.lock.locked()
+            return {'compatible':True,'protocol':'2025-06-18','missing_tools':[],
+                    'incompatible_tools':[],'transcript_resource':True}
+    monkeypatch.setattr(joinly_http,'JoinlyHttpClient',Probe)
+    session=MeetingSession(lambda name:None)
+    monkeypatch.setattr(module,'meeting',session)
+    with TestClient(module.app) as client:
+        headers={'x-op-token':module.TOKEN}
+        path='/api/meetings/preflight'
+        assert client.post(path,json={'consent':True}).status_code==403
+        assert client.post(path,headers=headers,json={}).status_code==400
+        assert not events
+        session.state='connected'
+        assert client.post(path,headers=headers,json={'consent':True}).status_code==409
+        session.state='idle'
+        assert client.post(path,headers=headers,json={'consent':True}).json()['compatible']
+        assert events==['OpenPresence compatibility check (AI)','closed']
+        assert session.state=='idle' and session.task is None
+
+
+def test_contract_inspection_rejects_repeated_cursor():
+    import httpx
+    def handler(req):
+        if req.method=='DELETE':return httpx.Response(200)
+        data=json.loads(req.content)
+        if data['method']=='notifications/initialized':return httpx.Response(202)
+        if data['method']=='initialize':result={'protocolVersion':'2025-06-18'}
+        elif data['method']=='tools/list':result={'tools':[],'nextCursor':'repeat'}
+        else:raise AssertionError(data['method'])
+        return httpx.Response(200,headers={'Mcp-Session-Id':'fixture'},json={'jsonrpc':'2.0','id':data['id'],'result':result})
+    async def run():
+        async with JoinlyHttpClient('Compatibility check',transport=httpx.MockTransport(handler)) as c:
+            with pytest.raises(RuntimeError,match='cursor'):
+                await c.inspect_contract()
+    asyncio.run(run())

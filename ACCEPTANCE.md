@@ -1,4 +1,4 @@
-# Acceptance gates — v0.14.0
+# Acceptance gates — v0.15.0
 
 ## Verified with real code or controlled fixtures
 - [x] Core loopback HTTP and local-only security checks.
@@ -49,6 +49,11 @@
 - [x] Non-blocking first-use setup guide, authenticated CPU/RAM/data-volume/NVIDIA inventory and bounded local Ollama probe; explicit model selection/download preparation and actual Chromium fixture regression.
 - [x] v0.13 remote Windows installer and Linux/Windows regression workflows passed.
 
+- [x] Agent-specific machine-local inference presets, authenticated validation and isolation, explicit saved external endpoint activation and credential clearing, backup exclusion; Chromium profile flow.
+- [x] No-join meeting compatibility preflight: bounded MCP discovery and schema checks, consent, lifecycle lock, malformed/repeated cursor tests, browser status feedback. Controlled engine fixture; actual upstream CI separately required.
+- [x] v0.14 real CPU Ollama 0.40.21/Qwen3 0.6B inference, app stream completion and actual eSpeak timed WAV synthesis, GitHub run 49083563957. Single synthetic measurement, not GPU, STT or conversational latency.
+- [x] v0.14 Windows/Linux regression and packaged Windows installation/startup/uninstall smoke passed.
+
 ## Open release gates
 - [ ] Real GPU/CPU model inference benchmark, memory/latency and OOM recovery on target hardware.
 - [ ] Real local neural voice and faster-whisper; physical microphone and real neural/LLM tests, full-duplex streaming STT and natural barge-in, physical device selection.
@@ -57,4 +62,4 @@
 - [ ] Actual third-party MCP interoperability, broader least-privilege integrations, real semantic model and index performance, live-storage encryption, broader retention policy, multi-agent speaking coordination, human approvals for all tool actions.
 - [ ] Actual physical Windows UI and clean-machine installation, optional dependency/model onboarding, actual native overlay/tray/shortcut controls, cross-platform release.
 - [ ] Full keyboard, contrast, assistive-tech, responsive, performance, real browser-server and security audit.
-- [ ] Dependency lockfiles, supply-chain and model/asset license review, signed release. Remote v0.12/v0.13 CI passed; v0.14 CI must be checked separately.
+- [ ] Dependency lockfiles, supply-chain and model/asset license review, signed release. Remote v0.12–v0.14 CI passed; v0.15 CI must be checked separately.

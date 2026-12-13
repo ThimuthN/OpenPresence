@@ -3,7 +3,7 @@
 Format v1: magic || random 16-byte salt || random 12-byte nonce || AES-256-GCM
 ciphertext and tag. The header is authenticated. Fixed scrypt parameters prevent
 untrusted files from choosing KDF cost. Backups exclude credentials, transient
-meeting content, cached vectors and global app settings.
+meeting content, cached vectors and machine-local inference connection settings.
 """
 import json
 import os
@@ -96,7 +96,7 @@ def export_agent(agent_id,password):
             library.check_agent(c,agent_id)
             size=c.execute('SELECT coalesce(sum(length(cast(body AS BLOB))),0) FROM documents WHERE agent_id=?',(agent_id,)).fetchone()[0]
             if size>MAX_BYTES:raise ValueError('Agent library is too large for one backup.')
-            p=library.agent_record(c.execute(library._AGENT_QUERY+' WHERE agents.id=?',(agent_id,)).fetchone());p.pop('id')
+            p=library.agent_record(c.execute(library._AGENT_QUERY+' WHERE agents.id=?',(agent_id,)).fetchone());p.pop('id');p.pop('engine_settings',None)
             docs=[dict(r) for r in c.execute('SELECT title,body,created FROM documents WHERE agent_id=? ORDER BY created,id',(agent_id,))]
             row=c.execute('SELECT messages,updated FROM conversations WHERE agent_id=?',(agent_id,)).fetchone()
             chat={'messages':json.loads(row['messages']),'updated':row['updated']} if row else None

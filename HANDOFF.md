@@ -1,6 +1,10 @@
-# OpenPresence 0.14.0 — development evidence and continuation
+# OpenPresence 0.15.0 — development evidence and continuation
 
 ## Current checkpoint (supersedes historical notes below)
+
+v0.15: per-agent inference connection presets (machine-local, no keys, no portable endpoint restore), stricter endpoint parsing, explicit reactivation of external presets, credential clearing on profile switches, no-join Joinly compatibility inspection with bounded tools/resources listing and schema checks. Actual model-to-speech smoke passed on GitHub-hosted CPU after readiness retry repair (run 49083563957). v0.14 Windows installer and Linux/Windows regression passed (49082860035, 49082860063). New upstream Joinly smoke tests discovery only, never admission, and records its image digest. See `docs/VERIFICATION-0.15.md`; physical GPU, neural audio, camera, live meetings, premium characters and native desktop still require work.
+
+## Historical v0.14 checkpoint
 
 v0.14: non-blocking local setup entry from Companion, hardware inventory including CPU threads/RAM/data-volume free space, conservative model suggestion, bounded Ollama inventory, explicit installed-model selection or download preparation. No auto-download, account, external probe or change of provider while active. Source and packaged optional runtime setup are still distinct. See `docs/VERIFICATION-0.14.md`, `ROADMAP.md` and `BENCHMARKS.md`. v0.13 remote Windows installer and regression builds passed: https://github.com/ThimuthN/OpenPresence/actions/runs/49081705709 and https://github.com/ThimuthN/OpenPresence/actions/runs/49081705664. Physical PC, actual GPU/voice and live meeting gates remain open.
 

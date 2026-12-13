@@ -33,6 +33,7 @@ def db():
         CREATE INDEX IF NOT EXISTS documents_agent ON documents(agent_id);
         CREATE TABLE IF NOT EXISTS conversations(agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE, messages TEXT NOT NULL, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE IF NOT EXISTS agent_voice(agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE, settings TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS agent_engine(agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE, settings TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS privacy(agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE, chat_retention_days INTEGER NOT NULL CHECK(chat_retention_days IN (0,7,30,90)));
         CREATE TABLE IF NOT EXISTS semantic_state(agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE, generation INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS semantic_vectors(doc_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE, offset INTEGER NOT NULL, revision TEXT NOT NULL, content_hash TEXT NOT NULL, vector BLOB NOT NULL, PRIMARY KEY(doc_id,offset));''')
@@ -48,10 +49,12 @@ def agent_record(row):
     data=dict(row)
     raw=data.pop('voice_settings',None)
     data['voice_settings']=json.loads(raw) if raw else None
+    raw=data.pop('engine_settings',None)
+    data['engine_settings']=json.loads(raw) if raw else None
     return data
 
 
-_AGENT_QUERY='SELECT agents.*,agent_voice.settings AS voice_settings FROM agents LEFT JOIN agent_voice ON agent_voice.agent_id=agents.id'
+_AGENT_QUERY='SELECT agents.*,agent_voice.settings AS voice_settings,agent_engine.settings AS engine_settings FROM agents LEFT JOIN agent_voice ON agent_voice.agent_id=agents.id LEFT JOIN agent_engine ON agent_engine.agent_id=agents.id'
 
 
 def agents():
@@ -69,6 +72,17 @@ def set_voice_preferences(agent_id,data):
 
 def write_voice_preferences(c,agent_id,settings):
     c.execute('INSERT INTO agent_voice(agent_id,settings) VALUES(?,?) ON CONFLICT(agent_id) DO UPDATE SET settings=excluded.settings',(agent_id,json.dumps(settings,separators=(',',':'))))
+
+
+def set_engine_preferences(agent_id,data):
+    from .preferences import EnginePreferences
+    from .providers import validate_endpoint
+    settings=EnginePreferences.model_validate(data).model_dump()
+    settings['endpoint']=validate_endpoint(settings['endpoint'])
+    with db() as c:
+        check_agent(c,agent_id)
+        c.execute('INSERT INTO agent_engine(agent_id,settings) VALUES(?,?) ON CONFLICT(agent_id) DO UPDATE SET settings=excluded.settings',(agent_id,json.dumps(settings,separators=(',',':'))))
+    return settings
 
 
 def save_agent(agent_id, data):

@@ -23,7 +23,7 @@ camera_output = CameraOutput()
 from .semantic import retrieve as retrieve_knowledge
 from .documents import preview_document, MAX_UPLOAD
 from .request_limits import BoundedRequests
-from .preferences import VoicePreferences
+from .preferences import VoicePreferences, EnginePreferences
 
 ROOT = Path(__file__).resolve().parent.parent
 TOKEN = secrets.token_urlsafe(32)
@@ -293,6 +293,12 @@ def agent_voice_update(agent_id:str,data:VoicePreferences):
     try:return library.set_voice_preferences(agent_id,data.model_dump())
     except KeyError:raise HTTPException(404,'Agent not found.') from None
 
+@app.put('/api/agents/{agent_id}/engine',dependencies=[Depends(authorized)])
+def agent_engine_update(agent_id:str,data:EnginePreferences):
+    try:return library.set_engine_preferences(agent_id,data.model_dump())
+    except KeyError:raise HTTPException(404,'Agent not found.') from None
+    except ValueError as e:raise HTTPException(400,str(e)) from None
+
 @app.delete('/api/agents/{agent_id}',dependencies=[Depends(authorized)])
 def agent_delete(agent_id:str):
     try:library.delete_agent(agent_id);return {'deleted':True}
@@ -427,6 +433,30 @@ async def meeting_health():
             healthy=result.status_code==200 and result.json().get('status')=='healthy'
     except (httpx.HTTPError,ValueError,AttributeError): pass
     return {'client_installed':True,'client_mode':mode,'engine_healthy':healthy}
+
+class MeetingPreflight(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    consent: bool = False
+
+
+@app.post('/api/meetings/preflight', dependencies=[Depends(authorized)])
+async def meeting_preflight(data: MeetingPreflight):
+    if not data.consent:
+        raise HTTPException(400,'Approve the local engine compatibility check first.')
+    from .joinly_http import JoinlyHttpClient
+    session=meeting
+    # The real engine may load its browser and models during initialization.
+    # Hold the same lifecycle lock as start/stop; do not create a second session.
+    if session.lock.locked() or session.state not in {'idle','error'} or session.leave_unconfirmed:
+        raise HTTPException(409,'Leave the meeting and confirm departure before checking compatibility.')
+    async with session.lock:
+        try:
+            async with asyncio.timeout(100):
+                async with JoinlyHttpClient('OpenPresence compatibility check (AI)') as client:
+                    return await client.inspect_contract()
+        except Exception:
+            raise HTTPException(503,'Could not inspect the local meeting engine. Check its startup logs and installed version.') from None
+
 
 @app.post('/api/meetings/join', dependencies=[Depends(authorized)])
 async def meeting_join(data: MeetingJoin):
