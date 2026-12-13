@@ -1,0 +1,3 @@
+# Optional source-launch virtual webcam; OS driver is installed separately.
+pyvirtualcam>=0.12,<1
+numpy>=1.24,<3

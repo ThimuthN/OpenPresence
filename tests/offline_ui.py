@@ -1,0 +1,45 @@
+"""Isolated UI test: inject source + controlled API fixtures into about:blank.
+No navigation to a restricted host, no live meeting, no model inference.
+"""
+import base64
+import json
+import os
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+from openpresence.voice import synthesize_timed,voice_available
+ROOT=Path(__file__).resolve().parent.parent
+html=(ROOT/'web/index.html').read_text().replace('<link rel="stylesheet" href="/assets/style.css">','').replace('<script type="module" src="/assets/app.js"></script>','')
+# Use local bundled SVG assets as embedded data for isolated inspection.
+for name in ['nova','orbit','miso','sage']:
+    data=base64.b64encode((ROOT/f'web/characters/{name}.svg').read_bytes()).decode()
+    html=html.replace(f'/assets/characters/{name}.svg',f'data:image/svg+xml;base64,{data}')
+js=(ROOT/'web/presentation-channel.js').read_text().replace('export function','function')+'\n'+(ROOT/'web/voice-turn.js').read_text().replace('export class','class')+'\n'+(ROOT/'web/speech-segments.js').read_text().replace('export class','class')+'\n'+(ROOT/'web/aster.js').read_text().replace('export function','function').replace('export async function','async function')+'\n'+(ROOT/'web/characters.js').read_text().replace('export const characters','const characters')+'\n'+(ROOT/'web/camera-output.js').read_text().replace('export class','class').replace("import {mouthPath} from './presentation-channel.js';",'')+'\n'+(ROOT/'web/app.js').read_text().replace("import {CameraRenderer} from './camera-output.js';",'').replace("import {characters} from './characters.js';",'').replace("import {loadAster} from './aster.js';",'').replace("import {SpeechQueue} from './speech-segments.js';",'').replace("import {VoiceTurn,SpeechInterrupt} from './voice-turn.js';",'').replace("import {presentationFrame,parseVisemes,visemeAt,mouthPath} from './presentation-channel.js';",'')
+audio,timeline=synthesize_timed('Mom, we see you. Hello from OpenPresence.') if voice_available() else (b'',[])
+wav=base64.b64encode(audio).decode()
+with sync_playwright() as p:
+    browser=p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox'])
+    page=browser.new_page(viewport={'width':1440,'height':900});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+    page.on('dialog',lambda d:d.accept());page.set_content(html);page.add_style_tag(content=(ROOT/'web/style.css').read_text())
+    page.evaluate('''({wav,timeline})=>{let meeting='idle';window.fetch=async (url,opt={})=>{let obj={};if(url==='/api/session')obj={token:'test',speech:!!wav,transcription_installed:false,remote_enabled:false};else if(url==='/api/models/benchmark'){const q=JSON.parse(opt.body);if(q.endpoint!=='http://127.0.0.1:11434'||q.key||!q.consent)throw Error('Benchmark leaked settings');obj={model:q.model,first_text_ms:240,total_ms:1420,characters:128,characters_per_second:90.1};}else if(url==='/api/chat')return new Response('{"delta":"Fixture answer."}\\n{"done":true}\\n');else if(url==='/api/speech')return new Response(Uint8Array.from(atob(wav),c=>c.charCodeAt(0)),{headers:{'X-OP-Visemes':JSON.stringify(timeline)}});else if(url.endsWith('/join')){meeting='connected';obj={state:meeting}}else if(url.endsWith('/leave')){meeting='idle';obj={state:meeting}}else if(url.endsWith('/assist')){let request=JSON.parse(opt.body);obj=request.cursor?{cursor:'next',text:'New local answer.',question:'What is next?'}:{cursor:'base',text:null};}else if(url.endsWith('/draft'))obj={text:'Approved draft.'};else if(url.endsWith('/participants'))obj={names:['Alex','Nova (AI)']};else if(url.endsWith('/transcript'))obj={text:'Participant: Hello'};else if(url.endsWith('/speak'))obj={submitted:true};else obj={state:meeting,client_installed:true};return new Response(JSON.stringify(obj),{headers:{'Content-Type':'application/json'}})}}''',{'wav':wav,'timeline':timeline})
+    page.add_script_tag(content=js)
+    page.wait_for_function("document.querySelector('#voiceStatus').textContent.includes('Local speech')")
+    if os.getenv('OP_SCREENSHOT'):page.screenshot(path=os.environ['OP_SCREENSHOT'])
+    if wav:
+        page.locator('#voicePreview').click();page.wait_for_function("document.querySelector('#stage').dataset.state==='speaking'");page.wait_for_function("document.querySelector('#mouth').getAttribute('fill')==='var(--accent)'");
+        if timeline:
+            page.wait_for_function("['wide','round','teeth'].includes(document.querySelector('#stage').dataset.viseme)")
+        page.locator('#stop').click();assert page.locator('#stage').get_attribute('data-state')=='idle'
+    page.locator('[data-page=studio]').click();page.locator('[data-avatar=miso]').click();assert page.locator('#stage').get_attribute('data-character')=='miso';page.locator('[data-avatar=orbit]').click();assert page.locator('#stage').get_attribute('data-character')=='orbit'
+    assert page.locator('#studioStageMount #stage').is_visible();page.locator('[data-expression=happy]').click();page.wait_for_function("document.querySelector('#mouth').getAttribute('d')==='M162 182 Q180 205 198 182'");assert page.locator('#stageStatus').inner_text()=='Preview: Smile';page.locator('[data-expression=surprised]').click();page.wait_for_function("document.querySelector('#mouth').getAttribute('fill')==='var(--accent)'");assert page.locator('#stageStatus').inner_text()=='Preview: Surprised';page.locator('[data-expression=neutral]').click();
+    if os.getenv('OP_STUDIO_SCREENSHOT'):page.screenshot(path=os.environ['OP_STUDIO_SCREENSHOT'],full_page=True)
+    page.set_viewport_size({'width':390,'height':844});assert page.evaluate('document.documentElement.scrollWidth<=innerWidth');page.set_viewport_size({'width':1440,'height':900})
+    page.locator('[data-page=engine]').click();page.locator('#key').fill('fixture-secret');page.locator('#endpoint').fill('http://127.0.0.1:1234/v1');assert page.locator('#key').input_value()=='';page.locator('#endpoint').fill('http://127.0.0.1:11434');page.locator('#benchmarkModel').click();page.wait_for_function("!document.querySelector('#benchmarkResult').hidden");assert page.locator('#benchmarkFirst').inner_text()=='0.24 s'
+    if os.getenv('OP_BENCHMARK_SCREENSHOT'):page.screenshot(path=os.environ['OP_BENCHMARK_SCREENSHOT'],full_page=True)
+    page.locator('[data-page=companion]').click();page.locator('#speak').uncheck();page.locator('#prompt').fill('Hello');page.locator('#send').click();page.get_by_text('Fixture answer.').wait_for();page.wait_for_function("document.querySelector('#stage').dataset.state==='idle'")
+    page.locator('[data-page=meetings]').click();page.locator('#meetingUrl').fill('https://meet.google.com/abc-defg-hij');assert page.locator('#joinMeeting').is_disabled();page.locator('#meetingConsent').check();page.locator('#joinMeeting').click();page.locator('#meetingQuestion').fill('What should I say?');page.locator('#draftMeeting').click();page.wait_for_function("document.querySelector('#meetingReply').value==='Approved draft.'");page.locator('#speakMeeting').click();page.locator('#readTranscript').click();page.get_by_text('Participant: Hello').wait_for();page.locator('#liveTranscript').check();page.wait_for_function("document.querySelector('#transcriptStatus').textContent.startsWith('Updated')");assert page.locator('#downloadTranscript').is_enabled()
+    with page.expect_download() as downloaded:page.locator('#downloadTranscript').click()
+    assert downloaded.value.path().read_text().strip()=='Participant: Hello'
+    page.locator('#liveTranscript').uncheck();page.locator('#readParticipants').locator('..').locator('..').locator('summary').click();page.locator('#readParticipants').click();page.locator('#participantsList').get_by_text('Nova (AI)').wait_for();page.locator('#meetingAssist').check();page.wait_for_function("document.querySelector('#meetingReply').value==='New local answer.'",timeout=12000);page.get_by_text('Draft ready. Review before speaking or sending.').wait_for();page.locator('#leaveMeeting').click();page.get_by_text('No transcript loaded.').wait_for();assert page.locator('#downloadTranscript').is_disabled();assert not page.locator('#liveTranscript').is_checked();assert page.locator('#participantsList').is_hidden();
+    page.set_viewport_size({'width':390,'height':844});assert page.evaluate('document.documentElement.scrollWidth<=innerWidth');assert not errors,errors
+    browser.close()
+print('PASS: isolated UI fixture, character switching, chat, consent, draft/speak/transcript/local-assist/leave, mobile viewport.')

@@ -1,0 +1,54 @@
+# Acceptance gates — v0.12.0
+
+## Verified with real code or controlled fixtures
+- [x] Core loopback HTTP and local-only security checks.
+- [x] Real local HTTP inference stream contracts, bounds and completion markers (test model fixtures, no real LLM).
+- [x] Real OS-generated WAV and browser playback/amplitude lip-sync.
+- [x] Original animated vector character picker; bundled 3D Aster CPU-rendered mesh and morph changes in Chromium.
+- [x] Persistent independent agent profiles, scoped lexical retrieval and reference excerpts, explicit chat snapshot save/restore/delete, text/Markdown/PDF/DOCX preview tests.
+- [x] Browser profile/knowledge/saved-chat flow through real FastAPI/SQLite bridge, deterministic model fixture.
+- [x] Meeting invite/consent, source-reviewed Joinly contract, passcode/mute/chat/interruption, failed leave warning, stale draft guard, local-only opt-in addressed-question drafting; controlled meeting fixtures only.
+- [x] Initial dark/light and narrow-width browser checks; syntax tests.
+- [x] Optional local neural TTS contract/WAV tests (fake inference fixture); desktop host lifecycle/fallback tests (fake GUI host).
+
+- [x] Incremental phrase queue: ordered early TTS, cancellation and error propagation; actual Chromium playback with synthetic input and deterministic model fixture.
+- [x] Opt-in half-duplex voice mode: actual MediaRecorder, synthetic speech/silence, local-only guard, track release and restart/stop checks; STT fixture.
+- [x] Scoped external-agent REST pairing, transcript permission, scoped review inbox, expiration/revocation and no owner-token bootstrap without launcher secret; Chromium/FastAPI controlled meeting flow.
+- [x] Read-only local character presentation: real Chromium BroadcastChannel, waveform-driven mouth changes and disconnect timeout; no camera or audio routing.
+- [x] Active/queued meeting command cancellation and disconnect-state regression.
+
+- [x] Local embedding HTTP contract, semantic synonym retrieval with deterministic vectors, scope and response limits (actual model unverified).
+- [x] Four-client pairing capacity, per-client scope and revocation, owner queue and browser multi-agent review.
+- [x] Stdio subprocess legacy/modern MCP tool discovery and calls with controlled meeting engine; no required FastMCP for this bridge.
+- [x] Microphone selection in synthetic browser recording, live character previews and native character-window contract fixture.
+- [x] Stale meeting draft race during knowledge retrieval.
+
+- [x] Durable agent-scoped semantic vector cache, model-revision invalidation, clear/delete and concurrent-clear tests (controlled HTTP embedding fixture).
+- [x] Local model-download API allowlist, consent, streamed progress and completion tests (controlled Ollama HTTP fixture).
+- [x] Chromium avatar RGB compositor through authenticated backend to controlled camera sink; consent, stop, stale frames and session boundaries.
+
+- [x] Authenticated encrypted backup export, password/tamper checks, transactional restore as a new agent, bounded upload and actual browser file download/restore; per-agent saved-chat expiry and bulk data erase.
+- [x] Local eSpeak-generated audio with engine phoneme timestamps, browser audio-clock mouth shapes, bounded metadata and fallback; shared pose contract for presentation/camera.
+- [x] Source launcher requirements fingerprint and repair tests; changed or missing dependencies trigger setup.
+
+- [x] Authentication and bounded body handling before JSON/multipart parsing, including oversized chunked requests and invalid lengths.
+- [x] Manual interrupt-and-listen cancels pending speech and starts a fresh recording; actual Chromium synthetic-audio regression.
+- [x] Original Sage vector character with expressions and presentation/camera support; actual browser rendering.
+- [x] Agent-specific saved companion voice, rate and speak preference; SQLite isolation and backup/restore.
+- [x] Built-in bounded stateful Joinly HTTP client with negotiated session headers, SSE/JSON response matching and fail-closed invalid handshake tests using an actual controlled HTTP server.
+
+- [x] Consent-gated synthetic local inference check, no private data or key, real controlled streaming HTTP test and browser results display. Real model and GPU performance still unverified.
+- [x] Destination-bound UI credential clearing, untrusted retrieved text kept out of the system prompt, transcript normalization that prevents multiline text from creating extra speaker turns.
+- [x] Owner-only display-name participant list through the bounded meeting HTTP contract; optional rolling transcript refresh and explicit plaintext export; Chromium UI verification with controlled engine.
+
+- [x] Experimental session-only headphone interruption: sustained amplitude gate, short-noise and stale-sample rejection, reuse of the active stream for a new recording, Escape/navigation cleanup, and actual Chromium synthetic-audio regression. Physical microphone/echo accuracy unverified.
+
+## Open release gates
+- [ ] Real GPU/CPU model inference benchmark, memory/latency and OOM recovery on target hardware.
+- [ ] Real local neural voice and faster-whisper; physical microphone and real neural/LLM tests, full-duplex streaming STT and natural barge-in, physical device selection.
+- [ ] Full external VRM renderer, official asset validation, phoneme timing on Windows/neural voices, more refined customizable human avatars, GPU/CPU benchmarks.
+- [ ] Authorized live Google Meet, Zoom and Teams admission/transcript/speech/chat/mute/leave tests; physical virtual camera compatibility and direct animated bot camera transport.
+- [ ] Actual third-party MCP interoperability, broader least-privilege integrations, real semantic model and index performance, live-storage encryption, broader retention policy, multi-agent speaking coordination, human approvals for all tool actions.
+- [ ] Actual native Windows UI, verified portable EXE and per-user Inno Setup installer, optional dependency/model onboarding, actual native overlay/tray/shortcut controls, cross-platform release.
+- [ ] Full keyboard, contrast, assistive-tech, responsive, performance, real browser-server and security audit.
+- [ ] Dependency lockfiles, supply-chain and model/asset license review, signed release. Remote CI not run yet.

@@ -1,0 +1,4 @@
+-r requirements.txt
+-r requirements-documents.txt
+-r requirements-desktop.txt
+pyinstaller>=6,<7

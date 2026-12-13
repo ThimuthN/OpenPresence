@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 350"><defs>
+  <linearGradient id="sageSkin" x1="0" y1="0" x2="1" y2=".85"><stop stop-color="#f5c5a3"/><stop offset=".55" stop-color="#d8a17e"/><stop offset="1" stop-color="#ad7157"/></linearGradient>
+  <linearGradient id="sageHair" x1=".15" y1="0" x2=".8" y2="1"><stop stop-color="#3e3a38"/><stop offset="1" stop-color="#212529"/></linearGradient>
+  <linearGradient id="sageCoat" x1="0" y1="0" x2=".85" y2="1"><stop stop-color="#535c68"/><stop offset="1" stop-color="#26313b"/></linearGradient>
+  <radialGradient id="sageCheek"><stop stop-color="#bb645c" stop-opacity=".25"/><stop offset="1" stop-color="#bb645c" stop-opacity="0"/></radialGradient>
+</defs>
+<ellipse cx="180" cy="322" rx="115" ry="9" fill="#111c27" opacity=".35"/>
+<g class="float">
+  <g class="body">
+    <path d="M151 209 L151 239 Q128 247 104 249 Q65 258 54 318 L306 318 Q293 261 255 250 L208 239 L208 210 Z" fill="url(#sageSkin)"/>
+    <path d="M151 223 Q180 244 208 222 L208 241 Q180 253 151 240Z" fill="#99634d" opacity=".42"/>
+    <path d="M133 243 Q180 276 226 243 L255 252 Q290 262 307 318 H53 Q63 263 104 252Z" fill="url(#sageCoat)"/>
+    <path d="M152 240 Q180 255 208 240 L218 318 H142Z" fill="#e2ded0"/>
+    <path d="M133 243 L108 265 L142 280 L121 294 L145 318 H166 L147 247Z M226 243 L252 265 L218 280 L238 294 L215 318 H194 L213 247Z" fill="#73808a" opacity=".64"/>
+    <path d="M84 286 L78 318 M276 286 L282 318" stroke="#202a33" stroke-width="2" fill="none" opacity=".7"/>
+    <path d="M237 284 h24" stroke="#a9f5c2" stroke-width="3" stroke-linecap="round"/>
+    <path d="M177 257 L177 318" stroke="#c9c7bc" stroke-width="1.5"/>
+  </g>
+  <g class="head">
+    <path d="M112 137 Q94 128 96 151 Q98 173 118 175 L242 175 Q261 170 262 151 Q264 129 246 137Z" fill="url(#sageSkin)"/>
+    <path d="M105 147 Q114 142 118 156 M255 147 Q246 142 242 156" stroke="#9d6753" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <path d="M114 103 Q114 57 180 57 Q245 57 246 110 L241 171 Q234 204 205 224 Q180 238 155 224 Q126 206 119 175 Z" fill="url(#sageSkin)"/>
+    <ellipse cx="139" cy="173" rx="21" ry="12" fill="url(#sageCheek)"/><ellipse cx="222" cy="173" rx="21" ry="12" fill="url(#sageCheek)"/>
+    <path d="M114 148 Q103 134 106 96 Q109 65 139 49 Q163 31 203 45 Q241 51 253 87 Q259 117 246 144 L239 109 Q219 95 209 76 Q186 110 126 112 L120 147Z" fill="url(#sageHair)"/>
+    <path d="M117 92 Q128 57 171 51 Q197 45 221 63 M123 102 Q165 93 192 68 M215 65 Q242 83 243 111" fill="none" stroke="#716158" stroke-width="2.3" opacity=".6" stroke-linecap="round"/>
+    <g class="brows" stroke="#4b3630" stroke-width="3.6" stroke-linecap="round" fill="none"><path d="M132 132 Q146 125 160 130"/><path d="M200 130 Q214 125 228 132"/></g>
+    <g class="eyes">
+      <path d="M130 146 Q146 134 163 146 Q146 157 130 146Z M197 146 Q214 134 230 146 Q214 157 197 146Z" fill="#f8e6d8"/>
+      <circle cx="147" cy="146" r="6.5" fill="#54736c"/><circle cx="213" cy="146" r="6.5" fill="#54736c"/>
+      <circle cx="147" cy="146" r="3.2" fill="#283336"/><circle cx="213" cy="146" r="3.2" fill="#283336"/>
+      <circle cx="145" cy="144" r="1.6" fill="#fff8ee"/><circle cx="211" cy="144" r="1.6" fill="#fff8ee"/>
+      <path d="M130 146 Q146 134 163 146 M197 146 Q214 134 230 146" fill="none" stroke="#63443b" stroke-width="1.8" stroke-linecap="round"/>
+    </g>
+    <path d="M179 149 Q178 160 173 169 Q180 173 187 169" fill="none" stroke="#a66f58" stroke-width="1.7" stroke-linecap="round"/>
+    <path d="M162 183 Q180 178 198 183" fill="none" stroke="#b97769" stroke-width="1.7" stroke-linecap="round"/>
+    <path id="mouth" class="mouth" d="M166 184 Q180 193 194 184" fill="none" stroke="#79443f" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M169 202 Q180 207 191 202" fill="none" stroke="#aa775f" stroke-width="1.1" opacity=".5"/>
+    <circle cx="104" cy="166" r="3.5" fill="#d4b47f"/>
+  </g>
+</g></svg>

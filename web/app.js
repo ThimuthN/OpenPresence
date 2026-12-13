@@ -1,0 +1,435 @@
+import {CameraRenderer} from './camera-output.js';
+import {characters} from './characters.js';
+import {loadAster} from './aster.js';
+import {SpeechQueue} from './speech-segments.js';
+import {VoiceTurn,SpeechInterrupt} from './voice-turn.js';
+import {presentationFrame,parseVisemes,visemeAt,mouthPath} from './presentation-channel.js';
+const $=id=>document.getElementById(id);
+const fields=['name','personality','accent','reduceMotion','provider','endpoint','model','speak','speechRate','voiceProvider','neuralVoice','knowledgeMode'];
+let config={}, hadLegacyConfig=false;try{const raw=localStorage.getItem('op.config');hadLegacyConfig=!!raw;config=JSON.parse(raw||'{}')}catch{}
+for(const id of fields){const el=$(id);if(id in config){if(el.type==='checkbox')el.checked=!!config[id];else el.value=config[id]}el.addEventListener('change',save)}
+let keyDestination=null;
+function inferenceDestination(){return $('provider').value+'|'+$('endpoint').value.trim()}
+function clearMismatchedKey(){if($('key').value&&keyDestination!==inferenceDestination()){$('key').value='';keyDestination=null;$('credentialHint').textContent='Destination changed. Enter a key for the new endpoint if required.';}}
+$('key').addEventListener('input',()=>{keyDestination=$('key').value?inferenceDestination():null;$('credentialHint').textContent='Keys are kept for the current endpoint only and cleared when the destination changes.';});
+$('endpoint').addEventListener('input',clearMismatchedKey);
+function credential(){clearMismatchedKey();return $('key').value||null;}
+function save(){clearMismatchedKey();for(const id of fields){const el=$(id);config[id]=el.type==='checkbox'?el.checked:el.value}try{localStorage.setItem('op.config',JSON.stringify(config))}catch{}document.documentElement.style.setProperty('--accent',$('accent').value);document.body.classList.toggle('reduce-motion',$('reduceMotion').checked);$('avatarName').textContent=$('name').value||'Nova';$('engineBadge').textContent=$('provider').value==='ollama'?'Ollama selected':'API endpoint selected';$('speechRateValue').textContent=$('speechRate').value;$('neuralVoiceLabel').hidden=$('voiceProvider').value!=='kokoro'}save();
+for(const id of ['provider','endpoint','model','speak','voiceProvider'])$(id).addEventListener('change',()=>{if(handsFree)stop()});
+$('provider').addEventListener('change',()=>{if($('provider').value==='compatible'&&$('endpoint').value==='http://127.0.0.1:11434')$('endpoint').value='http://127.0.0.1:1234/v1';else if($('provider').value==='ollama'&&$('endpoint').value==='http://127.0.0.1:1234/v1')$('endpoint').value='http://127.0.0.1:11434';save()});
+let previewExpression='neutral';
+function clearExpression(){previewExpression='neutral';$('stage').dataset.preview='neutral';for(const b of document.querySelectorAll('[data-expression]'))b.setAttribute('aria-pressed',String(b.dataset.expression==='neutral'));if(state==='idle'){$('stage').dataset.state='idle';$('stageStatus').textContent=stateLabels.idle;}}
+function moveCharacterStage(page){if(page==='studio')$('studioStageMount').append($('stage'));else if($('stage').parentElement!==$('companion'))$('companion').prepend($('stage'));clearExpression();}
+const headings={companion:'Companion',studio:'Character studio',engine:'AI engine',meetings:'Meetings',knowledge:'Knowledge'};
+for(const b of document.querySelectorAll('[data-page]'))b.addEventListener('click',()=>{for(const p of document.querySelectorAll('.page'))p.hidden=p.id!==b.dataset.page;for(const n of document.querySelectorAll('.nav')){n.classList.toggle('active',n===b);if(n===b)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current')};$('heading').textContent=headings[b.dataset.page];$('crumb').textContent=b.dataset.page.toUpperCase();moveCharacterStage(b.dataset.page);if(b.dataset.page==='knowledge'){refreshSemanticIndex();loadPrivacy()}else{$('backupPassword').value='';$('restoreFile').value=''}});
+let token='', session, history=[], controller=null, epoch=0, audioContext=null, source=null, analyser=null, recorder=null, micStream=null, chunks=[], state='idle', vrm=null, recordTimer=null, pendingHistory=null, speechQueue=null, pendingAnswer=null;
+let handsFree=false, voiceTimer=null, micNode=null, micMeter=null;
+let interruptMonitor=null,interruptMonitorGeneration=0;
+let lastDestination=null, restoredHistory=false, timedSpeech=null, mouthPose=null;
+const stateLabels={idle:'At rest',thinking:'Thinking',speaking:'Speaking',requesting:'Requesting microphone',recording:'Listening · recording',transcribing:'Transcribing',preparing:'Preparing voice'};
+function setState(s){state=s;if(s!=='idle')clearExpression();$('studioVoice').disabled=s!=='idle';for(const b of document.querySelectorAll('[data-expression]'))b.disabled=s!=='idle';$('stage').dataset.state=s;$('stageStatus').textContent=stateLabels[s]||s;$('stop').disabled=s==='idle'&&!handsFree;$('send').disabled=s!=='idle';$('mic').disabled=handsFree||!session?.transcription_installed||!['idle','recording'].includes(s);$('voiceMode').disabled=!handsFree&&(!session?.transcription_installed||s!=='idle');$('voiceMode').setAttribute('aria-pressed',String(handsFree));$('voiceMode').textContent=handsFree?'End voice mode':'Voice mode';$('voiceModeHint').hidden=!handsFree;$('interruptVoice').hidden=!(handsFree&&['thinking','preparing','speaking'].includes(s));}
+function error(msg){$('error').textContent=msg||'';$('error').hidden=!msg}
+function bootstrap(){let key='';try{key=new URLSearchParams(location.hash.slice(1)).get('op')||sessionStorage.getItem('op.bootstrap')||'';if(key){sessionStorage.setItem('op.bootstrap',key);if(location.hash.startsWith('#op='))window.history.replaceState(null,'',location.pathname+location.search)}}catch{}return key}
+async function init(){try{const r=await fetch('/api/session',{headers:{'x-op-bootstrap':bootstrap()}});if(!r.ok)throw Error('Open OpenPresence using its launcher to authorize this window.');session=await r.json();token=session.token;if(typeof session.version==='string')$('appVersion').textContent='Developer preview · '+session.version;$('voiceStatus').textContent=`Local speech: ${session.speech?'available':'not installed'} · Neural voice: ${session.neural_speech_installed?'installed':'optional'} · Transcription: ${session.transcription_installed?'installed (model loads on first use)':'optional dependency missing'}`;$('remoteHint').textContent=session.remote_enabled?'Remote HTTPS endpoints enabled for this process.':'Remote endpoints disabled. Restart with OPENPRESENCE_ALLOW_REMOTE=1 to opt in.';setState('idle')}catch(e){error(e.message||'Local service is unavailable. Restart OpenPresence.')}}
+function addMessage(role,text){$('messages').querySelector('.empty')?.remove();let box=document.createElement('div');box.className='message '+role;let label=document.createElement('small');label.textContent=role==='user'?'You':$('name').value||'Nova';let body=document.createElement('div');body.textContent=text;box.append(label,body);$('messages').append(box);scroll();return body}
+function scroll(){$('messages').scrollTop=$('messages').scrollHeight}
+function headers(){return {'Content-Type':'application/json','x-op-token':token}}
+function ensureAudio(){if(!audioContext)audioContext=new AudioContext();if(audioContext.state==='suspended')audioContext.resume().catch(()=>{});return audioContext}
+function haltAudio(){timedSpeech=null;mouthPose=null;if(source){const player=source;source=null;try{player.stop()}catch{}try{player.disconnect()}catch{}}if(analyser){try{analyser.disconnect()}catch{}analyser=null}}
+function releaseMicrophone(){clearInterval(voiceTimer);voiceTimer=null;clearTimeout(recordTimer);try{micNode?.disconnect();micMeter?.disconnect()}catch{}micNode=null;micMeter=null;micStream?.getTracks().forEach(t=>t.stop());micStream=null;}
+function stop(){handsFree=false;epoch++;stopInterruptMonitor();speechQueue?.cancel();speechQueue=null;if(pendingHistory){history=pendingHistory;pendingHistory=null;if(pendingAnswer)pendingAnswer.textContent=(pendingAnswer.textContent?pendingAnswer.textContent+' ':'')+'[Interrupted]';}pendingAnswer=null;controller?.abort();controller=null;haltAudio();if(recorder?.state==='recording'){recorder.onstop=null;recorder.stop()}releaseMicrophone();recorder=null;$('mic').textContent='● Record voice';$('mic').setAttribute('aria-pressed','false');setState('idle')}
+$('stop').addEventListener('click',stop);$('clear').addEventListener('click',()=>{stop();history=[];restoredHistory=false;$('messages').replaceChildren();addMessage('assistant','Conversation cleared. What would you like to talk about?');error('')});
+function voiceOptions(){return {rate:Number($('speechRate').value),voice_provider:$('voiceProvider').value,voice:$('neuralVoice').value}}
+async function say(text,run,options=voiceOptions(),duringResponse=false){
+  if(run!==epoch)return;
+  const signal=controller?.signal,neural=options.voice_provider==='kokoro';
+  if(neural?!session?.neural_speech_installed:!session?.speech)throw Error('Selected voice engine is not installed. See AI engine settings.');
+  setState('preparing');
+  const r=await fetch('/api/speech',{method:'POST',headers:headers(),body:JSON.stringify({text:text.slice(0,3000),...options,timing:true}),signal});
+  if(!r.ok)throw Error('Speech synthesis failed. Check your local voice engine.');
+  const buffer=await r.arrayBuffer();if(run!==epoch||signal?.aborted)return;
+  const ctx=ensureAudio();await ctx.resume();if(run!==epoch||signal?.aborted)return;
+  const decoded=await ctx.decodeAudioData(buffer);if(run!==epoch||signal?.aborted)return;
+  const player=ctx.createBufferSource(),meter=ctx.createAnalyser();const timeline=parseVisemes(r.headers.get('X-OP-Visemes'),decoded.duration);source=player;analyser=meter;meter.fftSize=256;player.buffer=decoded;player.connect(meter);meter.connect(ctx.destination);setState('speaking');
+  try{await new Promise(resolve=>{player.onended=resolve;timedSpeech=timeline.length?{player,timeline,start:ctx.currentTime}:null;player.start()})}
+  finally{try{player.disconnect()}catch{}try{meter.disconnect()}catch{}if(source===player){source=null;timedSpeech=null;mouthPose=null;}if(analyser===meter)analyser=null;}
+  if(run===epoch&&!signal?.aborted)setState(duringResponse?'thinking':'idle');
+}
+async function submit(text){if(benchmarkBusy||modelPullController){error('Wait for the local model test or download to finish.');return}if(state!=='idle'||profileBusy||memoryBusy||privacyBusy||!text.trim())return;if(!token){error('Service not ready. Reload the page.');return}const destination=$('endpoint').value.trim()+'|'+$('provider').value;if(lastDestination!==null&&lastDestination!==destination&&history.length){if(!confirm('Inference destination changed. Clear conversation before continuing to prevent sending previous messages to the new provider?'))return;history=[];restoredHistory=false;$('messages').replaceChildren();}lastDestination=destination;if(restoredHistory&&history.length){let external;try{external=!['localhost','127.0.0.1','[::1]'].includes(new URL($('endpoint').value).hostname)}catch{error('Enter a valid inference endpoint.');return}if(external&&!confirm('Send this restored private conversation to the selected external model?'))return;}const useKnowledge=$('useKnowledge').checked;let allowExternal=false;if(useKnowledge){try{allowExternal=!['localhost','127.0.0.1','[::1]'].includes(new URL($('endpoint').value).hostname)}catch{error('Enter a valid inference endpoint.');return}if(allowExternal&&!confirm('Send relevant private knowledge excerpts to this external model for this question?'))return;}restoredHistory=false;if($('speak').checked)ensureAudio();error('');const run=++epoch;controller=new AbortController();const oldHistory=history.slice();pendingHistory=oldHistory;history.push({role:'user',content:text});addMessage('user',text);$('prompt').value='';const answer=addMessage('assistant','');pendingAnswer=answer;setState('thinking');if(handsFree&&$('headphoneInterrupt').checked)void startInterruptMonitor(run);let result='';const voiceSettings=voiceOptions();const queue=$('speak').checked?new SpeechQueue(text=>say(text,run,voiceSettings,true),()=>run===epoch&&!controller?.signal.aborted):null;speechQueue=queue;try{const r=await fetch('/api/chat',{method:'POST',headers:headers(),signal:controller.signal,body:JSON.stringify({provider:$('provider').value,endpoint:$('endpoint').value,model:$('model').value,name:$('name').value,personality:$('personality').value,key:credential(),messages:history.slice(-23),agent_id:activeAgent,use_knowledge:useKnowledge,knowledge_mode:$('knowledgeMode').value,allow_external_knowledge:allowExternal})});if(!r.ok){const d=await r.json();throw Error(typeof d.detail==='string'?d.detail:`Request failed (${r.status}).`)}let reader=r.body.getReader(),decoder=new TextDecoder(),pending='',doneEvent=false;while(true){const {value,done}=await reader.read();if(run!==epoch)return;if(done)break;pending+=decoder.decode(value,{stream:true});const lines=pending.split('\n');pending=lines.pop();for(const line of lines){if(!line.trim())continue;const e=JSON.parse(line);if(e.error)throw Error(e.error);if(e.sources)renderSources(answer,e.sources);if(e.done)doneEvent=true;if(e.delta){result+=e.delta;answer.textContent=result;queue?.push(e.delta);scroll()}}}if(!doneEvent||!result.trim())throw Error('Model returned an incomplete or empty answer.');history.push({role:'assistant',content:result});history=history.slice(-22);pendingHistory=null;pendingAnswer=null;if(queue)await queue.finish()}catch(e){if(run===epoch&&e.name!=='AbortError'){queue?.cancel();controller?.abort();haltAudio();if(pendingHistory){history=oldHistory;pendingHistory=null;answer.textContent=result?result+' [Incomplete response]':'No response received.'}error(e.message)}}finally{if(run===epoch){stopInterruptMonitor();pendingAnswer=null;speechQueue=null;controller=null;setState('idle')}}}
+$('composer').addEventListener('submit',e=>{e.preventDefault();submit($('prompt').value)});$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit($('prompt').value)}});
+for(const b of document.querySelectorAll('[data-prompt]'))b.addEventListener('click',()=>submit(b.dataset.prompt));
+async function previewVoice(){if(state!=='idle'||privacyBusy)return;clearExpression();$('studioFeedback').textContent='';ensureAudio();error('');const run=++epoch;controller=new AbortController();try{await say(`Hi, I'm ${$('name').value||'Nova'}. I'm your AI companion. What shall we work on today?`,run)}catch(e){if(run===epoch){error(e.message);$('studioFeedback').textContent=e.message}}finally{if(run===epoch){setState('idle');controller=null}}}
+$('voicePreview').addEventListener('click',previewVoice);$('studioVoice').addEventListener('click',previewVoice);
+for(const b of document.querySelectorAll('[data-expression]'))b.addEventListener('click',()=>{if(state!=='idle')return;clearExpression();previewExpression=b.dataset.expression;$('stage').dataset.preview=previewExpression;$('stage').dataset.state=['listening','thinking'].includes(previewExpression)?previewExpression:'idle';$('stageStatus').textContent=previewExpression==='neutral'?'At rest':`Preview: ${b.textContent}`;for(const option of document.querySelectorAll('[data-expression]'))option.setAttribute('aria-pressed',String(option===b))});
+function localVoiceDestination(){try{return ['localhost','127.0.0.1','[::1]'].includes(new URL($('endpoint').value).hostname)}catch{return false}}
+function voiceModeAllowed(){return !benchmarkBusy&&!modelPullController&&localVoiceDestination()&&$('speak').checked&&($('voiceProvider').value==='kokoro'?session?.neural_speech_installed:session?.speech)&&!document.hidden&&meetingState==='idle'}
+async function refreshMicrophones(){const field=$('micDevice'),status=$('micDeviceStatus'),previous=field.value,b=$('refreshMics');b.disabled=true;try{if(!navigator.mediaDevices?.enumerateDevices)throw Error('Microphone selection is unavailable in this window. Use the browser launcher.');const devices=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'&&d.deviceId&&d.deviceId!=='default');field.replaceChildren(new Option('System default',''));for(const [i,d] of devices.entries())field.add(new Option(d.label||`Microphone ${i+1}`,d.deviceId));if(previous&&devices.some(d=>d.deviceId===previous))field.value=previous;else if(previous){field.add(new Option('Previously selected — unavailable',previous));field.value=previous;}status.textContent=devices.length?`${devices.length} input${devices.length===1?'':'s'} found. Device labels may require microphone access.`:'No named inputs found. Allow microphone access or use the system default.';}catch(e){status.textContent=e.message;}finally{b.disabled=false;}}
+$('refreshMics').addEventListener('click',refreshMicrophones);$('micDevice').addEventListener('change',()=>{if(handsFree||['recording','requesting','transcribing'].includes(state))stop()});
+function microphoneConstraints(){const selected=$('micDevice').value;return {audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,...(selected?{deviceId:{exact:selected}}:{})}};}
+function stopInterruptMonitor(keepStream=false){interruptMonitorGeneration++;const m=interruptMonitor;interruptMonitor=null;if(m){clearInterval(m.timer);try{m.node.disconnect();m.meter.disconnect()}catch{}if(!keepStream)m.stream.getTracks().forEach(t=>t.stop());}$('interruptMonitorStatus').textContent='';return keepStream?m?.stream:null;}
+async function startInterruptMonitor(run){
+  if(!handsFree||!$('headphoneInterrupt').checked||!voiceModeAllowed())return;
+  stopInterruptMonitor();const generation=interruptMonitorGeneration;
+  let stream=null,node=null,meter=null;
+  const current=()=>generation===interruptMonitorGeneration&&run===epoch&&handsFree&&$('headphoneInterrupt').checked&&voiceModeAllowed();
+  $('interruptMonitorStatus').textContent='Opening microphone for headphone interruption…';
+  try{
+    stream=await navigator.mediaDevices.getUserMedia(microphoneConstraints());
+    if(!current()){stream.getTracks().forEach(t=>t.stop());return;}
+    const ctx=ensureAudio();await ctx.resume();if(!current()){stream.getTracks().forEach(t=>t.stop());return;}
+    node=ctx.createMediaStreamSource(stream);meter=ctx.createAnalyser();meter.fftSize=512;node.connect(meter);
+    const detector=new SpeechInterrupt(),buffer=new Float32Array(meter.fftSize);
+    const timer=setInterval(()=>{
+      if(!current()){if(generation===interruptMonitorGeneration)stopInterruptMonitor();return;}
+      meter.getFloatTimeDomainData(buffer);let sum=0;for(const v of buffer)sum+=v*v;
+      if(detector.observe(Math.sqrt(sum/buffer.length),performance.now())){
+        const retained=stopInterruptMonitor(true);stop();handsFree=true;setState('idle');void recordVoice(true,retained);
+      }
+    },40);
+    interruptMonitor={stream,node,meter,timer};$('interruptMonitorStatus').textContent='Microphone listening for interruption (headphones only).';
+  }catch(e){try{node?.disconnect();meter?.disconnect()}catch{}stream?.getTracks().forEach(t=>t.stop());if(current())$('interruptMonitorStatus').textContent='Automatic interruption unavailable. Use Interrupt and listen.';}
+}
+$('headphoneInterrupt').addEventListener('change',()=>{if(handsFree)stop()});
+async function recordVoice(automatic=false,existingStream=null){
+  if(state!=='idle'||privacyBusy){existingStream?.getTracks().forEach(t=>t.stop());return;}
+  if(automatic&&(!handsFree||!voiceModeAllowed())){existingStream?.getTracks().forEach(t=>t.stop());stop();error('Voice mode needs local inference, enabled speech and no active meeting.');return;}
+  error('');const run=++epoch;setState('requesting');
+  try{
+    const stream=existingStream||await navigator.mediaDevices.getUserMedia(microphoneConstraints());
+    if(run!==epoch){stream.getTracks().forEach(t=>t.stop());return}
+    micStream=stream;const capture=new MediaRecorder(stream);recorder=capture;const recorded=[];
+    capture.ondataavailable=e=>{if(e.data.size)recorded.push(e.data)};
+    capture.onerror=()=>{if(run===epoch){stop();error('Recording failed. Check your microphone.')}};
+    capture.onstop=async()=>{
+      if(run!==epoch)return;
+      releaseMicrophone();recorder=null;$('mic').textContent='● Record voice';$('mic').setAttribute('aria-pressed','false');
+      setState('transcribing');controller=new AbortController();let transcript='';
+      try{
+        const data=new FormData();data.append('audio',new Blob(recorded,{type:capture.mimeType}),'recording');
+        const r=await fetch('/api/transcribe',{method:'POST',headers:{'x-op-token':token},body:data,signal:controller.signal});
+        const d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'Transcription failed.');
+        if(run!==epoch)return;transcript=String(d.text||'').trim();
+        if(!transcript)throw Error('No speech detected. Try again.');
+      }catch(e){if(run===epoch){stop();error(e.message)}return}
+      if(run!==epoch)return;controller=null;setState('idle');
+      if(!automatic){$('prompt').value=transcript;$('prompt').focus();return;}
+      if(!handsFree||!voiceModeAllowed()){stop();return;}
+      await submit(transcript);
+      // A user interruption owns the newer capture. An older turn may finish later.
+      if(epoch>run+1)return;
+      if(handsFree&&state==='idle'&&$('error').hidden&&voiceModeAllowed())void recordVoice(true);else if(handsFree)stop();
+    };
+    if(automatic){
+      const ctx=ensureAudio();await ctx.resume();if(run!==epoch)return;
+      micNode=ctx.createMediaStreamSource(stream);micMeter=ctx.createAnalyser();micMeter.fftSize=512;micNode.connect(micMeter);
+      const buffer=new Float32Array(micMeter.fftSize),turn=new VoiceTurn(performance.now());
+      voiceTimer=setInterval(()=>{
+        if(run!==epoch||!voiceModeAllowed()){if(run===epoch)stop();return;}
+        micMeter.getFloatTimeDomainData(buffer);let sum=0;for(const v of buffer)sum+=v*v;
+        const progress=turn.observe(Math.sqrt(sum/buffer.length),performance.now());
+        if(progress==='timeout'){stop();error('No speech detected. Start voice mode when you are ready.');}
+        else if(progress==='complete'&&capture.state==='recording'){clearInterval(voiceTimer);capture.stop()}
+      },40);
+    }
+    capture.start();setState('recording');$('mic').textContent='■ Finish recording';$('mic').setAttribute('aria-pressed','true');
+    recordTimer=setTimeout(()=>{if(run===epoch&&capture.state==='recording'){if(automatic){stop();error('Voice turn timed out. Start voice mode again.')}else capture.stop()}},automatic?46000:60000);
+  }catch(e){if(run===epoch){stop();error('Microphone unavailable: '+e.message+'. Check the selected input in AI engine settings.')}}
+}
+$('mic').addEventListener('click',()=>{if(handsFree)return;if(state==='recording'){recorder?.stop();return}void recordVoice()});
+$('voiceMode').addEventListener('click',()=>{if(handsFree){stop();return}if(!voiceModeAllowed()){error('Enable local inference and speech, install transcription, and leave any meeting before starting voice mode.');return}handsFree=true;setState('idle');ensureAudio();void recordVoice(true)});
+$('interruptVoice').addEventListener('click',()=>{if(!handsFree||!['thinking','preparing','speaking'].includes(state)||!voiceModeAllowed())return;stop();handsFree=true;setState('idle');void recordVoice(true)});
+function microphoneActive(){return handsFree||['requesting','recording','transcribing'].includes(state);}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&microphoneActive())stop()});
+window.addEventListener('pagehide',()=>{if(state!=='idle'||handsFree)stop()});
+for(const b of document.querySelectorAll('[data-page]'))b.addEventListener('click',()=>{if(microphoneActive()&&b.dataset.page!=='companion')stop()});
+document.addEventListener('keydown',e=>{if(e.defaultPrevented||e.isComposing)return;if(e.key==='Escape'&&(state!=='idle'||handsFree)){e.preventDefault();stop();}});
+let presentationChannel=null,presentationTimer=null,presentationNative=false,presentationRevision=0;
+function closePresentation(){presentationRevision++;clearInterval(presentationTimer);presentationTimer=null;presentationChannel?.close();presentationChannel=null;if(presentationNative)window.pywebview?.api?.close_character?.().catch(()=>{});presentationNative=false;$('presentationOpen').setAttribute('aria-pressed','false');$('presentationOpen').textContent='Character view';$('presentationOpen').disabled=false}
+$('presentationOpen').addEventListener('click',async()=>{
+  if(presentationChannel){closePresentation();return}
+  if(!token){error('Open the authorized companion first.');return}
+  const revision=++presentationRevision;
+  try{const key=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');presentationChannel=new BroadcastChannel('op-character-'+key);const api=window.pywebview?.api;if(api?.open_character){$('presentationOpen').disabled=true;presentationNative=true;const result=await api.open_character(key);if(revision!==presentationRevision){await api.close_character();return}if(!result?.opened)throw Error('Native character window could not open.');}else window.open('/assets/presence.html#'+key,'_blank','noopener,noreferrer');presentationTimer=setInterval(publishPresentation,100);publishPresentation();$('presentationOpen').setAttribute('aria-pressed','true');$('presentationOpen').textContent='End character view';$('presentationOpen').disabled=false;}
+  catch{closePresentation();error('Character view is unavailable. Try the browser launcher instead.');$('studioFeedback').textContent='Character view could not open. Try browser mode.'}
+});
+window.addEventListener('pagehide',closePresentation);
+let samples=new Uint8Array(256), openness=0;
+function publishPresentation(){
+  if(!presentationChannel)return;
+  const visualState=state==='idle'&&meetingState==='speaking'?'meeting-speaking':state;
+  try{presentationChannel.postMessage(presentationFrame({character:config.character,name:$('name').value,accent:$('accent').value,state:visualState,mouth:openness,pose:mouthPose,reduced:$('reduceMotion').checked}));}catch{closePresentation()}
+}
+function animate(){
+  let target=0;mouthPose=null;
+  if(analyser&&state==='speaking'){
+    analyser.getByteTimeDomainData(samples);let total=0;for(const v of samples)total+=((v-128)/128)**2;target=Math.min(1,Math.sqrt(total/samples.length)*5);
+    if(timedSpeech&&timedSpeech.player===source&&audioContext){
+      mouthPose=visemeAt(timedSpeech.timeline,(audioContext.currentTime-timedSpeech.start)*1000);
+      if(mouthPose==='closed')target=0;else if(mouthPose==='open')target=.65+.35*target;else if(mouthPose==='round')target=.35+.45*target;else if(mouthPose==='wide')target=.2+.4*target;else if(mouthPose==='teeth')target=.1+.2*target;
+    }
+  }
+  const expression=state==='idle'?previewExpression:'neutral';if(expression==='surprised')target=.7;
+  openness+=(target-openness)*(mouthPose==='closed'?.65:.32);
+  const path=expression==='happy'?'M162 182 Q180 205 198 182':mouthPath(openness,mouthPose);
+  $('mouth')?.setAttribute('d',path);$('mouth')?.setAttribute('fill',openness>.07?(config.character==='miso'?'#4d3833':config.character==='sage'?'#6a343b':'var(--accent)'):'none');
+  $('stage').dataset.viseme=mouthPose||'amplitude';
+  const visualState=['listening','thinking'].includes(expression)?expression:state;
+  vrm?.update(visualState,openness,$('reduceMotion').checked,expression,mouthPose);requestAnimationFrame(animate);
+}animate();
+let avatarEpoch=0, importedAvatar=false;
+async function importAvatar(file){const revision=++avatarEpoch;if(!file)return;if(file.size>50*1024*1024){$('vrmStatus').textContent='Model exceeds 50 MB.';return}try{const mod=await import('/assets/vendor/vrm.js');const candidate=await mod.loadAvatar(file,$('avatarMount'));if(revision!==avatarEpoch){candidate.dispose();return}vrm?.dispose();vrm=candidate;importedAvatar=true;if(cameraJob)void stopAvatarCamera('Imported avatars are not supported by camera output.');$('character').setAttribute('hidden','');$('vrmStatus').textContent='Character loaded. Return to Companion to see it.'}catch(e){$('vrmStatus').textContent='Could not load VRM. Install optional renderer or check model compatibility.'}}
+$('vrmFile').addEventListener('change',()=>importAvatar($('vrmFile').files[0]));
+async function selectAster(){const revision=++avatarEpoch;$('vrmStatus').textContent='Loading the bundled 3D character…';try{const r=await fetch('/assets/characters/aster.vrm');if(!r.ok)throw Error('Bundled character is unavailable.');const candidate=await loadAster(await r.blob(),$('avatarMount'));if(revision!==avatarEpoch){candidate.dispose();return}vrm?.dispose();vrm=candidate;importedAvatar=false;config.character='aster';$('character').setAttribute('hidden','');$('stage').dataset.character='aster';for(const b of document.querySelectorAll('[data-avatar]'))b.setAttribute('aria-pressed','false');$('asterAvatar').setAttribute('aria-pressed','true');$('vrmStatus').textContent='Aster loaded with the built-in 3D renderer. Preview it here or return to Companion.';save()}catch(e){if(revision===avatarEpoch)$('vrmStatus').textContent=e.message}}
+$('asterAvatar').addEventListener('click',selectAster);
+const originalCharacter=$('character').innerHTML;
+// Avatar camera is independent of microphone, meeting bot and desktop capture.
+let cameraJob=null;
+function cameraControls(active){
+  $('startCamera').disabled=active;$('stopCamera').disabled=!active;$('cameraStopGlobal').hidden=!active;
+}
+async function stopAvatarCamera(message='Camera stopped.'){
+  const job=cameraJob;if(!job)return;
+  cameraJob=null;clearTimeout(job.timer);job.abort.abort();job.renderer?.dispose();cameraControls(false);
+  $('cameraStatus').textContent=job.sid?'Stopping camera…':message;
+  if(job.sid){try{const r=await fetch('/api/camera/stop',{method:'POST',headers:{...headers(),'x-op-camera':job.sid},keepalive:true});if(!r.ok)throw Error('Stop not confirmed.');const d=await r.json();if(!cameraJob)$('cameraStatus').textContent=d.state==='idle'?message:(d.message||'Stop not confirmed. Check the virtual camera.');}catch{if(!cameraJob)$('cameraStatus').textContent='Frame transmission stopped; driver closure not confirmed. Check the virtual camera or restart OpenPresence.';}}
+}
+async function cameraTick(job){
+  if(cameraJob!==job)return;
+  try{
+    if(importedAvatar)throw Error('Choose a bundled avatar for camera output.');
+    const frame=presentationFrame({character:config.character,name:$('name').value,accent:$('accent').value,state:state==='idle'&&meetingState==='speaking'?'meeting-speaking':state,mouth:openness,pose:mouthPose,reduced:$('reduceMotion').checked});
+    const pixels=await job.renderer.render(frame);if(cameraJob!==job)return;
+    const r=await fetch('/api/camera/frame',{method:'POST',headers:{'Content-Type':'application/octet-stream','x-op-token':token,'x-op-camera':job.sid},body:pixels,signal:job.abort.signal});
+    if(!r.ok)throw Error('Avatar camera stopped accepting frames. Check the driver and restart camera output.');
+    if(cameraJob===job)job.timer=setTimeout(()=>cameraTick(job),100);
+  }catch(e){if(cameraJob===job)await stopAvatarCamera(e.message);}
+}
+$('startCamera').addEventListener('click',async()=>{
+  if(cameraJob||!token)return;
+  if(importedAvatar){$('cameraStatus').textContent='Choose a bundled avatar for camera output.';return;}
+  if(!confirm('Start an AI-labelled avatar video on this computer’s virtual camera? Other apps that select this camera can see the character. No desktop, microphone or chat is captured.'))return;
+  const job={abort:new AbortController(),sid:null,renderer:null,timer:null};cameraJob=job;cameraControls(true);$('cameraStatus').textContent='Starting the virtual camera…';
+  try{
+    const r=await fetch('/api/camera/start',{method:'POST',headers:headers(),body:JSON.stringify({consent:true}),signal:job.abort.signal});
+    const d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'Virtual camera unavailable.');
+    if(cameraJob!==job){if(d.session)void fetch('/api/camera/stop',{method:'POST',headers:{...headers(),'x-op-camera':d.session}}).catch(()=>{});return;}
+    if(typeof d.session==='string')job.sid=d.session;
+    if(!job.sid||d.width!==640||d.height!==360)throw Error('Unexpected virtual camera response.');
+    job.renderer=new CameraRenderer({original:originalCharacter,characters,loadAster,width:d.width,height:d.height});
+    $('cameraStatus').textContent=`Avatar video active on ${d.device||'the virtual camera'}. Choose this camera in your own meeting application. Audio is not routed.`;void cameraTick(job);
+  }catch(e){if(cameraJob===job)await stopAvatarCamera(e.message);}
+});
+$('stopCamera').addEventListener('click',()=>void stopAvatarCamera());$('cameraStopGlobal').addEventListener('click',()=>void stopAvatarCamera());
+window.addEventListener('pagehide',()=>void stopAvatarCamera());
+
+function chooseCharacter(name){if(name==='aster'){selectAster();return}avatarEpoch++;importedAvatar=false;$('asterAvatar').setAttribute('aria-pressed','false');vrm?.dispose();vrm=null;$('character').removeAttribute('hidden');$('character').innerHTML=characters[name]||originalCharacter;$('stage').dataset.character=name;config.character=name;$('vrmFile').value='';$('vrmStatus').textContent='Bundled character active.';for(const b of document.querySelectorAll('[data-avatar]'))b.setAttribute('aria-pressed',String(b.dataset.avatar===name));save()}
+for(const b of document.querySelectorAll('[data-avatar]'))b.addEventListener('click',()=>chooseCharacter(b.dataset.avatar));
+$('resetAvatar').addEventListener('click',()=>chooseCharacter(config.character||'nova'));chooseCharacter(['nova','orbit','miso','aster','sage'].includes(config.character)?config.character:'nova');
+init().then(()=>{refreshMeeting();loadProfiles();meetingPoll=setInterval(refreshMeeting,2500)});
+
+let meetingBusy=false, meetingState='idle', meetingPoll=null, meetingEpoch=0, meetingRefresh=0, meetingMuted=false, leaveUnconfirmed=false;
+let assistCursor=null, assistBusy=false, assistRevision=0;
+let transcriptBusy=false,transcriptRevision=0,transcriptExcerpt='';
+function clearTranscript(){transcriptRevision++;transcriptExcerpt='';$('liveTranscript').checked=false;$('meetingTranscript').textContent='No transcript loaded.';$('transcriptStatus').textContent='';$('downloadTranscript').disabled=true;clearParticipants();}
+function clearParticipants(){$('participantsList').replaceChildren();$('participantsList').hidden=true;$('participantsStatus').textContent='No participant list loaded.';}
+function showTranscript(text){transcriptExcerpt=typeof text==='string'?text:'';const view=$('meetingTranscript');if(view.textContent!==transcriptExcerpt)view.textContent=transcriptExcerpt||'No speech transcribed yet.';$('downloadTranscript').disabled=!transcriptExcerpt;$('transcriptStatus').textContent='Updated '+new Date().toLocaleTimeString();}
+async function pollTranscript(){if(transcriptBusy||assistBusy||meetingBusy||meetingState!=='connected'||!$('liveTranscript').checked||$('meetings').hidden||document.hidden)return;const run=meetingEpoch,revision=transcriptRevision;transcriptBusy=true;try{const d=await requestMeeting('transcript');if(run===meetingEpoch&&revision===transcriptRevision&&$('liveTranscript').checked)showTranscript(d.text);}catch(e){if(run===meetingEpoch&&revision===transcriptRevision){$('liveTranscript').checked=false;$('transcriptStatus').textContent='Automatic refresh stopped: '+e.message;}}finally{transcriptBusy=false;if(run===meetingEpoch&&revision===transcriptRevision)void pollAssist();}}
+$('liveTranscript').addEventListener('change',()=>{transcriptRevision++;if($('liveTranscript').checked)void pollTranscript();else $('transcriptStatus').textContent='Automatic refresh paused.';});
+$('downloadTranscript').addEventListener('click',()=>{if(!transcriptExcerpt||!confirm('Download this recent transcript excerpt? The text file is not encrypted. Keep it private and respect participant permission.'))return;const url=URL.createObjectURL(new Blob([transcriptExcerpt+'\n'],{type:'text/plain;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download='OpenPresence-recent-transcript.txt';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+function resetAssist(){assistRevision++;assistCursor=null;$('meetingAssist').checked=false;$('assistStatus').textContent='Off. Drafts never speak automatically or include private documents.';}
+$('meetingAssist').addEventListener('change',()=>{assistRevision++;assistCursor=null;$('assistStatus').textContent=$('meetingAssist').checked?'Watching for new questions addressed directly to the agent.':'Off. Drafts never speak automatically or include private documents.';});
+async function pollAssist(){if(!$('meetingAssist').checked||assistBusy||meetingBusy||meetingState!=='connected')return;if($('meetingReply').value.trim()){assistCursor=null;return;}const run=meetingEpoch, revision=assistRevision;const endpoint=$('endpoint').value;const model=$('model').value;const provider=$('provider').value;assistBusy=true;try{const d=await requestMeeting('assist','POST',{cursor:assistCursor,endpoint,model,provider});if(run!==meetingEpoch||revision!==assistRevision||!$('meetingAssist').checked)return;assistCursor=d.cursor;if(d.text&&!$('meetingReply').value.trim()&&!meetingBusy){$('meetingQuestion').value=d.question;$('meetingReply').value=d.text;$('meetingSources').textContent='Local draft from meeting transcript only.';$('assistStatus').textContent='Draft ready. Review before speaking or sending.';}}catch(e){if(run===meetingEpoch&&revision===assistRevision){resetAssist();$('assistStatus').textContent='Drafting stopped: '+e.message;}}finally{assistBusy=false;}}
+
+async function requestMeeting(path,method='GET',body){const r=await fetch('/api/meetings/'+path,{method,headers:headers(),...(body?{body:JSON.stringify(body)}:{})});const data=await r.json();if(!r.ok)throw Error(typeof data.detail==='string'?data.detail:'Meeting request failed.');return data}
+function meetingError(message){$('meetingError').textContent=message||'';$('meetingError').hidden=!message}
+function meetingControls(){const active=['connected','speaking'].includes(meetingState);$('joinMeeting').disabled=benchmarkBusy||modelPullController!==null||meetingBusy||leaveUnconfirmed||!token||!['idle','error'].includes(meetingState)||!$('meetingConsent').checked||!$('meetingUrl').value.trim();$('leaveMeeting').disabled=!token||['idle','error'].includes(meetingState);for(const id of ['draftMeeting','speakMeeting','readTranscript','readParticipants','muteMeeting','sendMeetingChat'])$(id).disabled=!active||meetingBusy;$('speakMeeting').disabled=!active||meetingBusy||meetingMuted;$('meetingAssist').disabled=!active;$('liveTranscript').disabled=!active;$('downloadTranscript').disabled=!active||!transcriptExcerpt;$('delegatePair').disabled=meetingState!=='connected'||delegateBusy;$('delegateRevoke').disabled=!active||delegateBusy||!delegatePaired;$('muteMeeting').setAttribute('aria-pressed',String(meetingMuted));$('muteMeeting').textContent=meetingMuted?'Unmute agent':'Mute agent';}
+async function refreshMeeting(){if(!token)return;const revision=++meetingRefresh, run=meetingEpoch;try{const m=await requestMeeting('status');if(revision!==meetingRefresh||run!==meetingEpoch)return;meetingState=m.state;meetingMuted=!!m.muted;leaveUnconfirmed=!!m.leave_unconfirmed;$('meetingStatus').textContent=m.error||`${m.client_mode==='builtin-http'?'Built-in meeting client':m.client_installed?'Meeting client ready':'Meeting client unavailable'} · ${m.provider?m.provider+' · ':''}${m.state==='connected'?'engine reports joined':m.state}`;meetingControls();if(m.state==='connected'){void pollTranscript();if(!transcriptBusy)void pollAssist();}if(['connected','speaking'].includes(m.state))void refreshDelegation();else{clearDelegationView();if(['idle','error'].includes(m.state))clearTranscript();}}catch(e){meetingError(e.message)}}
+async function meetingAction(fn){if(meetingBusy||privacyBusy)return;const run=meetingEpoch;meetingBusy=true;meetingControls();meetingError('');try{await fn(()=>run===meetingEpoch)}catch(e){if(run===meetingEpoch)meetingError(e.message)}finally{meetingBusy=false;await refreshMeeting();meetingControls()}}
+$('meetingUrl').addEventListener('input',meetingControls);$('meetingConsent').addEventListener('change',meetingControls);
+$('joinMeeting').addEventListener('click',()=>meetingAction(async current=>{if(benchmarkBusy||modelPullController)throw Error('Finish the local model test or download first.');if(state!=='idle'||handsFree)stop();await requestMeeting('join','POST',{url:$('meetingUrl').value.trim(),name:$('name').value||'Nova',consent:$('meetingConsent').checked,passcode:$('meetingPasscode').value||null});if(!current())return;resetAssist();$('meetingPasscode').value='';$('meetingActionStatus').textContent='';$('meetingReply').value='';$('meetingSources').textContent='';clearTranscript();clearDelegationView()}));
+$('leaveMeeting').addEventListener('click',async()=>{meetingEpoch++;resetAssist();meetingState='disconnecting';meetingControls();try{await requestMeeting('leave','POST');clearTranscript();$('meetingReply').value='';$('meetingSources').textContent='';$('meetingActionStatus').textContent='';$('meetingPasscode').value='';clearDelegationView()}catch(e){meetingError(e.message)}finally{await refreshMeeting()}});
+$('readTranscript').addEventListener('click',()=>meetingAction(async current=>{const revision=++transcriptRevision;const d=await requestMeeting('transcript');if(current()&&revision===transcriptRevision)showTranscript(d.text)}));
+$('readParticipants').addEventListener('click',()=>meetingAction(async current=>{const d=await requestMeeting('participants');if(!current())return;if(!Array.isArray(d.names)||d.names.some(name=>typeof name!=='string'))throw Error('Unexpected participant list.');const list=$('participantsList');list.replaceChildren(...d.names.map(name=>{const li=document.createElement('li');li.textContent=name;return li}));list.hidden=!d.names.length;$('participantsStatus').textContent=d.names.length?`${d.names.length} reported participants. Refresh for current information.`:'The engine reported no participants.';}));
+$('draftMeeting').addEventListener('click',()=>meetingAction(async current=>{const question=$('meetingQuestion').value.trim();if(!question)throw Error('Enter a question first.');const external=!['127.0.0.1','localhost','[::1]'].includes(new URL($('endpoint').value).hostname);if(external&&!confirm('Send meeting transcript to the configured external model?'))return;const useKnowledge=$('meetingKnowledge').checked;if(external&&useKnowledge&&!confirm('Also send relevant private knowledge excerpts to this external model?'))return;const d=await requestMeeting('draft','POST',{question,allow_external_transcript:external,agent_id:activeAgent,use_knowledge:useKnowledge,knowledge_mode:$('knowledgeMode').value,allow_external_knowledge:external&&useKnowledge,provider:$('provider').value,endpoint:$('endpoint').value,model:$('model').value,key:credential(),messages:[{role:'user',content:question}]});if(!current())return;$('meetingReply').value=d.text;$('meetingSources').textContent=d.sources?.length?'Private references used: '+d.sources.map(x=>x.title).join(', ')+'. Review before speaking.':''}));
+$('speakMeeting').addEventListener('click',()=>meetingAction(async current=>{const text=$('meetingReply').value.trim();if(!text)throw Error('Review or enter a reply first.');const result=await requestMeeting('speak','POST',{text});if(current()){if(result.interrupted){$('meetingActionStatus').textContent='Speech was interrupted. Review the reply before speaking again.'}else{$('meetingReply').value='';$('meetingActionStatus').textContent='Speech command completed. Check the meeting to confirm.'}}}));
+
+$('diagnose').addEventListener('click',async()=>{const el=$('diagnose');el.disabled=true;$('diagnosticText').textContent='Checking local hardware and runtimes…';try{const r=await fetch('/api/diagnostics',{headers:headers()});if(!r.ok)throw Error('Could not check local capabilities');const d=await r.json();$('diagnosticText').textContent=`${d.os} · ${d.gpus.map(g=>g.name+' ('+Math.round(g.vram_mib/1024)+' GB)').join(', ')||'No NVIDIA GPU reported'} · Ollama ${d.ollama_running?'running':'not detected'} · 3D renderer ${d.vrm_renderer?'installed':'optional'} · Meeting client ${d.meeting_client?'installed':'optional'}. Suggested model: ${d.recommended_model}.`;const list=$('availableModels');list.replaceChildren(new Option('Choose an installed Ollama model',''));for(const m of d.models)list.append(new Option(m,m));list.hidden=!d.models.length}catch(e){$('diagnosticText').textContent=e.message}finally{el.disabled=false}});
+$('availableModels').addEventListener('change',()=>{if(!$('availableModels').value)return;$('provider').value='ollama';$('endpoint').value='http://127.0.0.1:11434';$('model').value=$('availableModels').value;save()});
+
+// Synthetic local model check, no private prompt or credentials.
+let benchmarkBusy=false;
+$('benchmarkModel').addEventListener('click',async()=>{
+  if(benchmarkBusy||!token)return;
+  const status=$('benchmarkStatus'),result=$('benchmarkResult');
+  if(state!=='idle'||handsFree||!['idle','error'].includes(meetingState)||leaveUnconfirmed||modelPullController){status.textContent='Finish the conversation, model download or meeting first.';return;}
+  const endpoint=$('endpoint').value.trim(),model=$('model').value.trim(),provider=$('provider').value;
+  try{if(!['localhost','127.0.0.1','[::1]'].includes(new URL(endpoint).hostname))throw Error('This test runs on local endpoints only.');}catch(e){status.textContent=e.message;return;}
+  if(!confirm(`Run a synthetic test on ${model}? It may load the model and use CPU or GPU resources.`))return;
+  benchmarkBusy=true;meetingControls();$('benchmarkModel').disabled=true;result.hidden=true;status.textContent='Waiting for the local model…';
+  try{const r=await fetch('/api/models/benchmark',{method:'POST',headers:headers(),body:JSON.stringify({provider,endpoint,model,consent:true})});const d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'Local inference test failed.');if(!['first_text_ms','total_ms','characters_per_second'].every(k=>Number.isFinite(d[k])&&d[k]>=0))throw Error('Invalid benchmark result.');$('benchmarkFirst').textContent=(d.first_text_ms/1000).toFixed(2)+' s';$('benchmarkTotal').textContent=(d.total_ms/1000).toFixed(2)+' s';$('benchmarkRate').textContent=String(d.characters_per_second);result.hidden=false;status.textContent=`${d.model} · ${d.characters} response characters. One run, including loading and streaming; not tokens per second.`;}
+  catch(e){status.textContent=e.message;}
+  finally{benchmarkBusy=false;$('benchmarkModel').disabled=false;meetingControls();}
+});
+
+// Explicit local model onboarding. Progress is for the current layer, not a fake total.
+let modelPullController=null;
+$('pullModel').addEventListener('click',async()=>{
+  if(modelPullController||benchmarkBusy||!token)return;
+  if(state!=='idle'||!['idle','error'].includes(meetingState)){ $('pullStatus').textContent='Finish the conversation or leave the meeting before downloading a model.';return; }
+  const model=$('downloadModel').value;
+  if(!confirm(`Download ${model} through your local Ollama installation? This uses internet bandwidth and disk space.`))return;
+  const job=new AbortController();modelPullController=job;meetingControls();
+  const progress=$('pullProgress'),status=$('pullStatus');
+  $('pullModel').disabled=true;$('downloadModel').disabled=true;$('cancelPull').disabled=false;
+  progress.hidden=false;progress.removeAttribute('value');status.textContent='Contacting local Ollama…';
+  let completed=false;
+  try{
+    const response=await fetch('/api/models/pull',{method:'POST',headers:headers(),body:JSON.stringify({model,consent:true}),signal:job.signal});
+    if(!response.ok)throw Error('Download request failed. Check the local runtime.');
+    const reader=response.body.getReader(),decoder=new TextDecoder();let pending='';
+    const handle=line=>{
+      if(!line.trim())return;
+      const event=JSON.parse(line);
+      if(event.error)throw Error(event.error);
+      if(event.done){completed=true;progress.value=100;return;}
+      if(event.status)status.textContent=event.status;
+      if(Number.isFinite(event.total)&&event.total>0&&Number.isFinite(event.completed)){
+        progress.value=Math.max(0,Math.min(100,100*event.completed/event.total));
+        status.textContent=`Downloading current layer: ${Math.floor(progress.value)}%`;
+      }else progress.removeAttribute('value');
+    };
+    while(true){const {value,done}=await reader.read();if(done)break;if(job.signal.aborted)return;pending+=decoder.decode(value,{stream:true});const lines=pending.split('\n');pending=lines.pop();for(const line of lines)handle(line);}
+    pending+=decoder.decode();if(pending.trim())handle(pending);
+    if(job.signal.aborted)return;
+    if(!completed)throw Error('Download was not confirmed. Check installed models.');
+    status.textContent=`${model} downloaded. Select it from installed models or enable semantic search in AI engine settings.`;
+    $('diagnose').click();
+  }catch(e){if(!job.signal.aborted)status.textContent=e.message;}
+  finally{if(modelPullController===job){modelPullController=null;meetingControls();$('pullModel').disabled=false;$('downloadModel').disabled=false;$('cancelPull').disabled=true;if(!completed)progress.hidden=true;}}
+});
+$('cancelPull').addEventListener('click',()=>{
+  if(!modelPullController)return;
+  modelPullController.abort();$('pullStatus').textContent='Stopped tracking. Ollama may continue downloading in the background; check installed models before retrying.';
+});
+
+
+// Local profiles and per-agent knowledge. No credentials or transcripts are stored here.
+let activeAgent='default', profiles=[], profileBusy=false, documentBusy=false;
+async function libraryRequest(path,method='GET',body){const r=await fetch('/api/agents'+path,{method,headers:headers(),...(body?{body:JSON.stringify(body)}:{})});const data=await r.json();if(!r.ok)throw Error(typeof data.detail==='string'?data.detail:'Library request failed.');return data}
+function profileFields(){return {name:$('name').value.trim()||'Nova',personality:$('personality').value,avatar:['nova','orbit','miso','aster','sage'].includes(config.character)?config.character:'nova',accent:$('accent').value}}
+function profileMessage(t){$('profileStatus').textContent=t}
+function knowledgeMessage(t){$('knowledgeStatus').textContent=t}
+let indexRequest=0;
+async function refreshSemanticIndex(){
+  if(!token)return;
+  const agent=activeAgent,request=++indexRequest;
+  try{
+    const d=await libraryRequest('/'+agent+'/semantic-index');
+    if(agent!==activeAgent||request!==indexRequest)return;
+    if(!Number.isInteger(d.cached_passages)||!Number.isInteger(d.total_passages))throw Error('Index status unavailable.');
+    $('indexStatus').textContent=d.total_passages>d.limit?`Library has ${d.total_passages} passages; semantic search supports up to ${d.limit}. Use keyword search or split the library.`:`${d.cached_passages} of ${d.total_passages} document passages cached. Model compatibility is checked on the next search.`;
+    $('clearIndex').disabled=!d.cached_passages;
+  }catch(e){if(agent===activeAgent&&request===indexRequest){$('indexStatus').textContent='Index status unavailable. Refresh to retry.';$('clearIndex').disabled=true;}}
+}
+$('refreshIndex').addEventListener('click',refreshSemanticIndex);
+$('clearIndex').addEventListener('click',()=>documentAction(async()=>{
+  if(!confirm('Clear this agent’s cached document vectors? The original documents will stay in the library.'))return;
+  await libraryRequest('/'+activeAgent+'/semantic-index','DELETE');await refreshSemanticIndex();knowledgeMessage('Cached vectors cleared.');
+}));
+
+// Backups are encrypted on the local backend. Passwords never enter config or storage.
+let privacyBusy=false,privacyLoaded=false,privacyRevision=0;
+const privacyButtons=['saveRetention','exportBackup','restoreBackup','eraseAgentData'];
+function privacyControls(){for(const id of privacyButtons)$(id).disabled=privacyBusy||!privacyLoaded;}
+function privacyMessage(text){$('privacyStatus').textContent=text;}
+async function loadPrivacy(){
+  if(!token||!$('privacyPanel').open)return;
+  const agent=activeAgent,revision=++privacyRevision;privacyLoaded=false;privacyControls();
+  try{const p=await libraryRequest('/'+agent+'/privacy');if(agent!==activeAgent||revision!==privacyRevision)return;if(![0,7,30,90].includes(p.chat_retention_days))throw Error('Privacy policy unavailable.');$('chatRetention').value=String(p.chat_retention_days);privacyLoaded=true;privacyMessage('');}
+  catch(e){if(revision===privacyRevision)privacyMessage(e.message);}
+  finally{if(revision===privacyRevision)privacyControls();}
+}
+$('privacyPanel').addEventListener('toggle',()=>{if($('privacyPanel').open)void loadPrivacy();else{$('backupPassword').value='';$('restoreFile').value='';privacyLoaded=false;privacyRevision++;privacyControls();}});
+async function privacyAction(fn){
+  if(privacyBusy||!privacyLoaded||profileBusy||memoryBusy||documentBusy||!token)return;
+  if(state!=='idle'||meetingBusy||!['idle','error'].includes(meetingState)||leaveUnconfirmed){privacyMessage('Stop the conversation and confirm departure from any meeting first.');return;}
+  privacyBusy=true;privacyControls();const agent=activeAgent;
+  try{await fn(agent);}catch(e){privacyMessage(e.message||'Local privacy operation failed.');}
+  finally{privacyBusy=false;privacyControls();}
+}
+function takeBackupPassword(){const value=$('backupPassword').value;$('backupPassword').value='';if(value.length<12||value.length>256)throw Error('Use a backup password of 12–256 characters.');return value;}
+$('saveRetention').addEventListener('click',()=>privacyAction(async agent=>{
+  const days=Number($('chatRetention').value);if(days&&!confirm('Apply this policy? Older saved chats for this agent may be deleted immediately.'))return;
+  await libraryRequest('/'+agent+'/privacy','PUT',{chat_retention_days:days});privacyMessage('Retention policy saved.');
+}));
+$('exportBackup').addEventListener('click',()=>privacyAction(async agent=>{
+  const password=takeBackupPassword();privacyMessage('Encrypting the backup locally…');
+  const r=await fetch('/api/agents/'+agent+'/backup',{method:'POST',headers:headers(),body:JSON.stringify({password})});
+  if(!r.ok){const data=await r.json();throw Error(typeof data.detail==='string'?data.detail:'Backup failed.');}
+  const blob=await r.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='OpenPresence-'+agent.slice(0,12)+'.opbackup';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);privacyMessage('Encrypted backup prepared for download. Keep its password separately.');
+}));
+$('restoreBackup').addEventListener('click',()=>privacyAction(async()=>{
+  const f=$('restoreFile').files[0];if(!f||f.size>32*1024*1024)throw Error('Choose an OpenPresence backup under 32 MB.');
+  const password=takeBackupPassword(),data=new FormData();data.append('backup',f);data.append('password',password);privacyMessage('Opening backup locally…');
+  const r=await fetch('/api/agents/restore',{method:'POST',headers:{'x-op-token':token},body:data});const p=await r.json();if(!r.ok)throw Error(typeof p.detail==='string'?p.detail:'Restore failed.');
+  profiles.push(p);applyProfile(p);await loadDocuments();await loadPrivacy();privacyMessage('Backup restored as a new agent. Your previous agents are unchanged.');
+}));
+$('eraseAgentData').addEventListener('click',()=>privacyAction(async agent=>{
+  if(!confirm('Permanently remove this agent’s saved chat, documents and cached vectors? This does not erase exported copies.'))return;
+  await libraryRequest('/'+agent+'/erase','POST',{confirm:true});stop();history=[];restoredHistory=false;$('messages').replaceChildren();addMessage('assistant','Ready when you are.');$('documentTitle').value='';$('documentBody').value='';$('knowledgeFile').value='';await loadDocuments();$('memoryStatus').textContent='';privacyMessage('Saved data erased. The agent profile remains.');
+}));
+
+function renderProfiles(){const select=$('profileSelect');select.replaceChildren();for(const p of profiles)select.add(new Option(p.name,p.id));select.value=activeAgent;$('deleteProfile').disabled=activeAgent==='default';$('libraryAgent').textContent=profiles.find(p=>p.id===activeAgent)?.name||$('name').value}
+async function loadProfiles(){if(!token)return;try{const data=await libraryRequest('');if(!Array.isArray(data))throw Error('Local profiles unavailable.');profiles=data;let remembered=null;try{remembered=localStorage.getItem('op.agent')}catch{}activeAgent=profiles.some(p=>p.id===remembered)?remembered:'default';if(!remembered&&hadLegacyConfig){const current=profileFields();if(profiles.length===1&&profiles[0].name==='Nova')profiles[0]=await libraryRequest('/default','PUT',current)}renderProfiles();const p=profiles.find(p=>p.id===activeAgent);if(p)applyProfile(p,false);profileMessage('Saved locally on this computer.');await loadDocuments()}catch(e){profileMessage(e.message)}}
+function applyAgentVoice(p,reset){
+  // Preserve an older installation's active default voice once, until explicitly saved.
+  const v=p.voice_settings||((!reset&&p.id==='default')?{...voiceOptions(),speak:$('speak').checked}:{voice_provider:'system',voice:'af_heart',rate:165,speak:true});
+  $('voiceProvider').value=v.voice_provider;$('neuralVoice').value=v.voice;$('speechRate').value=String(v.rate);$('speak').checked=v.speak;
+  $('agentVoiceStatus').textContent=p.voice_settings?`Saved voice for ${p.name}.`:'Voice not saved to this agent. Save to keep these choices.';
+}
+function applyProfile(p,reset=true){$('backupPassword').value='';$('restoreFile').value='';privacyRevision++;privacyLoaded=false;privacyControls();$('memoryStatus').textContent='';if(reset){stop();history=[];restoredHistory=false;$('messages').replaceChildren();$('documentTitle').value='';$('documentBody').value='';$('knowledgeFile').value='';$('documentList').replaceChildren();$('useKnowledge').checked=false;document.getElementById('meetingReply').value='';$('meetingSources').textContent='';$('meetingKnowledge').checked=false;clearTranscript()}activeAgent=p.id;$('name').value=p.name;if(reset)addMessage('assistant','Ready when you are.');$('personality').value=p.personality;$('accent').value=p.accent;applyAgentVoice(p,reset);chooseCharacter(p.avatar);save();try{localStorage.setItem('op.agent',activeAgent)}catch{}renderProfiles()}
+async function profileAction(fn){if(profileBusy||documentBusy||memoryBusy||privacyBusy||!token)return;if(state!=='idle'||meetingBusy||leaveUnconfirmed||!['idle','error'].includes(meetingState)){profileMessage('Stop the conversation or leave the meeting before changing agents.');return}profileBusy=true;try{await fn()}catch(e){profileMessage(e.message)}finally{profileBusy=false;renderProfiles()}}
+$('profileSelect').addEventListener('change',()=>{const target=$('profileSelect').value;renderProfiles();profileAction(async()=>{const p=profiles.find(x=>x.id===target);if(p){applyProfile(p);await loadDocuments();profileMessage('Switched to '+p.name+'.')}})});
+$('saveAgentVoice').addEventListener('click',()=>profileAction(async()=>{
+  const agent=activeAgent;
+  $('saveAgentVoice').disabled=true;
+  try{const voice=await libraryRequest('/'+agent+'/voice','PUT',{...voiceOptions(),speak:$('speak').checked});profiles=profiles.map(p=>p.id===agent?{...p,voice_settings:voice}:p);$('agentVoiceStatus').textContent=`Saved voice for ${profiles.find(p=>p.id===agent)?.name||'this agent'}.`;}
+  catch(e){$('agentVoiceStatus').textContent=e.message;}
+  finally{$('saveAgentVoice').disabled=false;}
+}));
+for(const id of ['voiceProvider','neuralVoice','speechRate','speak'])$(id).addEventListener('change',()=>{$('agentVoiceStatus').textContent='Voice changed. Save to keep these choices for this agent.';});
+$('saveProfile').addEventListener('click',()=>profileAction(async()=>{const p=await libraryRequest('/'+activeAgent,'PUT',profileFields());profiles=profiles.map(x=>x.id===p.id?p:x);profileMessage('Profile saved.');renderProfiles()}));
+$('newProfile').addEventListener('click',()=>profileAction(async()=>{const p=await libraryRequest('','POST',{name:'New companion',personality:'Warm, thoughtful and concise.',avatar:'nova',accent:'#a9f5c2'});profiles.push(p);applyProfile(p);await loadDocuments();profileMessage('New agent created. Customize and save its identity.')}));
+$('deleteProfile').addEventListener('click',()=>profileAction(async()=>{if(activeAgent==='default'||!confirm('Delete this agent, its saved chat and all its local knowledge?'))return;await libraryRequest('/'+activeAgent,'DELETE');profiles=profiles.filter(x=>x.id!==activeAgent);applyProfile(profiles.find(x=>x.id==='default'));await loadDocuments();profileMessage('Agent deleted.')}));
+async function loadDocuments(){const agent=activeAgent;try{const docs=await libraryRequest('/'+agent+'/documents');if(agent!==activeAgent)return;const list=$('documentList');list.replaceChildren();$('documentCount').textContent=docs.length+' document'+(docs.length===1?'':'s');if(!docs.length){const empty=document.createElement('p');empty.className='hint';empty.textContent='Your library is empty. Add something you want this agent to know.';list.append(empty)}for(const d of docs){const row=document.createElement('div');row.className='document-row';const title=document.createElement('div');const strong=document.createElement('strong');strong.textContent=d.title;const small=document.createElement('small');small.textContent=d.characters.toLocaleString()+' characters';title.append(strong,small);const del=document.createElement('button');del.className='quiet';del.textContent='Remove';del.addEventListener('click',()=>documentAction(async()=>{if(agent!==activeAgent||!confirm('Remove this document?'))return;await libraryRequest('/'+agent+'/documents/'+d.id,'DELETE');await loadDocuments();knowledgeMessage('Document removed.')}));row.append(title,del);list.append(row)}await refreshSemanticIndex();await loadPrivacy()}catch(e){if(agent===activeAgent)knowledgeMessage(e.message)}}
+async function documentAction(fn){if(documentBusy||profileBusy||privacyBusy||!token)return;documentBusy=true;$('addDocument').disabled=true;try{await fn()}catch(e){knowledgeMessage(e.message)}finally{documentBusy=false;$('addDocument').disabled=false}}
+$('knowledgeFile').addEventListener('change',async()=>{const f=$('knowledgeFile').files[0];if(!f||documentBusy||profileBusy)return;const agent=activeAgent;if(!/\.(txt|md|pdf|docx)$/i.test(f.name)||f.size>5000000){knowledgeMessage('Choose a TXT, Markdown, PDF or DOCX file under 5 MB.');return}await documentAction(async()=>{knowledgeMessage('Extracting text locally…');let text,title=f.name.slice(0,180);if(/\.(txt|md)$/i.test(f.name)){text=await f.text();if(text.length>200000)throw Error('Maximum 200,000 characters.')}else{const data=new FormData();data.append('document',f);const r=await fetch('/api/documents/preview',{method:'POST',headers:{'x-op-token':token},body:data});const d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'Could not extract document.');text=d.body;title=d.title}if(activeAgent!==agent)return;$('documentTitle').value=title;$('documentBody').value=text;knowledgeMessage('Review the extracted text, then add it to this agent.');})});
+$('addDocument').addEventListener('click',()=>documentAction(async()=>{const title=$('documentTitle').value.trim(),body=$('documentBody').value.trim();if(!title||!body)throw Error('Add a title and document text.');await libraryRequest('/'+activeAgent+'/documents','POST',{title,body});$('documentTitle').value='';$('documentBody').value='';$('knowledgeFile').value='';await loadDocuments();knowledgeMessage('Saved to this agent’s library.')}));
+function renderSources(answer,sources){const parent=answer.parentElement;parent.querySelector('.source-list')?.remove();const details=document.createElement('details');details.className='source-list';const summary=document.createElement('summary');summary.textContent='Retrieved references · '+sources.length;details.append(summary);for(const [i,s] of sources.entries()){const p=document.createElement('p');const title=document.createElement('strong');title.textContent=`[${i+1}] ${s.title}`;const excerpt=document.createElement('small');excerpt.textContent=s.excerpt;p.append(title,excerpt);details.append(p)}parent.append(details)}
+
+// Explicit snapshots: no implicit persistence or restore. Secrets and meeting transcripts are not included.
+let memoryBusy=false;
+async function memoryAction(fn){if(memoryBusy||profileBusy||privacyBusy||state!=='idle'||!token)return;memoryBusy=true;for(const id of ['saveChat','restoreChat','deleteChat'])$(id).disabled=true;try{await fn()}catch(e){$('memoryStatus').textContent=e.message}finally{memoryBusy=false;for(const id of ['saveChat','restoreChat','deleteChat'])$(id).disabled=false}}
+$('saveChat').addEventListener('click',()=>memoryAction(async()=>{if(!history.length)throw Error('Send a message and finish its reply before saving.');if(!confirm('Save this chat locally, replacing any previous saved chat for this agent? It is not encrypted.'))return;await libraryRequest('/'+activeAgent+'/conversation','PUT',{messages:history});$('memoryStatus').textContent='Chat saved on this computer.'}));
+$('restoreChat').addEventListener('click',()=>memoryAction(async()=>{if(history.length&&!confirm('Replace the current conversation with the saved chat?'))return;const data=await libraryRequest('/'+activeAgent+'/conversation');if(!data.messages.length)throw Error('No chat has been saved for this agent.');history=data.messages;lastDestination=null;restoredHistory=true;$('messages').replaceChildren();for(const m of history)addMessage(m.role,m.content);$('memoryStatus').textContent='Saved chat restored.'}));
+$('deleteChat').addEventListener('click',()=>memoryAction(async()=>{if(!confirm('Delete this agent’s saved chat? The current open conversation will remain.'))return;await libraryRequest('/'+activeAgent+'/conversation','DELETE');$('memoryStatus').textContent='Saved chat deleted.'}));
+function setTheme(theme){document.documentElement.dataset.theme=theme;$('themeToggle').textContent=theme==='light'?'Dark mode':'Light mode';try{localStorage.setItem('op.theme',theme)}catch{}}
+let theme='dark';try{if(localStorage.getItem('op.theme')==='light')theme='light'}catch{}setTheme(theme);$('themeToggle').addEventListener('click',()=>setTheme(document.documentElement.dataset.theme==='light'?'dark':'light'));
+$('speechRate').addEventListener('input',()=>{$('speechRateValue').textContent=$('speechRate').value});
+
+$('meetingHealth').addEventListener('click',async()=>{const b=$('meetingHealth');b.disabled=true;$('meetingHealthStatus').textContent='Checking local engine…';try{const d=await requestMeeting('health');$('meetingHealthStatus').textContent=!d.client_installed?'Install the optional meeting client first.':d.engine_healthy?'Local engine is responding. Live admission still depends on the host.':'Local engine is not responding. Start Meeting Engine and try again.'}catch(e){$('meetingHealthStatus').textContent=e.message}finally{b.disabled=false}});
+$('muteMeeting').addEventListener('click',()=>meetingAction(async current=>{const d=await requestMeeting('mute','POST',{muted:!meetingMuted});if(current()){$('meetingActionStatus').textContent=d.muted?'Agent muted.':'Agent unmuted.';meetingMuted=d.muted}}));
+$('sendMeetingChat').addEventListener('click',()=>meetingAction(async current=>{const text=$('meetingReply').value.trim();if(!text)throw Error('Review or enter a reply first.');if(!confirm('Send this exact text to the meeting chat?'))return;await requestMeeting('chat','POST',{text});if(current()){$('meetingReply').value='';$('meetingActionStatus').textContent='Chat command completed. Check the meeting to confirm.'}}));
+
+// Pairing tokens are memory-only. External proposals never execute meeting actions.
+let delegateBusy=false,delegatePaired=false,delegateProposal=null,delegateRevision=0,delegatePolling=false;
+async function delegateRequest(path,method='GET',body){const r=await fetch('/api/delegation/'+path,{method,headers:headers(),...(body?{body:JSON.stringify(body)}:{})});const d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'External agent request failed.');return d}
+function renderPairedAgents(agents){const root=$('delegateAgents'),existing=new Map([...root.children].map(row=>[row.dataset.id,row]));for(const agent of agents){let row=existing.get(agent.id);if(!row){row=document.createElement('div');row.className='paired-agent';row.dataset.id=agent.id;const info=document.createElement('span'),b=document.createElement('button');b.className='quiet';b.type='button';b.textContent='Revoke';b.setAttribute('aria-label',`Revoke ${agent.name}`);b.onclick=()=>delegateAction(async current=>{await delegateRequest('pair/'+encodeURIComponent(agent.id),'DELETE');if(current()){$('delegateToken').value='';$('delegateSecret').hidden=true}});row.append(info,b);root.append(row)}existing.delete(agent.id);const label=`${agent.name} — ${agent.share_transcript?'Transcript + drafts':'Drafts only'} · ${Math.ceil(agent.expires_in/60)} min`;if(row.firstChild.textContent!==label)row.firstChild.textContent=label;}for(const row of existing.values())row.remove()}
+function clearDelegationView(){delegateRevision++;delegatePaired=false;delegateProposal=null;$('delegateToken').value='';$('delegateSecret').hidden=true;$('delegateProposal').hidden=true;$('delegateDraft').textContent='';$('delegateAgents').replaceChildren();$('delegateSummary').textContent='Connect an external agent';$('delegateStatus').textContent='Join a meeting to pair an agent.';$('delegateRevoke').disabled=true;}
+async function refreshDelegation(){if(delegatePolling||delegateBusy)return;const run=meetingEpoch,revision=delegateRevision;delegatePolling=true;try{const d=await delegateRequest('inbox');if(run!==meetingEpoch||revision!==delegateRevision)return;delegatePaired=!!d.paired;delegateProposal=d.proposal||null;$('delegateStatus').textContent=d.paired?`${d.agents?.length||1} paired · ${d.pending_count||0} awaiting review`:'No external agent is paired.';renderPairedAgents(d.agents||[]);if(!d.paired){$('delegateSecret').hidden=true;$('delegateToken').value=''}$('delegateSummary').textContent=delegateProposal?'External agent — draft waiting':'Connect an external agent';$('delegateProposal').hidden=!delegateProposal;$('delegateDraft').textContent=delegateProposal?.text||'';$('delegateAuthor').textContent=delegateProposal?`From ${delegateProposal.agent_name||'External agent'} · ${d.pending_count||1} awaiting review`:'';}catch(e){if(run===meetingEpoch)$('delegateStatus').textContent=e.message}finally{delegatePolling=false;meetingControls()}}
+async function delegateAction(fn){if(delegateBusy||!['connected','speaking'].includes(meetingState))return;const run=meetingEpoch;delegateRevision++;delegateBusy=true;meetingControls();try{await fn(()=>run===meetingEpoch)}catch(e){if(run===meetingEpoch)$('delegateStatus').textContent=e.message}finally{delegateBusy=false;await refreshDelegation();meetingControls()}}
+$('delegatePair').addEventListener('click',()=>delegateAction(async current=>{const share=$('delegateTranscript').checked;if(!confirm(share?'Allow a trusted local client to read this meeting transcript and submit drafts? Only proceed with participant permission.':'Allow a trusted local client to submit drafts for review?'))return;const d=await delegateRequest('pair','POST',{share_transcript:share,name:$('delegateName').value.trim()||'External agent',add:true});if(!current())return;$('delegateName').value='';$('delegateToken').value=d.token;$('delegateSecret').hidden=false}));
+$('delegateRevoke').addEventListener('click',()=>delegateAction(async current=>{await delegateRequest('revoke','POST');if(current())clearDelegationView()}));
+$('delegateCopy').addEventListener('click',async()=>{const field=$('delegateToken');if(!field.value)return;try{await navigator.clipboard.writeText(field.value);$('delegateStatus').textContent='Pairing token copied.'}catch{field.focus();field.select();$('delegateStatus').textContent='Token selected. Press Ctrl+C to copy.'}});
+function reviewProposal(accept){return delegateAction(async current=>{const proposal=delegateProposal;if(!proposal)return;if(accept&&$('meetingReply').value.trim()&&!confirm('Replace the current review draft?'))return;await delegateRequest('resolve','POST',{id:proposal.id});if(!current())return;if(accept){$('meetingReply').value=proposal.text;$('meetingSources').textContent='External agent draft. Verify every claim before sharing.';$('meetingReply').focus()}})}
+$('delegateAccept').addEventListener('click',()=>reviewProposal(true));$('delegateReject').addEventListener('click',()=>reviewProposal(false));

@@ -1,0 +1,110 @@
+# OpenPresence · 0.12.0 developer preview
+
+A local-first animated personal AI companion. Real streaming provider adapters, OS speech, optional local neural voice and microphone transcription, original characters, agent-scoped knowledge, saved conversation snapshots, local hands-free voice turns, character-only presentation and experimental meeting assistance. No mandatory paid AI API or account. This is source software, not a certified production release.
+
+## Get started on Windows
+
+1. Extract the entire archive into a folder you own. Install Python 3.11 or 3.12 if needed (https://www.python.org/downloads/windows/).
+2. Double-click `Start OpenPresence.cmd`. First launch creates an isolated environment and installs core packages. Internet is required for package/model downloads. The app opens a browser unless the optional native host is installed. Keep the terminal open; Ctrl+C stops browser-mode service.
+3. For real AI answers, install and start [Ollama](https://ollama.com/download). Run `Setup Optional Features.cmd`, option 4, to download `qwen3:4b`. Select the model in AI Engine. A 4B quantized model is a starting suggestion for RTX 3060 Ti 8 GB, not a measured performance guarantee.
+4. Install optional features with the same setup menu: (1) local STT; (2) full VRM renderer; (3) optional meeting SDK client; (4) Ollama model; (5) PDF/DOCX extraction; (6) CPU neural voice; (7) native desktop host; (8) optional local semantic search model; (9) experimental local virtual camera dependencies. Restart after installation. Node.js is required for full VRM; Docker Desktop is separate for meetings; Kokoro may download weights and may require eSpeak NG on Windows; WebView2 is required by the native host. The native host is optional and still requires clean Windows verification.
+5. For an external HTTPS inference endpoint, use `Start with Remote Providers.cmd`. Compatible endpoints must implement streaming OpenAI-style chat completions; no implicit fallback. Use a trusted local tunnel for remote HTTP inference. API keys are held in the current browser session and not saved to disk. Do not expose local services publicly.
+
+`Build Windows Portable.cmd` builds the core executable on Windows. `Build Windows Installer.cmd` then uses Inno Setup 6 to produce a per-user installer with Start menu shortcut and optional desktop shortcut. The manual `.github/workflows/windows-preview.yml` is configured to build and smoke-test the portable and installed executable and check uninstall/data preservation. These workflows have **not run on Windows yet**. The source archive does not contain a prebuilt EXE or model engines. Code signing, dependency pinning, updates and clean-machine certification remain open.
+
+## Linux
+
+Python 3.11+ and eSpeak/eSpeak NG for OS voice. Run `./start.sh` or install `requirements.txt` into a virtual environment and run `python run.py`. `--native` selects an installed pywebview host; `--browser` forces browser; `--no-browser` runs service only. Loopback port 8765 by default; choose another with `--port`. Open the authorized URL through the launcher, rather than typing the bare local address. The random bootstrap capability is supplied in the URL fragment and retained for that tab; do not share it. Headless developers can set `OPENPRESENCE_BOOTSTRAP` to a random URL-safe secret of 32–128 characters before launch and pass it as `x-op-bootstrap` to `/api/session`; `/health` exposes no secret.
+
+## Personal agents
+
+Create, edit or switch a profile in Character Studio and save its identity. Preview the live character, expressions and voice without changing the actual conversation state. Knowledge accepts pasted notes, text/Markdown and optional PDF/DOCX extraction. Extracted text is previewed before save. Limits: 5 MB files, 100 PDF pages, 200,000 extracted characters. Scanned PDFs are not OCRed. Keyword retrieval is the default. Optional semantic retrieval uses the fixed local Ollama endpoint and `nomic-embed-text` (setup option 8 or `ollama pull nomic-embed-text`). It retrieves up to 128 passages with a bounded deadline and caches document embeddings locally by agent, passage content and verified model digest. Missing or changed passages are embedded as needed; query embeddings are not saved. If the digest cannot be verified, retrieval uses transient embeddings only. Larger libraries may need keyword search. Inspect or clear cached vectors in Knowledge → Semantic search index. Real model quality and speed are not benchmarked. Enable agent knowledge explicitly and review returned excerpts. External disclosure needs separate approval.
+
+Use the conversation menu to explicitly save, restore or delete one chat snapshot per agent. Snapshots and documents are not encrypted at rest; keys are not saved, and meeting transcripts are not automatically persisted. Deletion is not forensic erasure. Database: `%LOCALAPPDATA%/OpenPresence/library.sqlite3` (Windows) or `~/.local/share/OpenPresence/library.sqlite3` (Linux). Set `OPENPRESENCE_DB` to override. Voice provider, voice, speaking speed and speak-replies preference can be explicitly saved per agent in AI Engine. Model, inference destination and credentials remain app-wide/session-scoped.
+
+## Characters and speech
+
+Nova, Orbit, Miso and Sage are original vector characters; Sage is a stylized human illustration, not a realistic 3D model. Aster is an original procedural low-poly 3D character with a bundled Canvas2D mesh renderer; no third-party renderer required for this specific character. It has facial morphs and state-driven gestures. The optional Three-VRM renderer is needed for imported trusted self-contained VRM files; full runtime and official validation remain unverified. Mouth motion uses eSpeak phoneme timing when available, or audio amplitude as a fallback. The bundled asset can be regenerated via `python scripts/create_avatar.py`.
+
+System TTS is the default. Optional Kokoro produces local CPU-generated 24 kHz audio, with voice choices and adjustable speed. The adapter is fixture-tested; real neural weights and quality require local verification. Push-to-talk transcription uses optional faster-whisper. Use Find microphones to select an input device; unavailable selected devices are not silently replaced. When Speak replies is enabled, the app synthesizes completed phrases as text arrives instead of waiting for the full response, preserving speech order. Stop cancels queued audio and the current UI request. In Voice mode, Interrupt and listen cancels the current reply and begins a fresh microphone turn. **Voice mode** is opt-in and restricted to local inference endpoints: it detects sustained speech followed by silence, transcribes the recording, submits it, releases the microphone during the spoken reply by default, then listens again. Optional **Headphone interruption (experimental)** in AI Engine activates a separate local amplitude monitor during a reply and starts a new recording after sustained sound. Use headphones only; background sound and speaker echo can falsely interrupt, and the first syllable may be clipped. No audio is saved by the interruption monitor. The setting is off by default and session-only. Leaving the Companion page, hiding its tab, pressing Escape, stopping, or changing engine settings ends voice mode; manual recordings also stop on navigation/hide. This remains utterance-based STT with experimental amplitude-triggered interruption, not a full-duplex echo-cancelled voice engine; noisy-room/physical-device and actual model tests remain open.
+
+### Character view
+Click **Character view** from Companion to open a separate same-browser window containing only the bundled avatar, its name, state and local audio-driven mouth movement. It receives visual metadata over a randomly named BroadcastChannel, not transcripts, credentials or raw audio. End character view stops publishing; the receiver shows a disconnected status after a heartbeat timeout. The optional native host can open an always-on-top character window via a narrowly scoped local bridge (native behavior not yet verified). Use it as a manually shared window or as a source for an external virtual-camera tool such as OBS; the app does not install or control OBS, route audio to a meeting, or inject camera video into a Joinly bot. Use browser launch mode if the native WebView and external browser do not share their channel. Imported VRM models are not transferred; the view shows the bundled selection. Meeting speech has a status label but no fabricated lip-sync when its audio is unavailable locally.
+
+## Meetings — experimental, not certified live
+
+The UI recognizes Google Meet, Zoom and Microsoft Teams invite links. It uses a trusted local Joinly MCP engine (https://github.com/joinly-ai/joinly). Upstream advertises these platforms; this project has not completed live admission or provider compatibility tests.
+
+1. Install Docker Desktop and enable Linux containers. The built-in stateful HTTP client needs no extra package. Optional setup option 3 installs the SDK client, which takes precedence when available.
+2. Double-click `Start Meeting Engine.cmd`. The CPU image uses local Whisper/Kokoro, may be a large download and binds its unauthenticated MCP port 8000 to loopback only. Do not expose it publicly.
+3. Start a consented test meeting, paste the invite, enter passcode if needed, confirm consent and join. Confirm actual admission in the meeting app; engine status is not independent proof. Refresh transcript, draft and edit a reply, then explicitly approve speech or chat. Mute/unmute available. External transcript/knowledge disclosure is separately approved.
+4. Optional **Draft when addressed** uses a local inference endpoint only. It baselines existing speech, watches for new directly addressed questions (e.g. “Nova, what is the deadline?”), and prepares a draft. It excludes private library excerpts, cannot auto-speak, is not a speaker identity check, and can miss questions or respond to misleading transcript text. Review every reply. It does not run after the UI is closed.
+5. Leave via the app and verify the bot has left. If departure cannot be confirmed, stop the meeting engine (`Stop Meeting Engine.cmd`), verify the actual call, and restart OpenPresence. The app blocks joining another call until restart after unconfirmed departure.
+
+### Bring your own agent (local review bridge)
+
+In an authorized joined meeting, expand **Connect an external agent** and create a pairing token. Pair up to four named clients independently. Each can read status and submit one proposed reply at a time; transcript access is an additional, explicit choice requiring participant permission. The token expires after 30 minutes, is bound to the current meeting, and is revoked on leave or manual revoke; revoke one or all. Proposals queue for owner review. A draft must be moved into the review editor and separately approved to speak or send chat. It never automatically executes. Do not share pairing tokens publicly; trusted external clients may send granted content to their own model provider.
+
+Source installs can use the dependency-light stdio MCP adapter from the project directory with core dependencies; optional `--sdk` selects the original FastMCP adapter. Configure your MCP-compatible client to execute the virtual environment's Python with arguments `-m openpresence.mcp_bridge`, and set the environment variables:
+
+```
+OPENPRESENCE_DELEGATE_TOKEN=<token from the meeting UI>
+OPENPRESENCE_PORT=8765
+```
+
+Tools: `meeting_status`, `meeting_transcript` (permission required), `propose_meeting_reply`. The scoped REST API, multi-client browser review and actual stdio subprocess are tested with controlled meeting fixtures. The small tools-only MCP adapter supports 2026-07-28 metadata-based requests and legacy initialization through 2025-11-25 (including older negotiated versions). Real third-party client compatibility and the optional FastMCP runtime remain unverified. The bridge does not enable autonomous joining, speaking, tool execution or autonomous multi-agent speaking coordination. There is no direct animated bot camera yet. Live integrations need a suitable authorized test environment.
+
+
+## Verify and continue
+
+```
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+node --check web/app.js
+node --check web/aster.js
+node --check avatar/vrm.js
+node --check web/presence.js
+node --test tests/speech_segments.test.js tests/voice_turn.test.js tests/presentation.test.js
+```
+
+For Playwright tests, install Playwright and Chromium, set `CHROMIUM_PATH` if needed, and on Linux use `PYTHONPATH=. python tests/offline_ui.py`, `PYTHONPATH=. python tests/profile_ui.py`, `PYTHONPATH=. python tests/aster_ui.py`, `PYTHONPATH=. python tests/voice_ui.py`, `PYTHONPATH=. python tests/delegation_ui.py`, and `PYTHONPATH=. python tests/presence_ui.py`, and `PYTHONPATH=. python tests/camera_ui.py`. These render actual UI and geometry; inference and meeting fixtures are not live services. `tests/browser_smoke.py` targets actual localhost browser navigation, which is restricted in the current development environment.
+
+Git bundle restore: `git clone OpenPresence-history-v0.12.0.bundle OpenPresence`. See HANDOFF.md for evidence and exact blockers, ACCEPTANCE.md for release gates, DESIGN.md for UI direction, SECURITY.md for trust assumptions, and docs/SKILLS.md for the reviewed upstream guidance. The original project-scoped skill is in `.agents/skills/openpresence-quality/SKILL.md`.
+
+## Experimental local avatar webcam
+
+Source launch only: install a compatible OS virtual camera driver (for example OBS Virtual Camera on Windows), then use setup option 9 or `python -m pip install -r requirements-camera.txt` in the project environment. Restart OpenPresence. Under Meetings, expand **Avatar video for your own call**, confirm Start, and select the virtual camera in your own meeting client. Do not run another producer against the same camera. Use the global Stop camera control to end output; verify the meeting preview stops. The fixed 640×360 RGB stream contains only the selected bundled character, its name and an AI companion label; it does not capture microphone, screen or chat. No audio routing, imported VRM transport or direct Joinly bot camera. Physical driver compatibility has not been verified. The core portable executable does not bundle this optional runtime.
+
+## In-app local model setup
+
+Install and start Ollama separately. In Engine, open **Download a local model**, select an allowed model, and approve the download. The local daemon pulls model weights; OpenPresence tracks progress. Stop tracking cancels the app request but may not stop the daemon download. Refresh the installed model list before selecting a model. Actual daemon downloads and performance are unverified here.
+
+### Privacy and backups (v0.9)
+Open Knowledge → Privacy and backups. Choose a per-agent saved-chat retention period (7, 30 or 90 days, or manual deletion), and explicitly save it. Expiration is enforced on local library access, not by an always-running timer. Export a password-encrypted `.opbackup` containing the selected agent profile, documents, saved conversation and retention setting. Restore it as a new independent agent. The password is not saved; keep it somewhere safe. Files have a 32 MiB limit. Backups exclude credentials, settings, meeting transcripts and cached vectors. The live SQLite database remains unencrypted. Erase saved data removes the selected agent's documents, saved chat and cached vectors, retaining its profile; active and exported copies or information already sent elsewhere are not retroactively erased.
+
+### Speech timing and upgraded installations (v0.9)
+Linux system speech can use an isolated eSpeak shared-library worker to generate WAV audio and matching phoneme-derived mouth shapes (closed, open, round, wide, teeth and neutral). The main avatar, presentation view and bundled camera compositor share the mouth-pose contract. Engines without reliable timing, including Windows SAPI and Kokoro, use audio-amplitude fallback. This is not yet full phoneme alignment across all voices or direct bot-video synchronization. The launcher fingerprints requirements and repairs changed or missing core dependencies; upgrading from an older source checkout may require internet for the new `cryptography` dependency. Windows installer compilation still needs a Windows runner.
+
+### v0.10 improvements
+
+The limited built-in Joinly transport negotiates a legacy stateful MCP HTTP session on loopback, supports only existing meeting commands and the live transcript, bounds JSON/SSE responses and does not retry side effects. Its controlled HTTP integration tests do not establish compatibility with the actual container or meeting providers. It is not a general-purpose MCP client. Voice preferences are included in new encrypted agent backups; older versions may not recognize the added fields or Sage. The server authenticates and caps API bodies before multipart/JSON parsing, including chunked requests. These limits are per request, not a complete resource-exhaustion defense.
+
+### v0.11 improvements
+
+In AI engine, use **Run local inference test** after selecting a model. It runs one synthetic prompt on the selected loopback endpoint with no credentials or private content, measuring first visible text, full elapsed time and characters/second including loading. These are single-run application measurements, not tokens/second or GPU-specific benchmarks. Only run against a trusted local runtime; a local proxy could forward to a remote service. No real model benchmark was performed in development.
+
+The Meetings workspace can optionally refresh a rolling recent transcript while the view is open. Explicitly download the excerpt only with participant permission; it is plaintext and is not a complete meeting record. The optional participant list returns engine-reported display names, not verified identities, and does not expose email fields. The view clears on departure. Both features are tested with a controlled engine, not real meeting providers. Retrieved knowledge is separated from the system prompt and treated as untrusted reference content; this is defense in depth, not a guarantee against prompt injection. Changing the endpoint or provider clears the UI credential, and requests check the credential destination again before sending.
+
+### Publish to your own GitHub repository
+
+The source history is local. Create a dedicated empty private repository on GitHub (no generated README, license, or initial commit), authenticate your Git client, then restore the bundle and push without force. Example for a repository named `OpenPresence` under your account:
+
+```bash
+git clone OpenPresence-history-v0.12.0.bundle OpenPresence
+cd OpenPresence
+git remote add github https://github.com/YOUR-USERNAME/OpenPresence.git
+git push -u github main
+git push github --tags
+```
+
+Do not overwrite an existing unrelated repository. Review repository contents and visibility before publishing. Once pushed, the regression workflow can run; the Windows installer workflow is manual. A passing remote workflow would still not replace live GPU, meeting, microphone and GUI checks.
