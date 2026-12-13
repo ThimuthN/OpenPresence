@@ -27,6 +27,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Speech.Synthesis;
+using System.Speech.AudioFormat;
 using System.Threading;
 public static class OpenPresenceSapi {
     public static void Run(string textPath, string wavPath, string posePath, int rate) {
@@ -47,7 +48,23 @@ public static class OpenPresenceSapi {
             };
             // Synchronous Speak drains the managed speech event queue before
             // returning. The parent process enforces the hard timeout.
-            synth.SetOutputToWaveFile(wavPath);
+            // Avoid resampling where the installed voice advertises native PCM.
+            // System.Speech AudioFileOut can calculate event duration using
+            // the input byte rate after writing converted output bytes.
+            SpeechAudioFormatInfo native = null;
+            foreach (var format in synth.Voice.SupportedAudioFormats) {
+                if (format.EncodingFormat == EncodingFormat.Pcm &&
+                    format.BitsPerSample == 16 && format.ChannelCount == 1 &&
+                    format.SamplesPerSecond >= 8000 && format.SamplesPerSecond <= 48000) {
+                    native = format; break;
+                }
+            }
+            if (native != null) {
+                File.WriteAllText(posePath + ".format", native.SamplesPerSecond.ToString(CultureInfo.InvariantCulture));
+                synth.SetOutputToWaveFile(wavPath, native);
+            } else {
+                synth.SetOutputToWaveFile(wavPath);
+            }
             synth.Speak(File.ReadAllText(textPath));
             synth.SetOutputToNull();
             lock (gate) File.WriteAllLines(posePath, overflow ? new string[0] : events.ToArray());
@@ -104,7 +121,8 @@ def synthesize_sapi_timed(text, rate, *, diagnostics=None):
             raise ValueError('Invalid speech output size.')
         audio = output.read_bytes()
         with wave.open(io.BytesIO(audio)) as wav:
-            duration_ms = wav.getnframes() * 1000 // wav.getframerate()
+            sample_rate = wav.getframerate()
+            duration_ms = wav.getnframes() * 1000 // sample_rate
         if not 0 < duration_ms <= 180000:
             raise ValueError('Invalid speech output duration.')
         try:
@@ -120,6 +138,13 @@ def synthesize_sapi_timed(text, rate, *, diagnostics=None):
                 voice_culture = ''
             diagnostics.update(culture=voice_culture, duration_ms=duration_ms,
                                event_count=len(raw.splitlines()), pose_count=len(timeline))
+            diagnostics['sample_rate'] = sample_rate
+            try:
+                fmt = Path(str(poses) + '.format')
+                if fmt.stat().st_size <= 32:
+                    diagnostics['native_sample_rate'] = int(fmt.read_text(encoding='utf-8-sig'))
+            except (OSError, UnicodeError, ValueError):
+                pass
             try:
                 pairs = [tuple(map(int,row.split(','))) for row in raw.splitlines()]
                 times = [t for t,_ in pairs]

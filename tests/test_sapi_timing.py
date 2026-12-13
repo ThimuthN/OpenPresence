@@ -51,6 +51,8 @@ def test_worker_uses_synchronous_event_queue_and_reports_only_metadata(monkeypat
     def run(command, *, env, **kwargs):
         assert 'synth.Speak(File.ReadAllText(textPath))' in command[-1]
         assert 'SpeakAsync(' not in command[-1]
+        assert 'synth.Voice.SupportedAudioFormats' in command[-1]
+        assert 'synth.SetOutputToWaveFile(wavPath, native)' in command[-1]
         with wave.open(env['OP_WAV'],'wb') as out:
             out.setnchannels(1);out.setsampwidth(2);out.setframerate(16000);out.writeframes(b'\0'*6400)
         Path(env['OP_POSES']).write_text('0,21\n50,6\n100,7',encoding='utf-8')
@@ -59,5 +61,5 @@ def test_worker_uses_synchronous_event_queue_and_reports_only_metadata(monkeypat
     diagnostics={}
     _, poses=synthesize_sapi_timed('Private test text',165,diagnostics=diagnostics)
     assert diagnostics=={'culture':'en-US','duration_ms':200,'event_count':3,'pose_count':4,
-                         'first_ms':0,'last_ms':100,'ordered':True}
+                         'first_ms':0,'last_ms':100,'ordered':True,'sample_rate':16000}
     assert poses[-1]==[200,'closed']

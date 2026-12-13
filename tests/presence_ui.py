@@ -15,6 +15,7 @@ def strip_module(source):
 
 html=content('index.html').replace('<link rel="stylesheet" href="/assets/style.css">','').replace('<script type="module" src="/assets/app.js"></script>','')
 js='\n'.join(strip_module(content(n)) for n in ['presentation-channel.js','voice-turn.js','speech-segments.js','aster.js','characters.js','camera-output.js','app.js'])
+js=(ROOT/'web/conversation-context.js').read_text().replace('export function','function')+'\n'+js.replace("import {recentContext} from './conversation-context.js';",'')
 presence_html=content('presence.html').replace('<link rel="stylesheet" href="/assets/style.css">','').replace('<link rel="stylesheet" href="/assets/presence.css">','').replace('<script type="module" src="/assets/presence.js"></script>','')
 voice=base64.b64encode(synthesize('This is a real system voice. The companion is speaking with synchronized mouth movement.')).decode()
 with sync_playwright() as p:

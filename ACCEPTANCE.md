@@ -1,4 +1,4 @@
-# Acceptance gates — v0.18.0
+# Acceptance gates — v0.19.0
 
 ## Verified with real code or controlled fixtures
 - [x] Core loopback HTTP and local-only security checks.
@@ -69,6 +69,9 @@
 
 - [x] Owner-scoped task assignment, stale revision protection, single reviewed response per task, pending-review guard and real Chromium owner workflow; controlled meeting fixture.
 - [ ] v0.17.1 Windows native timing rerun failed (49104108797, 49104108783), 33 events rejected. Full diagnostic evidence and a fresh passing Windows run are required.
+
+- [x] Whole-turn recent context budgeting and explicit retained-history notice, bounded request/save contracts and actual Chromium long-chat regression.
+- [ ] v0.19 Windows native format repair: v0.18 rejected native timestamps outside the WAV duration (last 5442 ms versus WAV 4698 ms). Strict SAPI and installed-service tests still required.
 
 ## Open release gates
 - [ ] Real GPU/CPU model inference benchmark, memory/latency and OOM recovery on target hardware.

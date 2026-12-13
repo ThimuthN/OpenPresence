@@ -1,6 +1,10 @@
-# OpenPresence 0.18.0 — development evidence and continuation
+# OpenPresence 0.19.0 — development evidence and continuation
 
 ## Current checkpoint (supersedes historical notes below)
+
+v0.19: preserve complete recent turns under 32,000 request / 24,000 saved-chat character budgets; previous messages remain visible, with explicit notice and save confirmation. Windows v0.18 CI exposed a native clock mismatch (5442 ms versus 4698 ms WAV). SAPI now requests the voice's first suitable advertised native mono PCM format to avoid conversion; strict validation and fallback retained, actual Windows result pending. See `docs/VERIFICATION-0.19.md`.
+
+## Historical v0.18 checkpoint
 
 v0.18: owner-assigned tasks for paired local agents. Each task has a revision ID; pending replies cannot be silently replaced, completed tasks cannot be resubmitted, and each client only sees its own task. REST and stdio MCP support the assignment ID, legacy unassigned drafts remain compatible. Chromium owner editor and review verified. v0.17.1 Windows CI still failed (49104108797, 49104108783): 33 native events but no accepted timeline. Keep strict native and packaged tests; inspect full metadata diagnostics in new CI. v0.16 installer remains verified.
 

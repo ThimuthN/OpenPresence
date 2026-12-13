@@ -25,7 +25,7 @@ jobs:
       - run: node --check avatar/vrm.js
       - run: node --check web/presence.js
       - run: node --check web/camera-output.js
-      - run: node --test tests/speech_segments.test.js tests/voice_turn.test.js tests/presentation.test.js tests/avatar_validation.test.js
+      - run: node --test tests/*.test.js
       - if: runner.os == 'Linux'
         name: Install Chromium test runner
         run: |

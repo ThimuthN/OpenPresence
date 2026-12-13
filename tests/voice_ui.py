@@ -9,6 +9,7 @@ from openpresence.voice import synthesize, voice_available
 ROOT=Path(__file__).resolve().parent.parent
 html=(ROOT/'web/index.html').read_text().replace('<link rel="stylesheet" href="/assets/style.css">','').replace('<script type="module" src="/assets/app.js"></script>','')
 js='\n'.join((ROOT/'web'/name).read_text().replace("import {mouthPath} from './presentation-channel.js';",'').replace('export class','class').replace('export function','function').replace('export async function','async function').replace('export const characters','const characters') for name in ['presentation-channel.js','voice-turn.js','speech-segments.js','aster.js','characters.js','camera-output.js'])+'\n'+ '\n'.join(l for l in (ROOT/'web/app.js').read_text().splitlines() if not l.startswith('import '))
+js=(ROOT/'web/conversation-context.js').read_text().replace('export function','function')+'\n'+js.replace("import {recentContext} from './conversation-context.js';",'')
 if not voice_available():raise SystemExit('System speech required for the voice browser test.')
 wav=base64.b64encode(synthesize('Hello.')).decode()
 with sync_playwright() as p:
