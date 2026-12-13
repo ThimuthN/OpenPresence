@@ -1,19 +1,31 @@
 """Exercise a host with an offline guest over real WebRTC on one PC.
 
-Normal runs isolate the server and use a fixture for model text only. Set
+Normal runs isolate the server and use fixture model text and a generated tone. Set
 OP_MEETING_PACKAGE to verify an actual private Windows Studio build instead.
 """
+import io
+import math
 import os
 from pathlib import Path
 import secrets
 import socket
+import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import time
 from urllib.request import urlopen
+import wave
 
 from playwright.sync_api import sync_playwright
+
+
+def tone_wav():
+    data = io.BytesIO()
+    with wave.open(data, 'wb') as wav:
+        wav.setparams((1, 2, 16000, 0, 'NONE', ''))
+        wav.writeframes(b''.join(struct.pack('<h', int(7000*math.sin(math.pi*i/16))) for i in range(32000)))
+    return data.getvalue()
 
 
 def exercise(browser, address, key, temp, live=False):
@@ -106,26 +118,30 @@ def exercise(browser, address, key, temp, live=False):
         assert host.input_value('#drContext')==note
         assert 'Priya' not in guest.content()
         if not live:
+            host.route('**/api/speech',lambda route: route.fulfill(content_type='audio/wav',body=tone_wav()))
             host.route('**/api/meetings/partner-answer',lambda route: route.fulfill(
                 json={'text':'Priya leads the demo.', 'agent_id':'default','name':'Nova','used_transcript':False}))
         guest.fill('#drQuestion','When is the launch, and who is running the demo?')
         guest.click('#drAsk')
         host.wait_for_selector('#drAsked')
         assert 'When is the launch' in host.inner_text('#drAsked')
-        host.click('#drDraft')
+        with host.expect_response('**/api/speech',timeout=90000) as prepared:
+            host.click('#drDraft')
+        assert prepared.value.ok
         host.wait_for_selector('#drSpeak:enabled',timeout=65000)
         reply=host.input_value('#drReply')
-        print('Reviewed draft',ascii(reply),flush=True)
-        assert 'Priya' in reply and 'Priya' not in guest.content() and 'speech' not in requests
-        if live:
-            host.click('#drSpeak')
-            guest.wait_for_selector('#drRoom[data-speaking]')
-            assert guest.inner_text('#drSpoken')==reply
-            for _ in range(65):
-                if guest.evaluate('window.remotePeak') > .01:break
-                guest.wait_for_timeout(60)
-            else:raise AssertionError('No audible samples received after approval.')
-            print('Received approved caption and non-silent remote audio',flush=True)
+        guest.wait_for_timeout(350)
+        assert 'Priya' in reply and 'Priya' not in guest.content()
+        assert guest.evaluate('window.remotePeak') < .01 and not guest.inner_text('#drSpoken')
+        host.click('#drSpeak')
+        guest.wait_for_selector('#drRoom[data-speaking]')
+        assert guest.inner_text('#drSpoken')==reply
+        for _ in range(65):
+            if guest.evaluate('window.remotePeak') > .01:break
+            guest.wait_for_timeout(60)
+        else:raise AssertionError('No audible samples received after approval.')
+        assert requests.count('speech') == 1, 'Prepared speech was synthesized again'
+        print('Received approved caption and non-silent remote audio from a single preparation',flush=True)
         guest.click('#drRemove')
         host.wait_for_selector('#drAgent',state='hidden')
         assert not host.input_value('#drReply') and not host.input_value('#drContext')
@@ -138,8 +154,8 @@ def exercise(browser, address, key, temp, live=False):
         print('PASS direct call, decline, consent, live video, private draft, revocation and leave.')
     except Exception:
         for role,page in [('host',host),('guest',guest)]:
-            print(role, ascii(page.locator('dialog[open]').last.inner_text(timeout=1200))[:650]
-                  if page.locator('dialog[open]').count() else ascii(page.inner_text('body'))[:380])
+            print(role, 'visible controls', page.locator('#directRoom button:visible').evaluate_all(
+                '(buttons) => buttons.map(b => b.id)'))
         print(errors)
         raise
     finally:

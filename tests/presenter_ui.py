@@ -59,7 +59,15 @@ def verify_lobby(host):
     host.click('#leaveMeeting')
     host.wait_for_selector('#meetingUrl:enabled')
     assert not host.input_value('#meetingQuestion') and not host.is_checked('#meetingKnowledge')
-    print('PASS provider fixture, lobby, identity check, departure clears private inputs.')
+    host.fill('#meetingUrl','https://meet.google.com/abc-defg-hij')
+    host.check('#meetingConsent')
+    host.click('#joinMeeting')
+    host.get_by_text('Waiting for the host to admit',exact=False).wait_for()
+    with host.expect_request('**/api/meetings/leave') as leaving:
+        host.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide'))")
+    assert leaving.value.headers.get('x-op-controller')=='c'*32
+    assert leaving.value.headers.get('x-op-token')
+    print('PASS provider fixture, lobby, identity check, private cleanup and scoped exit.')
 
 
 def exercise(browser, address, key, temp, live):
@@ -104,6 +112,9 @@ def exercise(browser, address, key, temp, live):
                 route.fulfill(json={'agent_id':'default','text':'Private draft for review.'})
             def synthesize(route):
                 speech.append(route.request.post_data_json['text'])
+                if speech[-1]=='Join us on June 18.' and speech.count(speech[-1])==1:
+                    # Aborting a draft fetch cannot interrupt a native speech worker.
+                    return route.fulfill(status=409, json={'detail':'Still busy.'})
                 route.fulfill(body=tone(),content_type='audio/wav')
             host.route('**/api/meetings/partner-answer',answer)
             host.route('**/api/speech',synthesize)
@@ -117,7 +128,7 @@ def exercise(browser, address, key, temp, live):
         audience.wait_for_selector('body[data-speaking]')
         assert audience.inner_text('#caption')=='Join us on June 18.'
         if not live:
-            assert speech[-1]=='Join us on June 18.'
+            assert speech[-2:]==['Join us on June 18.']*2
         host.click('#presentStop')
         audience.wait_for_selector('body:not([data-speaking])')
         assert audience.inner_text('#caption')==''

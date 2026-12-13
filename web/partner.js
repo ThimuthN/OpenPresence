@@ -1,6 +1,7 @@
 import {DirectPeer} from './direct-peer.js';
 import {startDirectRoom} from './direct-room.js';
 import {createMeetingMic} from './meeting-mic.js';
+import {fetchMeetingSpeech} from './meeting-speech.js';
 import {CameraRenderer} from './camera-output.js';
 import {characters} from './characters.js';
 import {loadAster} from './aster.js';
@@ -46,6 +47,7 @@ export async function openRoom(options,checkReady) {
       startDirectRoom(dialog, DirectPeer, {name,tasks,draft,
         createMic:options.transcription ? config => createMeetingMic({...config, headers, constraints:options.constraints}) : null,
         createAvatar:()=>callAvatar(frame),
+        prepare:args=>prepare({...args,voice,headers}),
         speak:args=>speak({...args,voice,headers})});
     } else startDirectRoom(dialog, DirectPeer);
   } catch (e) {
@@ -83,14 +85,23 @@ async function callAvatar(frame) {
   } catch (e) { dispose(); throw e; }
 }
 
-async function speak({ctx,mix,avatar,text,signal,started,headers,voice}) {
-  await ctx.resume();
-  const response = await fetch('/api/speech',{method:'POST',headers:headers(),signal,
-    body:JSON.stringify({...voice,text,timing:true})});
+// Local synthesis and decoding only. Audio nodes and captions belong to the
+// separate, explicitly approved playback path.
+async function prepare({ctx,text,signal,headers,voice}) {
+  const response = await fetchMeetingSpeech({voice,text,headers,signal});
+  if (response.status === 409) throw Error('Voice is still busy. Wait a moment and approve again.');
   if (!response.ok) throw Error('Speech is unavailable. Check your local voice in Settings.');
   const audio = await ctx.decodeAudioData(await response.arrayBuffer());
   signal.throwIfAborted();
-  const timeline = parseVisemes(response.headers.get('x-op-visemes'),audio.duration);
+  return {audio,timeline:parseVisemes(response.headers.get('x-op-visemes'),audio.duration)};
+}
+
+async function speak({ctx,mix,avatar,text,signal,started,headers,voice,prepared}) {
+  await ctx.resume();
+  const cached = prepared ? await prepared : null;
+  signal.throwIfAborted();
+  const {audio,timeline} = cached || await prepare({ctx,text,signal,headers,voice});
+  signal.throwIfAborted();
   const source = ctx.createBufferSource(), analyser = ctx.createAnalyser();
   source.buffer = audio;
   analyser.fftSize = 1024;

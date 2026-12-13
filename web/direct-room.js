@@ -122,7 +122,13 @@ export function startDirectRoom(dialog, Peer, partner = null) {
     dialog.querySelector('#drRoom').toggleAttribute('data-speaking',on);
     el('Activity').textContent = on ? 'Speaking' : 'In the call';
   }
+  let warm;
+  function discard() {
+    warm?.controller.abort();
+    warm = null;
+  }
   function cancelJob() {
+    discard();
     const job = activeJob;
     activeJob = null;
     job?.output?.disconnect();
@@ -444,7 +450,7 @@ export function startDirectRoom(dialog, Peer, partner = null) {
     field.value = updated;
     el('Tasks').selectedIndex = 0;
   };
-  el('Reply').oninput = controls;
+  el('Reply').oninput = () => { discard(); controls(); };
   function startJob(kind) {
     fail('');
     activeJob = {kind, controller:new AbortController()};
@@ -453,6 +459,7 @@ export function startDirectRoom(dialog, Peer, partner = null) {
   }
   el('Draft').onclick = async () => {
     if (!host || stage !== 'joined' || !lastQuestion || activeJob) return;
+    discard();
     const job = startJob('draft');
     el('Draft').textContent = 'Drafting on this device…';
     try {
@@ -461,6 +468,12 @@ export function startDirectRoom(dialog, Peer, partner = null) {
       el('Reply').value = answer;
       el('Notes').open = false;
       say('Review the details. Nothing has been spoken yet.');
+      cancelJob();
+      const text = el('Reply').value.trim();
+      if (partner.prepare && text && text.length <= el('Reply').maxLength) {
+        const controller = new AbortController();
+        warm = {text, controller, promise:partner.prepare({ctx,text,signal:controller.signal}).catch(()=>null)};
+      }
     } catch (e) { if (activeJob === job) fail(e.message); }
     finally { if (activeJob === job) cancelJob(); }
   };
@@ -477,8 +490,9 @@ export function startDirectRoom(dialog, Peer, partner = null) {
     try {
       job.output = ctx.createGain();
       job.output.connect(mix);
-      await partner.speak({ctx,mix:job.output,avatar,text,signal:job.controller.signal,started:()=>{
-        if (activeJob !== job || job.controller.signal.aborted || stage !== 'joined' ||
+      const prepared = warm?.text === text ? warm.promise : null;
+      await partner.speak({ctx,mix:job.output,avatar,text,prepared,signal:job.controller.signal,started:()=>{
+        if (activeJob !== job || job.controller.signal.aborted || stage !== 'joined' || el('Reply').value.trim() !== text ||
             !send({type:'answer',id:inviteID,turn,text})) throw Error('Call closed.');
         job.started = true;
         caption(text);

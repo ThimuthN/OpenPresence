@@ -15,6 +15,7 @@ HOST = """async () => {
   const sent = [];
   let events, id, rendererFailed, finishDraft, finishSpeech, signal, startSpeech;
   let failSend = false, drafts = 0, speeches = 0;
+  let preparation, prepared;
   function check(value, label) { if (!value) throw Error(label); }
   class Peer {
     constructor(options) { events = options; }
@@ -37,7 +38,12 @@ HOST = """async () => {
       signal = abort;
       return new Promise(resolve=>finishDraft=resolve);
     },
+    async prepare({text,signal}) {
+      preparation = signal;
+      return text;
+    },
     speak(options) {
+      prepared = options.prepared;
       speeches++;
       startSpeech = options.started;
       signal = options.signal;
@@ -83,6 +89,35 @@ HOST = """async () => {
   el('AskForm').requestSubmit();
   check(!JSON.stringify(sent).includes('PRIVATE_'),'Private host data sent to guest');
   el('Skip').click();
+  async function prepare() {
+    ask('question');
+    el('Draft').click();
+    finishDraft('PRIVATE_DRAFT');
+    await tick();
+    check(preparation && !preparation.aborted && !JSON.stringify(sent).includes('PRIVATE_DRAFT'),
+      'Private preparation missing or shared');
+  }
+  await prepare();
+  check(!speeches,'Preparation triggered playback');
+  el('Skip').click();
+  check(preparation.aborted,'Skip retained prepared speech');
+  await prepare();
+  review('edited');
+  check(preparation.aborted && !prepared,'Edited speech reused stale audio');
+  el('Stop').click();
+  finishSpeech();
+  el('Skip').click();
+  await prepare();
+  el('Speak').click();
+  check(await prepared==='PRIVATE_DRAFT','Approved speech did not reuse preparation');
+  el('Stop').click();
+  check(preparation.aborted && signal.aborted,'Stop failed to cancel preparation');
+  finishSpeech();
+  el('Skip').click();
+  await prepare();
+  receive('remove');
+  check(preparation.aborted,'Revoke retained prepared speech');
+  await join();
   ask('third');
   review('approved');
   startSpeech();
@@ -103,8 +138,9 @@ HOST = """async () => {
   await tick();
   check(blocked && !sent.some(m=>m.text==='review'),'Late speech started after revoke');
   await join();
+  await prepare();
   rendererFailed();
-  check(el('Agent').hidden && sent.at(-1).type==='remove','Renderer failed but AI remained');
+  check(preparation.aborted && el('Agent').hidden && sent.at(-1).type==='remove','Renderer failure did not clear AI');
   await join();
   ask('final');
   el('Draft').click();
@@ -131,7 +167,7 @@ def run():
             page.add_script_tag(content=script.replace('export function startDirectRoom', 'function startDirectRoom'))
             page.evaluate(HOST)
             assert not errors, errors
-            print('PASS private questions, skip, delayed draft and speech, revoke, renderer and send failures.')
+            print('PASS private drafts, prepared audio reuse, edit, skip, stop, revoke, renderer and send failures.')
         finally:
             browser.close()
 

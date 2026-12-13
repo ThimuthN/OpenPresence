@@ -1,3 +1,4 @@
+import {fetchMeetingSpeech} from './meeting-speech.js';
 import {createMeetingMic} from './meeting-mic.js';
 import {presentationFrame} from './presentation-channel.js';
 
@@ -74,8 +75,8 @@ export async function openPresenter(options) {
     status('');
   }
   async function audio(text,signal) {
-    const response=await fetch('/api/speech',{method:'POST',headers:options.headers(),signal,
-      body:JSON.stringify({...options.voice,text,timing:true})});
+    const response=await fetchMeetingSpeech({voice:options.voice,text,headers:options.headers,signal});
+    if(response.status===409)throw Error('Voice is still busy. Wait a moment and approve again.');
     if(!response.ok)throw Error('Voice unavailable. Check your speech settings.');
     return {wav:await response.arrayBuffer(),timing:response.headers.get('x-op-visemes')};
   }

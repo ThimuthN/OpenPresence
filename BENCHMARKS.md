@@ -12,9 +12,11 @@ A private Windows build on one development PC used local tiny.en speech recognit
 
 The first column includes speaking time. The last column measures the local playback signal, excluding human review and remote network delivery. In the presenter, speech synthesis starts during review. Changing the answer invalidates prepared speech. Timing samples are individual observations under different loads, unsuitable for comparative performance claims. The introduction film shortens waits. The current delays do not support a natural, overlapping conversation.
 
+A subsequent direct-call build also prepares voice during review. In one separate test with a typed question, the real local model and voice took 6.507 seconds from requesting a draft to receiving synthesized audio. The guest remained silent until approval. After the approval click the guest showed the caption at 31 ms and the test detected remote audio at 255 ms. This measures decoded samples, not the physical speaker. The previous direct-call recording above predates this change.
+
 - The guest received the approved answer as non-silent audio over WebRTC. The recognizer got the date question and the model answered June 18 and Priya. Both live call microphones were muted. No physical microphone, provider or second PC was involved.
 - Chromium rendered 63 distinct style combinations plus expression and interruption checks on a GeForce RTX 3060 Ti with Direct3D 11 and separately with SwiftShader. This covers rendering only. Studio mouth animation is not verified phoneme alignment.
-- Local checks included 309 Python tests with staged speech dependencies and the native speech worker, 53 Node tests and 17 browser suites. Provider admission tests used controlled responses. See [acceptance](ACCEPTANCE.md) for remaining work.
+- Local checks included 309 Python tests with staged speech dependencies and the native speech worker, 56 Node tests and 17 browser suites. Provider admission tests used controlled responses. See [acceptance](ACCEPTANCE.md) for remaining work.
 
 ## 0.28 on Windows x64
 
