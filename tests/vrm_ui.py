@@ -39,8 +39,25 @@ with sync_playwright() as p:
     assert page.locator('canvas').get_attribute('data-mouth')=='0.90'
     if os.getenv('OP_SCREENSHOT'):page.screenshot(path=os.environ['OP_SCREENSHOT'])
     page.evaluate('avatar.dispose()');assert page.locator('canvas').count()==0
+    # Exercise each rig and verify visemes change rendered pixels even with idle motion off.
+    page.evaluate("""() => {window.friend=avatarModule.createFriend(document.querySelector('#mount'),'f1-00000')}""")
+    fingerprints=set()
+    for code in ['00000','11111','22222','33310','44202','5201010','5443232']:
+        poses=page.evaluate("""code=>{
+            friend.configure('f1-'+code);
+            return ['closed','round','wide','teeth','open','closed'].map(pose=>{
+                friend.update('speaking',.84,true,'neutral',pose);
+                return capture().hash;
+            });
+        }""",code)
+        assert len(set(poses))==5 and poses[0]==poses[-1],(code,poses)
+        fingerprints.add(poses[0])
+    assert len(fingerprints)==7
+    assert page.evaluate("""()=>{try{friend.configure('f1-<svg>');return false}catch{return true}}""")
+    page.evaluate('friend.dispose()')
+    assert page.locator('canvas').count()==0
     # Failure must not leave a new GPU canvas mounted or trigger a network fetch.
     failed=page.evaluate("async()=>{try{await avatarModule.loadAvatar(new Blob([new Uint8Array(32)]),document.querySelector('#mount'));return false}catch{return true}}")
     assert failed and page.locator('canvas').count()==0 and not errors and not requests,(errors,requests)
     browser.close()
-print(json.dumps({'actual_webgl':True,'rest':report,'speaking':speaking,'cleanup':True,'external_requests':0},indent=2))
+print(json.dumps({'custom_3d_styles_checked':len(fingerprints),'actual_webgl':True,'rest':report,'speaking':speaking,'cleanup':True,'external_requests':0},indent=2))

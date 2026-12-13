@@ -7,10 +7,11 @@ from openpresence.preferences import Avatar
 
 def test_portrait_profile_and_backup_bounds():
     avatar = TypeAdapter(Avatar)
-    for value in ('nova', 'aster', 'p1-000000', 'p1-423311'):
+    for value in ('nova', 'aster', 'p1-000000', 'p1-423311', 'f1-00000', 'f1-44432', 'f1-5443232'):
         assert avatar.validate_python(value) == value
         assert Profile(name='Luna', personality='', avatar=value, accent='#111111').avatar == value
-    for invalid in ('p1-500000', 'p1-030000', 'p1-004000', 'p1-000400',
+    for invalid in ('f1-50000', 'f1-64432', 'f1-5000003', 'f1-4000000',
+                    'p1-500000', 'p1-030000', 'p1-004000', 'p1-000400',
                     'p1-000020', 'p1-000002', 'p1-000000<script>', 'p1-00000'):
         with pytest.raises(ValidationError):
             avatar.validate_python(invalid)

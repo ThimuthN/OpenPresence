@@ -3,8 +3,8 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
-# Portrait v1 encodes five bounded palette and style indices.
-Avatar = Annotated[str, Field(pattern=r'^(nova|orbit|miso|aster|sage|p1-[0-4][0-2][0-3][0-3][01][01])$')]
+# p1 is a portrait. f1 encodes a 3D species and palettes, with hair only for humans.
+Avatar = Annotated[str, Field(pattern=r'^(nova|orbit|miso|aster|sage|f1-([0-4][0-4][0-4][0-3][0-2]|5[0-4][0-4][0-3][0-2][0-3][0-2])|p1-[0-4][0-2][0-3][0-3][01][01])$')]
 
 
 class VoicePreferences(BaseModel):

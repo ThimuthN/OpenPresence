@@ -10,6 +10,7 @@ on:
       - 'package-lock.json'
       - 'scripts/collect_avatar_notices.py'
       - 'tests/vrm_ui.py'
+      - 'tests/friend_ui.py'
       - 'web/characters/**'
 permissions:
   contents: read
@@ -34,7 +35,7 @@ jobs:
       - run: npm run vendor
       - run: python scripts/collect_avatar_notices.py
       - run: node --test tests/avatar_validation.test.js
-      - run: python -m pip install playwright
+      - run: python -m pip install playwright -r requirements.txt
       - run: python -m playwright install --with-deps chromium
       - name: Import actual VRM and render speech morph in WebGL
         env:
@@ -42,6 +43,8 @@ jobs:
         run: |
           set -euo pipefail
           python tests/vrm_ui.py | tee vrm-smoke.json
+      - name: Save, switch and reload custom 3D characters
+        run: PYTHONPATH=. python tests/friend_ui.py
       - uses: actions/upload-artifact@v4
         with:
           name: OpenPresence-VRM-renderer-evidence

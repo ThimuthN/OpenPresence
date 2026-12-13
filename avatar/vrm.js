@@ -61,3 +61,4 @@ export async function loadAvatar(file,mount){
     return {update(state,mouth,reduced,preview='neutral',pose=null){render({state,mouth,reduced,preview,pose});},dispose(){if(disposed)return;disposed=true;observer.disconnect();VRMUtils.deepDispose(vrm.scene);renderer.dispose();renderer.forceContextLoss();renderer.domElement.remove();}};
   }catch(error){observer?.disconnect();if(gltf?.scene)VRMUtils.deepDispose(gltf.scene);if(renderer){renderer.dispose();renderer.forceContextLoss();renderer.domElement.remove();}throw error;}
 }
+export {createFriend} from './friend.js';

@@ -43,3 +43,12 @@ test('portrait controls round trip bounded style indices, never markup',async()=
    assert.equal(characters.portrait(character),'');
  }
 });
+
+test('3D styles survive presentation with bounded human-only hair controls',()=>{
+ for(const character of ['f1-00000','f1-34432','f1-44432','f1-5443232']){
+   assert.equal(presentationFrame({character}).character,character);
+ }
+ for(const character of ['f1-50000','f1-1111111','f1-5000040','f1-10003','f1-40000<script>']){
+   assert.equal(presentationFrame({character}).character,'nova');
+ }
+});

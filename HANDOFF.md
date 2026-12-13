@@ -1,6 +1,12 @@
-# OpenPresence 0.24.0 — development evidence and continuation
+# OpenPresence 0.25.0 — development evidence and continuation
 
 ## Current checkpoint (supersedes historical notes below)
+
+v0.25 adds six original 3D options in avatar/friend.js, loaded through the optional VRM bundle. Rebuild with npm run vendor and regenerate dependency notices. f1 profiles use bounded style indices. Older builds reject those backups. The 2D fallback preserves profile data. Character view and the camera compositor use the new renderer. Physical camera output remains unverified.
+
+Local Windows run passed 183 Python checks (5 skipped), 26 Node tests and nine browser scripts including tests/friend_ui.py, plus the extracted unsigned package. Physical NVIDIA rendering and separate Vulkan inference were tested. See BENCHMARKS.md. The separate strict SAPI test failed. Diagnostic variants tried all TTS events, asynchronous event polling and allowing format conversion. None returned events. Do not rescale managed timestamps to force this check green.
+
+## Historical v0.24 checkpoint
 
 v0.24 adds original illustrated portraits with 960 combinations and a redesigned Nova. Profile and encrypted backup schemas accept a bounded p1 code. Older builds cannot import backups containing a p1 avatar. Only predefined shapes and palettes enter the SVG. Test the editor in Character studio, save, switch profiles and return. Imported VRMs remain transient.
 

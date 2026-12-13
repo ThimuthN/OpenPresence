@@ -1,6 +1,20 @@
 # Benchmarks and measurement protocol
 
-No physical RTX 3060 Ti results are available. Do not infer performance from fixture timings or test counts.
+## v0.25 physical RTX 3060 Ti run
+
+Windows, NVIDIA RTX 3060 Ti 8 GB, driver 621.01. Chromium reported ANGLE NVIDIA Direct3D11 with WebGL 2 after enabling GPU and the D3D11 backend. At 1440 × 900 during actual Windows speech with a customized 3D human, 157 browser animation callbacks had a median interval of 16.7 ms, p95 of 16.8 ms and maximum of 33.3 ms. This is a short scheduling sample. It does not measure physical display refresh. CI uses SwiftShader separately.
+
+The official llama.cpp b13171 Vulkan x64 Windows archive matched GitHub SHA256 71436f810fce3195ce5f90603184cc14da31f5401c60d1624ef8c723ff74a0cd. Used the Qwen3 0.6B Q8_0 file identified below. The server reported 29/29 layers offloaded, a 604.15 MiB Vulkan model buffer and 157.65 MiB CPU-mapped model buffer. Whole-device memory snapshots were 1,750 MiB before launch and 2,434 MiB during warm-up. Other programs also use this GPU.
+
+For reproduction, run llama-server with `-m MODEL --host 127.0.0.1 --port 18862 -c 2048 -t 5 --alias qwen3 --reasoning off -ngl 99 -np 1 --verbosity 4`. Use the compatible provider on `http://127.0.0.1:18862/v1`. The first observed server prompt evaluation took 4.95 seconds. After warm-up, timed from an HTTP client sending each single-turn /api/chat request until first nonempty streamed text and completion.
+
+| Prompt | First text | Completion |
+|---|---:|---:|
+| Give me a two-line morning routine. | 328 ms | 560 ms |
+| In one sentence, what makes the sky blue? | 233 ms | 290 ms |
+| Give me one encouraging sentence before my talk. | 231 ms | 287 ms |
+
+The model ignored the requested line count and gave an inadequate explanation for the sky color. Treat this as a connectivity and timing check only. Larger models, extended sessions, VRAM exhaustion, microphone-to-audio latency and concurrent workload guarantees remain untested.
 
 ## Reproducible first test
 

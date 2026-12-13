@@ -1,12 +1,16 @@
-# OpenPresence · 0.24.0 developer preview
+# OpenPresence · 0.25.0 developer preview
 
 A local-first animated personal AI companion. Real streaming provider adapters, OS speech, optional local neural voice and microphone transcription, original characters, agent-scoped knowledge, saved conversation snapshots, local hands-free voice turns, character-only presentation and experimental meeting assistance. No mandatory paid AI API or account. This is a developer preview, not a certified production release.
 
-![Luna answering a question with a local CPU model](docs/luna-preview.png)
+![Human, animal and mythical options in Character studio](docs/studio-3d.png)
+
+**Create a 3D companion** in Character studio. Choose a human, fox, bear, rabbit, dragon or unicorn. Customize colors, accessories and human hairstyles. Choose **Wave hello**, try **Preview voice**, then **Save profile**. Try the listening, thinking and smile previews. These are original stylized characters. Gaze follows the pointer inside the stage without using a camera.
+
+The Windows package includes the renderer. For a source checkout, install Node.js and run `npm ci --ignore-scripts`, `npm run vendor` and `python scripts/collect_avatar_notices.py` at the repository root. WebGL 2 is required. If it is unavailable the studio shows Miso while retaining your 3D selection. Speech uses timed poses where available and an audio-level fallback on this Windows test machine. See [GPU and speech measurements](BENCHMARKS.md).
 
 **Make your own assistant** in Character studio. Choose **Create a human avatar**, pick a skin tone, haircut, hair color, jacket, glasses and facial hair, then edit the name and personality and choose **Save profile**. Each assistant can have its own look. These illustrated portraits ship under the project MIT license. They use no photographs or webcam tracking. The gaze responds to the pointer inside the stage. Use **Reduce motion** to turn off gaze and idle animation.
 
-For a 3D character, try Aster or import a compatible VRM you have rights to use. Imported models are session-only and excluded from camera output. Chat requires a model. The screenshot shows a real Qwen3 0.6B reply through a separate local llama.cpp server.
+For other 3D options, try Aster or import a compatible VRM you have rights to use. Imported models are session-only and excluded from camera output. Chat requires a model. We tested a separate local llama.cpp server and Qwen3 0.6B on an RTX 3060 Ti. Model quality varies.
 
 Long conversations keep complete recent turns within the request and saved-chat character budgets. Older displayed turns are not sent again or included in saved chat; the interface shows a notice when this happens. This is not a model-specific token-window guarantee.
 
@@ -22,7 +26,7 @@ Meeting transport failures and uncertain command timeouts now stop participation
 
 ## Get started on Windows
 
-**Try the unsigned v0.24 Windows installer preview** [verified GitHub Actions build](https://github.com/ThimuthN/OpenPresence/actions/runs/49127630412). Sign in to GitHub, download `OpenPresence-Windows-installer-preview` under Artifacts, extract the ZIP and run the setup executable. This build is from [c1627a6](https://github.com/ThimuthN/OpenPresence/commit/c1627a61d0f18be34d1a292c6db6d08eb7bf15aa). The Windows runner passed installation, authenticated packaged-service and speech checks, replaceable tray source/license checks, uninstall and data preservation. The preview includes the core app, document import, native host/tray and bundled VRM renderer; Ollama, Docker, model weights and optional neural/meeting runtimes remain separate. System speech returned valid audio with amplitude fallback. Strict native phoneme timing still fails; this is an unsigned preview, not full product certification.
+**Previous unsigned v0.24 installer without the 3D editor** [verified GitHub Actions build](https://github.com/ThimuthN/OpenPresence/actions/runs/49127630412). Sign in to GitHub, download `OpenPresence-Windows-installer-preview` under Artifacts, extract the ZIP and run the setup executable. This build is from [c1627a6](https://github.com/ThimuthN/OpenPresence/commit/c1627a61d0f18be34d1a292c6db6d08eb7bf15aa). The Windows runner passed installation, authenticated packaged-service and speech checks, replaceable tray source/license checks, uninstall and data preservation. The preview includes the core app, document import, native host/tray and bundled VRM renderer; Ollama, Docker, model weights and optional neural/meeting runtimes remain separate. System speech returned valid audio with amplitude fallback. Strict native phoneme timing still fails; this is an unsigned preview, not full product certification.
 
 On first launch choose **Set up local AI** in the conversation, or AI Engine → Check my computer. The guide checks CPU threads, total RAM, NVIDIA VRAM and free space on the app's data volume; it does not determine Ollama's model-drive capacity or available GPU memory. Start Ollama if it is missing. Select an installed model, or prepare a curated download and explicitly approve it. The recommendation is conservative, not a guarantee of model fit. Test the selected local model and try the voice preview before connecting optional microphone or meeting runtimes.
 

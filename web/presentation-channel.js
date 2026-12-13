@@ -1,6 +1,6 @@
 const allowedCharacters=new Set(['nova','miso','orbit','aster','sage']);
 function validCharacter(name){
-  return allowedCharacters.has(name)||(typeof name==='string'&&/^p1-[0-4][0-2][0-3][0-3][01][01]$/.test(name));
+  return allowedCharacters.has(name)||(typeof name==='string'&&/^(?:f1-([0-4][0-4][0-4][0-3][0-2]|5[0-4][0-4][0-3][0-2][0-3][0-2])|p1-[0-4][0-2][0-3][0-3][01][01])$/.test(name));
 }
 const allowedStates=new Set(['idle','thinking','speaking','recording','requesting','transcribing','preparing','meeting-speaking']);
 export function presentationFrame({character,name,accent,state,mouth,reduced,pose}){

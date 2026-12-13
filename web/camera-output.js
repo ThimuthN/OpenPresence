@@ -8,10 +8,18 @@ export class CameraRenderer {
     if(!this.ctx)throw Error('Avatar camera rendering is unavailable.');
     this.mount=null;this.aster=null;this.closed=false;
   }
-  async ensureAster(){
-    if(this.aster)return;
+  async ensure3D(name){
+    if(this.aster&&this.model===name)return;
+    if(this.aster){this.aster.dispose();this.mount.remove();this.aster=null}
+    this.model=name;
     const mount=document.createElement('div');mount.style.cssText='position:fixed;left:-10000px;top:0;width:420px;height:320px;pointer-events:none';mount.setAttribute('aria-hidden','true');document.body.append(mount);this.mount=mount;
     try{
+      if(name.startsWith('f1-')){
+        const mod=await import('/assets/vendor/vrm.js');
+        if(this.closed)throw Error('Camera closed.');
+        this.aster=mod.createFriend(mount,name);
+        return;
+      }
       const r=await fetch('/assets/characters/aster.vrm');if(!r.ok)throw Error('Bundled Aster asset unavailable.');
       const renderer=await this.loadAster(await r.blob(),mount);
       if(this.closed){renderer.dispose();throw Error('Camera closed.');}
@@ -40,9 +48,9 @@ export class CameraRenderer {
     if(this.closed)throw Error('Camera closed.');
     const {ctx,canvas}=this,w=canvas.width,h=canvas.height;
     let image,draw;
-    if(frame.character==='aster'){
-      await this.ensureAster();this.aster.update(frame.state,frame.mouth,frame.reduced,"neutral",frame.pose);
-      const source=this.mount.querySelector('canvas');if(!source?.width||!source?.height)throw Error('Aster camera renderer is not ready.');
+    if(frame.character==='aster'||frame.character.startsWith('f1-')){
+      await this.ensure3D(frame.character);this.aster.update(frame.state,frame.mouth,frame.reduced,"neutral",frame.pose);
+      const source=this.mount.querySelector('canvas');if(!source?.width||!source?.height)throw Error('3D camera renderer is not ready.');
       image=source;draw=[(w-420)/2,0,420,320];
     }else{
       if(this.aster){this.aster.dispose();this.mount?.remove();this.aster=null;this.mount=null;}

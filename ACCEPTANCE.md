@@ -1,11 +1,17 @@
-# Acceptance gates — v0.24.0
+# Acceptance gates — v0.25.0
+
+- [x] Real Windows Chromium WebGL 2 on RTX 3060 Ti with speech playback. Vulkan Qwen3 0.6B served through the loopback app. See BENCHMARKS.md for scope.
+- [x] Six original 3D character choices, profile persistence and mobile layout. Seven rendered styles with five mouth poses in SwiftShader. Windows extracted ZIP verified with 3D profile reload and PCM.
+- [ ] Strict native Windows timing still fails locally (4,698 ms WAV and zero events). Other open gates include physical microphone, echo and barge-in, live meetings, virtual camera hardware, larger-model VRAM and recovery tests, signing and production audit.
+
+### Prior v0.24 checkpoint
 
 - [x] Portrait and footer separation at 320 and 390 CSS pixels with a long assistant name.
 - [x] v0.24 code c1627a6 passed GitHub Linux/Windows regression 49127630363, full VRM smoke 49127630325 and Windows portable, installer, installed service and uninstall checks 49127630412.
 - [x] Local Windows Chromium, FastAPI and SQLite saved and restored a personalized human avatar after switching agents. Reduced-motion centering checked. Original SVG art, no biometric input.
 - [x] Local Playwright session with Qwen3 0.6B Q8_0 on CPU via llama.cpp streamed a real reply. One prompt failed instruction following. This narrow smoke does not establish model quality.
 - [x] Local unsigned Windows portable build passed packaged authentication, PCM and tray file checks.
-- [ ] Physical GPU, mic, echo and interruption latency, strict Windows native timing, live meeting admission and departure, distribution security and signing remain open.
+- [ ] Physical mic, echo and interruption latency, strict Windows native timing, live meeting admission and departure, distribution security and signing remain open.
 
 ## Verified with real code or controlled fixtures
 - [x] Core loopback HTTP and local-only security checks.
