@@ -53,9 +53,10 @@ def test_windows_system_speech_with_valid_timing_or_amplitude_fallback():
     print('Windows speech animation:', 'validated events' if poses else 'amplitude fallback')
 
 
-@pytest.mark.skipif(os.name!='nt' or not voice_available() or os.getenv('OPENPRESENCE_REQUIRE_NATIVE_TIMING')!='1',
+@pytest.mark.skipif(os.name!='nt' or os.getenv('OPENPRESENCE_REQUIRE_NATIVE_TIMING')!='1',
                     reason='Strict experimental SAPI timing gate; run dedicated Windows workflow')
 def test_native_windows_sapi_timing():
+    assert voice_available(), 'The strict gate requires an installed Windows speech engine.'
     diagnostics={}
     audio,poses=synthesize_sapi_timed('Mom, we see you. Hello from OpenPresence.',165,diagnostics=diagnostics)
     with wave.open(io.BytesIO(audio)) as wav:

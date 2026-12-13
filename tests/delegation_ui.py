@@ -1,5 +1,6 @@
 """Actual Chromium UI + FastAPI API bridge with a controlled meeting engine."""
 import os
+import json
 from pathlib import Path
 from unittest.mock import patch
 from fastapi.testclient import TestClient
@@ -18,8 +19,14 @@ js=(ROOT/'web/conversation-context.js').read_text().replace('export function','f
 engine=MockClient();meeting=MeetingSession(lambda name:engine)
 async def brief_model(provider,endpoint,model,messages,key):
     assert key is None and messages[1]['role']=='user'
-    assert '[1] A: Hello' in messages[1]['content']
-    yield 'Summary: A greeted the group. [1]'
+    payload=json.loads(messages[1]['content'])
+    if 'assignment' in payload:
+        assert payload=={'assignment':'Check the greeting evidence.'}
+        assert provider=='ollama' and endpoint=='http://127.0.0.1:11434'
+        yield 'A proposed answer from a paired client.'
+    else:
+        assert '[1] A: Hello' in messages[1]['content']
+        yield 'Summary: A greeted the group. [1]'
 with patch('openpresence.app.stream_answer',brief_model), patch('openpresence.app.meeting',meeting),TestClient(app) as client,sync_playwright() as p:
     browser=p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox'])
     page=browser.new_page(viewport={'width':1440,'height':900});errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.on('dialog',lambda d:d.accept())
@@ -41,7 +48,7 @@ with patch('openpresence.app.stream_answer',brief_model), patch('openpresence.ap
     assert 'Reviewed: greeting only.' in Path(download.value.path()).read_text(encoding='utf-8')
     page.locator('#briefPanel summary').first.click()
     page.locator('#delegateSummary').click();page.wait_for_function("!document.querySelector('#delegatePair').disabled")
-    page.locator('#delegateName').fill('Research');page.locator('#delegatePair').click();page.wait_for_function("document.querySelector('#delegateToken').value.length>30")
+    page.locator('#delegateName').fill('Research');page.locator('#delegateLocalWorker').check();page.locator('#delegatePair').click();page.wait_for_function("document.querySelector('#delegateToken').value.length>30")
     ext={'x-op-delegate':page.locator('#delegateToken').input_value()}
     assert client.get('/api/delegation/transcript',headers=ext).status_code==403
     page.locator('#delegateName').fill('Engineering');page.locator('#delegateTranscript').check();page.locator('#delegatePair').click();page.wait_for_function("document.querySelector('#delegateAgents').textContent.includes('Engineering')");ext2={'x-op-delegate':page.locator('#delegateToken').input_value()};assert ext2!=ext;assert client.get('/api/delegation/transcript',headers=ext2).status_code==200;assert client.get('/api/delegation/transcript',headers=ext).status_code==403
@@ -52,8 +59,10 @@ with patch('openpresence.app.stream_answer',brief_model), patch('openpresence.ap
     page.get_by_text('Task assigned. The agent can retrieve it using meeting_status.').wait_for()
     assignment=client.get('/api/delegation/status',headers=ext).json()['assignment']
     assert assignment['text']=='Check the greeting evidence.'
+    assert client.get('/api/delegation/status',headers=ext).json()['allow_local_worker']
+    assert not client.get('/api/delegation/status',headers=ext2).json()['allow_local_worker']
     assert client.get('/api/delegation/status',headers=ext2).json()['assignment'] is None
-    assert client.post('/api/delegation/proposal',headers=ext,json={'text':'A proposed answer from a paired client.','assignment_id':assignment['id']}).status_code==200
+    assert client.post('/api/delegation/run-assignment',headers=ext,json={'assignment_id':assignment['id']}).status_code==200
     page.get_by_text('A proposed answer from a paired client.',exact=True).wait_for(timeout=10000)
     if os.getenv('OP_SCREENSHOT'):
         page.locator('#delegateSecret').evaluate('el=>el.hidden=true')

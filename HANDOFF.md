@@ -1,6 +1,10 @@
-# OpenPresence 0.21.0 — development evidence and continuation
+# OpenPresence 0.22.0 — development evidence and continuation
 
 ## Current checkpoint (supersedes historical notes below)
+
+v0.22: owner opt-in local paired task worker, using fixed loopback Ollama and the shared model slot. Only an existing current task can be processed; transcript requires independent permission. Revision/permission checks before/throughout/after inference; one local worker per pairing, no overwrite of pending proposals. New one-shot CLI prompts for token privately, submits to review only. Local test evidence in docs/VERIFICATION-0.22.md; actual model and live meeting verification remain separate.
+
+## Historical v0.21 checkpoint
 
 v0.21: nonblocking shared model admission for responses, downloads and semantic retrieval. Explicit generator closure across chat, benchmark and meeting callers; status in owner-only diagnostics and visible System check. The native SAPI build now compiles (BindToFile numeric event mask), but real runner returned zero events with valid PCM. Microsoft documents the file-stream event limitation. Core preview gate now requires valid audible speech and validates timing if present, explicitly allowing RMS fallback; the separate strict native timing workflow remains a hard failure until real events work. Do not count that capability as done or claim a new installer before CI passes. See docs/VERIFICATION-0.21.md.
 

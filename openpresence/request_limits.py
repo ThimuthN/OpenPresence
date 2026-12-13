@@ -20,7 +20,7 @@ class BoundedRequests:
         async def reject(status, detail):
             await JSONResponse({'detail': detail}, status_code=status)(scope, receive, send)
 
-        if path == '/api/delegation/proposal':
+        if path in {'/api/delegation/proposal', '/api/delegation/run-assignment'}:
             try:
                 self.authorize_delegate(headers.get('x-op-delegate', ''))
             except PermissionError:
