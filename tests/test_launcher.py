@@ -13,7 +13,7 @@ class Server:
 
 def test_native_window_lifecycle():
     server=Server(); windows=[];calls=[]
-    module=SimpleNamespace(create_window=lambda *a,**kw:windows.append((a,kw)),start=lambda **kw:calls.append(kw))
+    module=SimpleNamespace(create_window=lambda *a,**kw:windows.append((a,kw)),start=lambda setup,**kw:(setup(),calls.append(kw)))
     assert run.launch_native(server,'http://127.0.0.1:8765',module) is True
     assert windows[0][0]==('OpenPresence','http://127.0.0.1:8765')
     assert windows[0][1]['min_size']==(760,540)

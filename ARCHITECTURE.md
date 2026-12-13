@@ -1,50 +1,34 @@
-# Architecture
+# Current architecture
 
-Single-user local-first architecture. `run.py` launches a loopback FastAPI/Uvicorn service and either the optional native pywebview host or a system browser. No central account or broker. Web app is plain JS/CSS; no mandatory node build. Original characters are SVG or bundled Aster CPU mesh rendering. Optional external VRM loader uses Three.js/Three-VRM.
+OpenPresence is a single-user, local-first developer preview. `run.py` starts a loopback FastAPI/Uvicorn service, served by a browser or optional pywebview host. Plain JavaScript/CSS needs no mandatory frontend build. SQLite holds agent profiles, knowledge and saved conversations locally, without live-storage encryption. `ACCEPTANCE.md` distinguishes actual runtime, controlled-fixture and pending verification.
 
-- `providers.py`: bounded async Ollama/OpenAI-compatible streams; endpoint validation, no redirects, no implicit cloud fallback.
-- `voice.py`: system TTS or optional Kokoro CPU WAV synthesis, optional faster-whisper recording transcription. Web Audio amplitude drives mouth morphs. Speech is utterance-based, not full duplex.
-- `library.py`: SQLite identity, scoped knowledge and explicit chat snapshots. Lexical retrieval returns source excerpts; no cloud embeddings, no cross-device sync. Scope is a single-user data boundary, not multi-user authorization.
-- `documents.py`: bounded local text/Markdown/PDF/DOCX extraction for preview. Strict parser limits, not a complete sandbox.
-- `meetings.py`: one local Joinly MCP session, bounded command queue, lifecycle/leave recovery and transcript processing. Local-only direct-address assist drafts, never speaks. Human explicitly sends speech/chat. No general tool calling or native camera output.
-- `app.py`: local token, host/origin checks, request contracts, API routes and static serving. Explicit external knowledge/transcript approval.
-- `diagnostics.py`: hardware and installed-runtime discovery, no guaranteed benchmark.
+## Runtime and data
 
-Rationale: choose minimal dependencies for distribution and protect GPU headroom; avoid native-stack migration until a measured requirement justifies it. SQLite is local and unencrypted. Existing JS/CSS requires modularization before a larger feature surface. Real GPU, neural voice, full VRM, live meetings and native Windows packaging have not been certified.
+- `app.py`, `request_limits.py`: owner bootstrap capability, local token, host/origin checks and authentication/body limits before parsing. External inference and private-content disclosure require explicit opt-in. This is a trusted local OS boundary, not multi-user isolation.
+- `providers.py`, `model_admission.py`: bounded Ollama/OpenAI-compatible streaming, one app-owned response/embedding/download slot, explicit response closure, no silent cloud fallback or side-effect retries. Daemon work can outlive a disconnected client.
+- `diagnostics.py`, `model_setup.py`: CPU/RAM/data-volume/NVIDIA inventory, bounded local model discovery, heuristic recommendations, explicit downloads and synthetic timing checks. These are not physical GPU benchmarks.
+- `library.py`, `semantic.py`, `preferences.py`: agent-scoped SQLite profiles, voice and machine-local engine settings, knowledge/chat retention and durable bounded embedding caches. Cache entries require content/model-revision matches. Retrieved excerpts stay untrusted user content. Saved engine settings contain no API key and are excluded from portable backups.
+- `documents.py`, `backup.py`: bounded local text/Markdown/PDF/DOCX previews; authenticated encrypted exported backups and transactional restore as a new agent. Parser bounds are not a sandbox; backups do not encrypt the live database.
 
-## v0.6 additions
-- `web/speech-segments.js`: bounded incremental sentence segmentation and ordered speech worker; `web/voice-turn.js`: deterministic half-duplex speech/silence detector. `web/app.js` owns cancellation, tracks, and streaming UI.
-- `openpresence/delegation.py`: one in-memory, expiring meeting-scoped pairing and review inbox; `delegate_client.py`: loopback-only HTTP client; `mcp_bridge.py`: optional FastMCP stdio adapter, runtime unverified. Owner bootstrapping now requires a separate launcher capability.
-- `web/presence.html` / `presence.js` / `presentation-channel.js`: read-only character view and bounded same-browser visual state, separate from raw audio/transcripts or owner actions. Not a virtual-camera driver or direct meeting camera.
-- `packaging/OpenPresence.iss`: per-user installer recipe on verified portable output; Windows CI configured to test install/launch/uninstall. No Windows build run in this environment.
+## Voice and presentation
 
-## v0.7 additions
-- `semantic.py`: optional bounded ephemeral local Ollama embeddings, cosine ranking and agent-scoped excerpts. Keyword remains default. No persistent index.
-- `delegation.py`: up to four named clients with independent capabilities and review-only queue. `mcp_bridge.py`: core-dependency stdio protocol subset, optional SDK path retained.
-- `run.py`: narrow optional native character window bridge; actual platform validation pending. Character studio moves the existing stage between views rather than duplicating the renderer. Audio input selection is explicit.
-- Meeting draft checks lifecycle before and after asynchronous retrieval. Meeting and character studio layouts prioritize active work and keep non-live previews explicit.
+- `voice.py`, `audio_input.py`, `speech_work.py`: system TTS, optional Kokoro and faster-whisper, bounded audio decoding and native-work admission. Native jobs retain their slots until they finish even if the request is cancelled.
+- `web/speech-segments.js`, `voice-turn.js`, `app.js`: incremental phrase TTS, ordered playback and generation-scoped cancellation, half-duplex recording and an experimental headphone amplitude interruption detector. No streaming STT, onset buffer, voice classifier or certified acoustic echo cancellation.
+- `espeak_timing.py`, `sapi_timing.py`, `neural_timing.py`: actual eSpeak timing, predicted neural duration mapping, experimental native SAPI PCM offsets. Validated poses follow the audio clock; unsupported/invalid timing falls back to amplitude. Strict Windows phoneme timing remains unresolved.
+- Original SVG characters and procedural Aster provide offline fallback. `avatar/validate.js` bounds imported GLB/VRM geometry and references before Three-VRM loads it. `avatar/vrm.js` blends facial/bone poses and limits rendering frequency/resolution; this is not broad avatar certification or a GPU performance result. No premium third-party humanoid is bundled.
+- `presentation-channel.js`, `presence.js`: read-only bounded visual metadata over same-browser BroadcastChannel, without raw audio, transcript or owner actions. `camera.py` and `camera-output.js` optionally send bundled-character RGB frames to a user-side virtual camera with consent/session tokens and stale-frame timeout. This is not direct bot-camera transport.
 
-## v0.8 additions
-- `semantic.py` and `library.py`: bounded persistent agent/document/passage vector cache, model digest and content checks, clear generation guard; transient search if digest unavailable. No persisted query vectors or remote embeddings.
-- `model_setup.py`: consent-gated, fixed-loopback, allowlisted Ollama pull stream with bounded progress/completion and single active request.
-- `camera.py` and `web/camera-output.js`: isolated user-side virtual webcam, independent character rendering, fixed RGB frames, owner/session tokens and stale-frame timeout. Optional physical driver unverified; no Joinly bot camera, audio or screen capture.
+## Meetings and agents
 
-## v0.9 privacy and voice timing
-`library.privacy` provides per-agent retention, enforced in SQLite on library access; `backup.py` performs versioned authenticated portable backups using `cryptography`, and restores a distinct agent in a transaction. `POST /api/agents/{id}/erase` removes saved documents/chats/cache, not identity. Restore uses authenticated multipart with a length cap. `espeak_timing.py` is a subprocess adapter to the installed eSpeak library, producing WAV and timestamped coarse visemes from the same synthesis. `/api/speech` opt-in timing returns bounded visual-only metadata; the browser synchronizes to the audio clock and falls back to amplitude. Shared pose metadata reaches the character presentation and camera renderer; imported VRM mapping is implemented but unverified. `scripts/ensure_core.py` fingerprints requirements for source-launch dependency upgrades.
+- `meetings.py` owns one trusted loopback Joinly MCP connection and a bounded serialized command queue. `joinly_http.py` implements the bounded stateful HTTP contract; installed FastMCP remains optional. Preflight checks advertised schemas without joining. Every bot name receives an `(AI)` suffix; the owner attests that all participants explicitly agreed. Names/rosters do not authenticate people or prove consent/admission.
+- Speech and chat need an explicit owner action. Drafts, addressed-question assistance and meeting briefs remain private review material; external transcript disclosure requires separate permission. Transcript excerpts remain bounded untrusted text, not a complete record.
+- Uncertain transport failures/timeouts stop participation and discard queued actions. Active-command cancellation leaves; cancelled queued commands are skipped. Departure is attempted even after failed admission. Shielding prevents a cancelled stop request from cancelling cleanup. An unconfirmed departure blocks another join and requires checking the actual call/engine. Forceful process termination cannot guarantee departure.
+- `delegation.py`, `delegate_client.py`, `mcp_bridge.py`, `agent_worker.py`: up to four expiring meeting-scoped clients, independent transcript/local-worker permissions, revision-checked task assignments and owner review. The one-shot local worker uses allowlisted loopback Ollama models and the shared execution slot. It cannot speak, join, send chat or execute general tools. Real independent-agent floor control is unfinished.
 
-## v0.10 integration boundaries
+## Desktop and packaging
 
-`BoundedRequests` rejects unauthorized writes and bounds the actual ASGI request body before parsing; per-request buffering is intentional and not a total concurrency quota. `agent_voice` is an additive foreign-key-scoped table with validated companion voice preferences; global inference configuration remains separate. `JoinlyHttpClient` is a limited loopback stateful MCP adapter over httpx, with session negotiation, bounded JSON/SSE, no redirects or retries of side effects. The optional SDK takes precedence. Sage shares the vector rig and viseme contract. Voice interruption uses a new client epoch and discards incomplete assistant replies from saved context.
+`CharacterWindowHost` exposes only a validated read-only companion-window operation. `desktop_controls.py` adds optional Windows tray open/hide/quit and opt-in Ctrl+Alt+O window reopening through RegisterHotKey, with no keyboard hook or audio capability. Close still quits; hiding does not leave a meeting. Missing dependencies/conflicts preserve ordinary window access. Shutdown unregisters the shortcut and removes the tray.
 
+Windows PyInstaller/Inno Setup recipes build an unsigned per-user preview. npm renderer dependencies use a committed lockfile and `npm ci --ignore-scripts`; renderer notice collection checks actual bundled inputs. `collect_desktop_sources.py` keeps LGPL pystray source replaceable outside the frozen archive and includes corresponding source/license texts plus new dependency notices. Python/transitive/model/container locks, complete distribution compliance, production signing and independent security review remain open.
 
-## v0.11 local runtime and meeting observation
-
-`POST /api/models/benchmark` accepts a local provider, endpoint, model and consent; the fixed synthetic prompt is sent through the existing bounded streaming adapter without a key or user data. Timing is application-level elapsed time, not GPU telemetry; a single benchmark is allowed at a time. The owner-only participant API calls the existing Joinly session and returns at most 200 display names from the engine's structured or text result, without email fields. The recent-transcript view polls only by opt-in while the page is visible; it clears on departure and exports plaintext only on explicit user action. Transcript rendering strips line breaks in individual segments so untrusted speech cannot add new attributed rows; identities remain unverified. Retrieval references are supplied in a separate user-message JSON payload rather than elevated into system instructions. UI credentials are bound to the provider/endpoint destination and discarded on changes.
-
-### Experimental automatic interruption (0.12)
-The default voice loop remains half-duplex. A separately owned, opt-in microphone monitor samples RMS during a reply; a generation-scoped sustained-amplitude detector requests interruption only after 240 ms of consecutive qualifying samples. Stop cancels the monitor and closes its tracks; interruption transfers the existing stream to the next recording so a second device request is not needed. Async permission completion is checked against the current generation. No rolling recording is maintained, so onset may be clipped. This is not a voice classifier or acoustic echo canceller.
-
-
-## v0.15 agent inference presets and meeting preflight
-
-`EnginePreferences` is a strict non-secret schema stored in a new agent-scoped `agent_engine` table with foreign-key cascade. Endpoint validation is shared with inference. The UI applies a saved local preset on profile selection and clears all keys; remote presets are dormant until explicitly activated on a remote-enabled launch. The v1 portable backup deliberately omits machine-local connection settings. `JoinlyHttpClient.inspect_contract()` discovers bounded MCP tools/resources without invoking meeting tools. The consent-gated owner preflight holds the existing meeting lifecycle lock, initializes a temporary local session and closes it. This checks advertised structure, not successful tool execution or provider admission. Dedicated GitHub CI runs exercise actual Ollama and Joinly runtimes without user data.
+Historical implementation and evidence belong in `HANDOFF.md` and `docs/VERIFICATION-*.md`, rather than superseded architecture claims here.

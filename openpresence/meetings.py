@@ -3,7 +3,6 @@ import asyncio
 import json
 import re
 from urllib.parse import urlsplit
-from contextlib import suppress
 
 MCP_URL = 'http://127.0.0.1:8000/mcp/'
 
@@ -102,9 +101,13 @@ def addressed_question(transcript, name):
     return match.group(1) if match else None
 
 
+class MeetingCommandRejected(RuntimeError):
+    """A completed tool rejection, rather than an uncertain transport outcome."""
+
+
 def check_result(result):
     if getattr(result, 'is_error', False) or getattr(result, 'isError', False):
-        raise RuntimeError('Meeting engine rejected command.')
+        raise MeetingCommandRejected('Meeting engine rejected command.')
     return result
 
 
@@ -119,6 +122,7 @@ class MeetingSession:
         self.muted = False
         self.leave_unconfirmed = False
         self.name = None
+        self.active_command = None
         self.lock = asyncio.Lock()
 
     def status(self):
@@ -126,7 +130,8 @@ class MeetingSession:
 
     async def start(self,url,name,consent,passcode=None):
         provider=meeting_provider(url)
-        if not name.strip():
+        name=' '.join(name.split())
+        if not name:
             raise ValueError('Enter an agent name.')
         if not consent:
             raise ValueError('Confirm consent before joining.')
@@ -154,6 +159,7 @@ class MeetingSession:
                         action,payload,active=await self.queue.get()
                         if active.cancelled():
                             active=None; continue
+                        self.active_command=active
                         try:
                             if action=='transcript':
                                 result=transcript_text(await asyncio.wait_for(client.read_resource('transcript://live'),15))
@@ -180,13 +186,23 @@ class MeetingSession:
                         except asyncio.CancelledError:
                             if not active.done(): active.set_exception(RuntimeError('Meeting ended.'))
                             raise
-                        except Exception:
+                        except (ValueError, MeetingCommandRejected):
                             if not active.done(): active.set_exception(RuntimeError('Meeting command failed; check the local engine and meeting.'))
+                        except Exception:
+                            # A transport error/timeout does not establish whether a
+                            # side effect ran. End participation; never replay it or
+                            # execute the next queued action on an uncertain session.
+                            self.error='Meeting connection lost or command outcome uncertain. Participation stopped; verify the actual call.'
+                            self.state='disconnecting'
+                            if not active.done(): active.set_exception(RuntimeError(self.error))
+                            raise
                         finally:
                             if self.state != 'disconnecting': self.state='connected'
                             active=None
+                            self.active_command=None
                 finally:
                     if join_attempted:
+                        self.state='disconnecting'
                         try:
                             check_result(await asyncio.wait_for(client.call_tool('leave_meeting',{}),10))
                         except Exception:
@@ -198,9 +214,14 @@ class MeetingSession:
         except ImportError:
             self.error='Install the optional meeting dependencies first.'; self.state='error'
         except Exception:
-            if not self.leave_unconfirmed: self.error='Joinly could not connect or join. Start the local meeting engine and check host admission.'
+            if not self.error: self.error='Joinly could not connect or join. Start the local meeting engine and check host admission.'
             self.state='error'
         finally:
+            self.active_command=None
+            self.muted=False; self.name=None
+            if self.state=='disconnecting':
+                self.state='error' if self.error else 'idle'
+                if self.state=='idle':self.provider=None
             if active and not active.done(): active.set_exception(RuntimeError('Meeting ended.'))
             while self.queue and not self.queue.empty():
                 _,_,future=self.queue.get_nowait()
@@ -214,13 +235,25 @@ class MeetingSession:
         future=asyncio.get_running_loop().create_future()
         try: self.queue.put_nowait((action,payload,future))
         except asyncio.QueueFull: raise ValueError('Meeting is busy. Try again shortly.') from None
-        return await asyncio.wait_for(future,75)
+        try:
+            return await asyncio.wait_for(future,75)
+        except (asyncio.CancelledError, TimeoutError):
+            # Queued cancellations are skipped above. An active command may
+            # already be executing remotely: cancel it by leaving the call.
+            if self.active_command is future:
+                await self.stop()
+            raise
 
     async def stop(self):
         async with self.lock:
             if self.task and not self.task.done():
-                self.state='disconnecting'; self.task.cancel()
-                with suppress(asyncio.CancelledError): await self.task
+                if self.state!='disconnecting':
+                    self.state='disconnecting'; self.task.cancel()
+                # The requesting HTTP/GUI task can disappear while departure is
+                # pending. It must not send a second cancellation into cleanup.
+                try: await asyncio.shield(self.task)
+                except asyncio.CancelledError:
+                    if not self.task.done():raise
             self.task=None; self.muted=False; self.name=None
             if self.leave_unconfirmed:
                 self.state='error'

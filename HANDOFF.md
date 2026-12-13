@@ -1,6 +1,10 @@
-# OpenPresence 0.22.0 — development evidence and continuation
+# OpenPresence 0.23.0 — development evidence and continuation
 
 ## Current checkpoint (supersedes historical notes below)
+
+v0.23: meeting uncertainty ends participation and drains queued commands; cancelled departure requests cannot cancel cleanup. Active-command cancellation leaves; queued cancellation is skipped. Destination-bound owner consent attestation can be withdrawn, with join/leave request ordering. Windows native tray and opt-in Ctrl+Alt+O use window-only capabilities, with conflict/cleanup tests and actual WebView2 smoke. LGPL tray source stays replaceable outside the frozen archive, with corresponding source and licenses. npm dependencies are locked and renderer workflows use npm ci. Vulnerable HTTP, PDF, Pillow and cryptography floors repaired; final exact 32-package installed inventory has no known advisories. UI fixture sources explicitly decode UTF-8 on Windows. See docs/VERIFICATION-0.23.md for actual tests and unresolved gates. No standalone original master specification is present in this checkout; ACCEPTANCE.md, ROADMAP.md, DESIGN.md and historical handoffs were inspected as the available baseline. Do not describe a reconstructed summary as the original specification.
+
+## Historical v0.22 checkpoint
 
 v0.22: owner opt-in local paired task worker, using fixed loopback Ollama and the shared model slot. Only an existing current task can be processed; transcript requires independent permission. Revision/permission checks before/throughout/after inference; one local worker per pairing, no overwrite of pending proposals. New one-shot CLI prompts for token privately, submits to review only. Local test evidence in docs/VERIFICATION-0.22.md; actual model and live meeting verification remain separate.
 

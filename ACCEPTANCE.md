@@ -1,4 +1,4 @@
-# Acceptance gates — v0.22.0
+# Acceptance gates — v0.23.0
 
 ## Verified with real code or controlled fixtures
 - [x] Core loopback HTTP and local-only security checks.
@@ -82,6 +82,10 @@
 - [x] Explicitly permitted local one-shot paired agent worker, fixed loopback model allowlist, assigned-revision check before and during generation, transcript permission, owner-only review, stale/revoked/duplicate rejection, actual CLI subprocess and Chromium/FastAPI fixture tests.
 
 - [x] v0.21 Windows preview and regression passed (49118492627, 49118492605); installed executable generated 4699 ms audio with explicit amplitude fallback. Strict native timing job failed (49118492600).
+
+- [x] v0.23 controlled meeting uncertainty/cancellation regressions; queued speech/chat discarded, cleanup survives cancelled stop requests. Chromium consent withdrawal, invitation changes and delayed join/leave ordering. Owner attestation is not independently verified participant consent.
+- [x] Actual local Windows WebView2/tray/hide/restore smoke, synthetic WM_HOTKEY dispatch, real registration conflict and cleanup. No physical keypress, installed GUI, microphone, model or live call involved.
+- [ ] Local strict SAPI timing test failed again: compiled native worker, 4698 ms PCM, zero events/poses. Keep the strict gate unresolved.
 
 ## Open release gates
 - [ ] Real GPU/CPU model inference benchmark, memory/latency and OOM recovery on target hardware.

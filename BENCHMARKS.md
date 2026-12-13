@@ -25,3 +25,7 @@ The current hardware recommendation is an unbenchmarked starting heuristic. The 
 ## Actual CPU neural speech smoke — 2026-12-13
 
 [GitHub run 49102240582](https://github.com/ThimuthN/OpenPresence/actions/runs/49102240582), v0.16 commit `703fcea00ba031692d6ee9ec086cbe1bb0c3fef7`. Kokoro af_heart and Faster Whisper tiny.en on CPU. Three repetitions of a fixed synthetic phrase produced 4.4 s of audio each and the correct transcript. Synthesis: 9.313 s cold (includes loading/download), 1.468 s and 1.362 s warm. Recognition: 0.997 s cold, 0.342 s and 0.342 s warm. Native codec/decoded-duration checks passed. These are not microphone, conversational latency, p95, or physical RTX measurements.
+
+## v0.23 verification boundary
+
+Actual local Windows WebView2/tray and packaged PCM checks were run on 2026-12-13, but no conversational latency, physical microphone accuracy, GPU throughput, OOM recovery or new inference measurement was taken. Native SAPI helper compiled; the separate strict check failed with 4698 ms audio and zero events/poses. Do not turn these build/functional results into performance or timing claims. The target-hardware percentile table above remains unmeasured.

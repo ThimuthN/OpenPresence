@@ -14,6 +14,19 @@ def client(tmp_path, monkeypatch):
 PASSWORD='a sufficiently long local password'
 MESSAGES=[{'role':'user','content':'private question'},{'role':'assistant','content':'private reply'}]
 
+
+def test_restore_v1_backup_from_cryptography_46(client):
+    from pathlib import Path
+    # Synthetic public fixture exported with 46.0.5 before the security upgrade.
+    import base64
+    blob=base64.b64decode((Path(__file__).parent/'fixtures/backup-v1-crypto46.b64').read_text(encoding='ascii'))
+    result=client.post('/api/agents/restore',files={'backup':('legacy.opbackup',blob)},
+                       data={'password':'public legacy fixture password'})
+    assert result.status_code==201, result.text
+    restored=result.json()
+    assert restored['id']!='default'
+    assert restored['name']=='Legacy fixture' and restored['avatar']=='sage'
+
 def test_retention_expiry_and_scope(client):
     base='/api/agents/default'
     assert client.get(base+'/privacy').json()['chat_retention_days']==0

@@ -13,12 +13,12 @@ from playwright.sync_api import sync_playwright
 from openpresence.app import app, BOOTSTRAP_TOKEN
 
 ROOT=Path(__file__).resolve().parent.parent
-html=(ROOT/'web/index.html').read_text().replace('<link rel="stylesheet" href="/assets/style.css">','').replace('<script type="module" src="/assets/app.js"></script>','')
+html=(ROOT/'web/index.html').read_text(encoding='utf-8').replace('<link rel="stylesheet" href="/assets/style.css">','').replace('<script type="module" src="/assets/app.js"></script>','')
 for name in ['nova','orbit','miso','sage']:
     data=base64.b64encode((ROOT/f'web/characters/{name}.svg').read_bytes()).decode()
     html=html.replace(f'/assets/characters/{name}.svg',f'data:image/svg+xml;base64,{data}')
-js=(ROOT/'web/presentation-channel.js').read_text().replace('export function','function')+'\n'+(ROOT/'web/voice-turn.js').read_text().replace('export class','class')+'\n'+(ROOT/'web/speech-segments.js').read_text().replace('export class','class')+'\n'+(ROOT/'web/aster.js').read_text().replace('export function','function').replace('export async function','async function')+'\n'+(ROOT/'web/characters.js').read_text().replace('export const characters','const characters')+'\n'+(ROOT/'web/camera-output.js').read_text().replace('export class','class').replace("import {mouthPath} from './presentation-channel.js';",'')+'\n'+(ROOT/'web/app.js').read_text().replace("import {CameraRenderer} from './camera-output.js';",'').replace("import {characters} from './characters.js';",'').replace("import {loadAster} from './aster.js';",'').replace("import {SpeechQueue} from './speech-segments.js';",'').replace("import {VoiceTurn,SpeechInterrupt} from './voice-turn.js';",'').replace("import {presentationFrame,parseVisemes,visemeAt,mouthPath} from './presentation-channel.js';",'')
-js=(ROOT/'web/conversation-context.js').read_text().replace('export function','function')+'\n'+js.replace("import {recentContext} from './conversation-context.js';",'')
+js=(ROOT/'web/presentation-channel.js').read_text(encoding='utf-8').replace('export function','function')+'\n'+(ROOT/'web/voice-turn.js').read_text(encoding='utf-8').replace('export class','class')+'\n'+(ROOT/'web/speech-segments.js').read_text(encoding='utf-8').replace('export class','class')+'\n'+(ROOT/'web/aster.js').read_text(encoding='utf-8').replace('export function','function').replace('export async function','async function')+'\n'+(ROOT/'web/characters.js').read_text(encoding='utf-8').replace('export const characters','const characters')+'\n'+(ROOT/'web/camera-output.js').read_text(encoding='utf-8').replace('export class','class').replace("import {mouthPath} from './presentation-channel.js';",'')+'\n'+(ROOT/'web/app.js').read_text(encoding='utf-8').replace("import {CameraRenderer} from './camera-output.js';",'').replace("import {characters} from './characters.js';",'').replace("import {loadAster} from './aster.js';",'').replace("import {SpeechQueue} from './speech-segments.js';",'').replace("import {VoiceTurn,SpeechInterrupt} from './voice-turn.js';",'').replace("import {presentationFrame,parseVisemes,visemeAt,mouthPath} from './presentation-channel.js';",'')
+js=(ROOT/'web/conversation-context.js').read_text(encoding='utf-8').replace('export function','function')+'\n'+js.replace("import {recentContext} from './conversation-context.js';",'')
 
 async def fake_model(provider,endpoint,model,messages,key):
     assert 'Private launch date is Friday' not in messages[0]['content']
@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,{'OPENPRESENCE_
         content_type=r.headers.get('Content-Type','text/plain');binary=content_type.startswith('application/octet-stream')
         return {'status':r.status_code,'body':base64.b64encode(r.content).decode() if binary else r.text,'binary':binary,'type':content_type}
     page.expose_function('bridge',bridge)
-    page.goto('about:blank#op='+BOOTSTRAP_TOKEN);page.set_content(html);page.add_style_tag(content=(ROOT/'web/style.css').read_text())
+    page.goto('about:blank#op='+BOOTSTRAP_TOKEN);page.set_content(html);page.add_style_tag(content=(ROOT/'web/style.css').read_text(encoding='utf-8'))
     page.evaluate("""()=>{window.fetch=async(url,opt={})=>{let body=opt.body||null,upload=null;if(body instanceof FormData){const file=body.get('backup');const bytes=new Uint8Array(await file.arrayBuffer());upload={name:file.name,bytes:btoa(Array.from(bytes,v=>String.fromCharCode(v)).join('')),password:body.get('password')};body=null;}const r=await window.bridge({url,method:opt.method||'GET',headers:opt.headers||{},body,upload});return new Response(r.binary?Uint8Array.from(atob(r.body),v=>v.charCodeAt(0)):r.body,{status:r.status,headers:{'Content-Type':r.type}})}}""")
     page.add_script_tag(content=js)
     page.locator('[data-page=studio]').click();page.get_by_text('Saved locally on this computer.').wait_for()

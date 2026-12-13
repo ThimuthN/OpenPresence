@@ -10,12 +10,12 @@ from openpresence.meetings import MeetingSession
 from test_meetings import MockClient
 ROOT=Path(__file__).resolve().parent.parent
 
-def source(name):return (ROOT/'web'/name).read_text()
+def source(name):return (ROOT/'web'/name).read_text(encoding='utf-8')
 
 def strip_module(s):return '\n'.join(l for l in s.splitlines() if not l.startswith('import ')).replace('export class','class').replace('export function','function').replace('export async function','async function').replace('export const characters','const characters')
 html=source('index.html').replace('<link rel="stylesheet" href="/assets/style.css">','').replace('<script type="module" src="/assets/app.js"></script>','')
 js='\n'.join(strip_module(source(n)) for n in ['presentation-channel.js','voice-turn.js','speech-segments.js','aster.js','characters.js','camera-output.js','app.js'])
-js=(ROOT/'web/conversation-context.js').read_text().replace('export function','function')+'\n'+js.replace("import {recentContext} from './conversation-context.js';",'')
+js=(ROOT/'web/conversation-context.js').read_text(encoding='utf-8').replace('export function','function')+'\n'+js.replace("import {recentContext} from './conversation-context.js';",'')
 engine=MockClient();meeting=MeetingSession(lambda name:engine)
 async def brief_model(provider,endpoint,model,messages,key):
     assert key is None and messages[1]['role']=='user'

@@ -98,7 +98,7 @@ class CharacterWindowHost:
         self.close_character()
 
 
-def launch_native(server,url,module,browser=webbrowser.open):
+def launch_native(server,url,module,browser=webbrowser.open,global_shortcut=False):
     """Run Uvicorn off the GUI thread; close it when the native window closes."""
     thread=threading.Thread(target=server.run,daemon=True,name='openpresence-api')
     thread.start()
@@ -106,11 +106,18 @@ def launch_native(server,url,module,browser=webbrowser.open):
         if not wait_ready(server,thread):
             raise RuntimeError('Local OpenPresence service did not start.')
         try:
+            from openpresence.desktop_controls import DesktopControls
             host=CharacterWindowHost(module,url)
             main=module.create_window('OpenPresence',url,width=1280,height=850,min_size=(760,540),js_api=host)
             if hasattr(main,'events'):main.events.closed += host.shutdown
-            try:module.start(debug=False)
-            finally:host.shutdown()
+            controls=DesktopControls(main)
+            if hasattr(main,'events'):main.events.closed += controls.stop
+            def setup_controls():
+                if main is not None:controls.start(global_shortcut=global_shortcut)
+            try:module.start(setup_controls,debug=False)
+            finally:
+                controls.stop()
+                host.shutdown()
             return True
         except Exception as exc:
             print(f'Native window unavailable ({type(exc).__name__}). Opening the local browser instead. Press Ctrl+C here to stop.')
@@ -131,6 +138,7 @@ def main():
     parser.add_argument('--no-browser',action='store_true')
     parser.add_argument('--native',action='store_true',help='Use the optional native WebView desktop host')
     parser.add_argument('--browser',action='store_true',help='Force the external browser instead of the native host')
+    parser.add_argument('--global-shortcut',action='store_true',help='Opt in to Ctrl+Alt+O to show the Windows native window; does not activate audio')
     args=parser.parse_args()
     with socket.socket() as sock:
         try:sock.bind(('127.0.0.1',args.port))
@@ -144,7 +152,7 @@ def main():
         except ImportError:
             print('Optional native desktop host not installed. Opening browser. See README.md.')
         else:
-            launch_native(server,url,webview)
+            launch_native(server,url,webview,global_shortcut=args.global_shortcut)
             return
     if not args.no_browser:
         def launch():

@@ -22,7 +22,9 @@ if errorlevel 1 (
 ) else (
  set SAPI_BUNDLE=--add-binary "native/bin/op-sapi.exe;native/bin"
 )
-.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onedir --name OpenPresence --add-data "web;web" %SAPI_BUNDLE% --collect-all webview --collect-submodules uvicorn --collect-submodules fastapi run.py
+.venv\Scripts\python.exe scripts\collect_desktop_sources.py
+if errorlevel 1 goto failed
+.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onedir --name OpenPresence --add-data "web;web" %SAPI_BUNDLE% --exclude-module pystray --add-data "build/desktop/pystray;pystray" --add-data "build/desktop/THIRD_PARTY_DESKTOP.txt;." --hidden-import six --collect-all webview --collect-submodules uvicorn --collect-submodules fastapi run.py
 if errorlevel 1 goto failed
 echo Portable folder: dist\OpenPresence. Double-click OpenPresence.exe inside it.
 pause

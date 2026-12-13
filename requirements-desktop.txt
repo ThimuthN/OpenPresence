@@ -1,2 +1,5 @@
 # Optional native host: requires WebView2 on Windows.
 pywebview>=5,<7
+# Optional Windows tray; no keyboard hook or audio capture dependency.
+pystray==0.19.5; sys_platform == 'win32'
+Pillow>=13,<14; sys_platform == 'win32'

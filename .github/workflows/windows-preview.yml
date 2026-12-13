@@ -10,6 +10,9 @@ on:
       - 'requirements-build.txt'
       - 'avatar/**'
       - 'package.json'
+      - 'package-lock.json'
+      - 'openpresence/desktop_controls.py'
+      - 'scripts/collect_desktop_sources.py'
       - 'scripts/collect_avatar_notices.py'
       - 'tests/test_avatar_notices.py'
       - 'requirements*.txt'
@@ -31,7 +34,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run vendor
       - run: python scripts/collect_avatar_notices.py
       - run: python -m pip install -r requirements-dev.txt -r requirements-build.txt
@@ -40,7 +43,8 @@ jobs:
         shell: cmd
         run: scripts\build_sapi.cmd
       - run: python -m pytest -q
-      - run: python -m PyInstaller --noconfirm --clean --onedir --name OpenPresence --add-data "web;web" --add-binary "native/bin/op-sapi.exe;native/bin" --collect-all webview --collect-submodules uvicorn --collect-submodules fastapi run.py
+      - run: python scripts/collect_desktop_sources.py
+      - run: python -m PyInstaller --noconfirm --clean --onedir --name OpenPresence --add-data "web;web" --add-binary "native/bin/op-sapi.exe;native/bin" --exclude-module pystray --add-data "build/desktop/pystray;pystray" --add-data "build/desktop/THIRD_PARTY_DESKTOP.txt;." --hidden-import six --collect-all webview --collect-submodules uvicorn --collect-submodules fastapi run.py
       - name: Verify packaged local service
         shell: pwsh
         run: |
@@ -88,6 +92,9 @@ jobs:
           Set-Content $marker 'retain user data'
           $install = Start-Process -FilePath $installer.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$target`"" -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Installer exit: $($install.ExitCode)" }
+          foreach ($relative in @('_internal/pystray/__init__.py','_internal/pystray/_win32.py','_internal/pystray/COPYING','_internal/pystray/COPYING.LGPL','_internal/THIRD_PARTY_DESKTOP.txt')) {
+            if (!(Test-Path (Join-Path $target $relative))) { throw "Missing replaceable tray source/notice: $relative" }
+          }
           $exe = Join-Path $target 'OpenPresence.exe'
           if (!(Test-Path $exe)) { throw 'Installed executable missing' }
           $env:OPENPRESENCE_DB = Join-Path $data 'library.sqlite3'

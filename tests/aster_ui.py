@@ -7,7 +7,7 @@ with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox'])
     page=browser.new_page(viewport={'width':900,'height':700});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
     page.set_content('<body style="background:#223438;margin:0"><div id="mount" style="width:540px;height:620px;margin:auto"></div></body>')
-    page.add_script_tag(content=(ROOT/'web/aster.js').read_text().replace('export function','function').replace('export async function','async function'))
+    page.add_script_tag(content=(ROOT/'web/aster.js').read_text(encoding='utf-8').replace('export function','function').replace('export async function','async function'))
     data=base64.b64encode((ROOT/'web/characters/aster.vrm').read_bytes()).decode()
     page.evaluate('''async data=>{window.avatar=await loadAster(new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))]),document.querySelector('#mount'));window.avatar.update('idle',0,true)}''',data)
     page.wait_for_timeout(70)
