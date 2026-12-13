@@ -15,7 +15,11 @@ def strip_module(s):return '\n'.join(l for l in s.splitlines() if not l.startswi
 html=source('index.html').replace('<link rel="stylesheet" href="/assets/style.css">','').replace('<script type="module" src="/assets/app.js"></script>','')
 js='\n'.join(strip_module(source(n)) for n in ['presentation-channel.js','voice-turn.js','speech-segments.js','aster.js','characters.js','camera-output.js','app.js'])
 engine=MockClient();meeting=MeetingSession(lambda name:engine)
-with patch('openpresence.app.meeting',meeting),TestClient(app) as client,sync_playwright() as p:
+async def brief_model(provider,endpoint,model,messages,key):
+    assert key is None and messages[1]['role']=='user'
+    assert '[1] A: Hello' in messages[1]['content']
+    yield 'Summary: A greeted the group. [1]'
+with patch('openpresence.app.stream_answer',brief_model), patch('openpresence.app.meeting',meeting),TestClient(app) as client,sync_playwright() as p:
     browser=p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox'])
     page=browser.new_page(viewport={'width':1440,'height':900});errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.on('dialog',lambda d:d.accept())
     def bridge(req):
@@ -25,6 +29,16 @@ with patch('openpresence.app.meeting',meeting),TestClient(app) as client,sync_pl
     page.expose_function('bridge',bridge);page.goto('about:blank#op='+BOOTSTRAP_TOKEN);page.set_content(html);page.add_style_tag(content=source('style.css'))
     page.evaluate('''()=>{window.fetch=async(url,opt={})=>{const r=await bridge({url,method:opt.method||'GET',headers:opt.headers||{},body:opt.body||null});return new Response(r.body,{status:r.status,headers:{'Content-Type':r.type}})}}''')
     page.add_script_tag(content=js);page.locator('[data-page=meetings]').click();page.locator('#meetingUrl').fill('https://meet.google.com/abc-defg-hij');page.locator('#meetingConsent').check();page.locator('#joinMeeting').click()
+    page.wait_for_function("!document.querySelector('#generateBrief').disabled")
+    page.locator('#briefPanel summary').first.click();page.locator('#generateBrief').click()
+    page.wait_for_function("document.querySelector('#briefText').value.includes('A greeted the group')")
+    assert page.locator('#briefEvidence').text_content()=='[1] A: Hello'
+    page.locator('#briefText').fill('Reviewed: greeting only.')
+    with page.expect_download() as download:
+        page.locator('#downloadBrief').click()
+    assert download.value.suggested_filename=='OpenPresence-meeting-notes.txt'
+    assert 'Reviewed: greeting only.' in Path(download.value.path()).read_text(encoding='utf-8')
+    page.locator('#briefPanel summary').first.click()
     page.locator('#delegateSummary').click();page.wait_for_function("!document.querySelector('#delegatePair').disabled")
     page.locator('#delegateName').fill('Research');page.locator('#delegatePair').click();page.wait_for_function("document.querySelector('#delegateToken').value.length>30")
     ext={'x-op-delegate':page.locator('#delegateToken').input_value()}
@@ -41,6 +55,6 @@ with patch('openpresence.app.meeting',meeting),TestClient(app) as client,sync_pl
     page.get_by_role('button',name='Revoke Engineering').click();page.wait_for_function("!document.querySelector('#delegateAgents').textContent.includes('Engineering')");assert client.get('/api/delegation/status',headers=ext2).status_code==403;assert client.get('/api/delegation/status',headers=ext).status_code==200
     page.locator('#delegateRevoke').click();page.wait_for_function("document.querySelector('#delegateToken').value===''&&document.querySelector('#delegateRevoke').disabled")
     assert client.get('/api/delegation/status',headers=ext).status_code==403
-    page.locator('#leaveMeeting').click();page.get_by_text('No transcript loaded.').wait_for();assert not errors,errors
+    page.locator('#leaveMeeting').click();page.get_by_text('No transcript loaded.').wait_for();assert page.locator('#briefText').input_value()=='';assert page.locator('#briefEvidence').text_content()=='';assert not errors,errors
     browser.close()
 print('PASS: real Chromium + FastAPI paired draft, owner-only review, transcript scope and revocation; controlled meeting fixture.')

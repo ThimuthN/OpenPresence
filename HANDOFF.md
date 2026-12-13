@@ -1,6 +1,10 @@
-# OpenPresence 0.12.0 — development evidence and continuation
+# OpenPresence 0.13.0 — development evidence and continuation
 
 ## Current checkpoint (supersedes historical notes below)
+
+v0.13: local-only reviewable meeting brief with source excerpt, bounded inference, no private-library retrieval, no credentials, no automatic speech or saving, and explicit plaintext download. Local backend and Chromium fixture checks recorded in `docs/VERIFICATION-0.13.md`. GitHub main is now the shared source of truth. The v0.12 Windows installer and Linux/Windows regression workflows passed; artifacts at https://github.com/ThimuthN/OpenPresence/actions/runs/49078258372. Physical hardware and actual meeting integration remain open.
+
+## Historical v0.12 checkpoint
 
 v0.12: experimental headphone-only automatic interruption with session-local opt-in, generation-scoped mic lifetime, stream reuse, Escape and navigation/hide cancellation for manual recording. Default remains microphone-off during replies. New browser regression passes using synthetic audio; not full-duplex/STT streaming/physical echo verification. See `docs/VERIFICATION-0.12.md`. GitHub destination `ThimuthN/OpenPresence` now exists, public, push permission verified via connector. Direct Git HTTPS still cannot resolve github.com in this runtime. Transfer/remote status is reported separately from the immutable source commit; never overwrite existing unrelated history.
 

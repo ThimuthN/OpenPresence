@@ -1,8 +1,12 @@
-# OpenPresence · 0.12.0 developer preview
+# OpenPresence · 0.13.0 developer preview
 
-A local-first animated personal AI companion. Real streaming provider adapters, OS speech, optional local neural voice and microphone transcription, original characters, agent-scoped knowledge, saved conversation snapshots, local hands-free voice turns, character-only presentation and experimental meeting assistance. No mandatory paid AI API or account. This is source software, not a certified production release.
+A local-first animated personal AI companion. Real streaming provider adapters, OS speech, optional local neural voice and microphone transcription, original characters, agent-scoped knowledge, saved conversation snapshots, local hands-free voice turns, character-only presentation and experimental meeting assistance. No mandatory paid AI API or account. This is a developer preview, not a certified production release.
 
 ## Get started on Windows
+
+**Try the unsigned v0.12 Windows installer preview:** [verified GitHub Actions build](https://github.com/ThimuthN/OpenPresence/actions/runs/49078258372). Sign in to GitHub, download `OpenPresence-Windows-installer-preview` under Artifacts, extract the ZIP and run the setup executable. The Windows runner passed install, startup and uninstall/data-preservation checks. The installer includes the core app, document import and native host; it does not include Ollama, Docker, model weights, or all optional runtimes. The source setup below is still the route for installing optional Python components. This previous build does not contain the v0.13 meeting brief.
+
+### Source installation
 
 1. Extract the entire archive into a folder you own. Install Python 3.11 or 3.12 if needed (https://www.python.org/downloads/windows/).
 2. Double-click `Start OpenPresence.cmd`. First launch creates an isolated environment and installs core packages. Internet is required for package/model downloads. The app opens a browser unless the optional native host is installed. Keep the terminal open; Ctrl+C stops browser-mode service.
@@ -10,7 +14,7 @@ A local-first animated personal AI companion. Real streaming provider adapters, 
 4. Install optional features with the same setup menu: (1) local STT; (2) full VRM renderer; (3) optional meeting SDK client; (4) Ollama model; (5) PDF/DOCX extraction; (6) CPU neural voice; (7) native desktop host; (8) optional local semantic search model; (9) experimental local virtual camera dependencies. Restart after installation. Node.js is required for full VRM; Docker Desktop is separate for meetings; Kokoro may download weights and may require eSpeak NG on Windows; WebView2 is required by the native host. The native host is optional and still requires clean Windows verification.
 5. For an external HTTPS inference endpoint, use `Start with Remote Providers.cmd`. Compatible endpoints must implement streaming OpenAI-style chat completions; no implicit fallback. Use a trusted local tunnel for remote HTTP inference. API keys are held in the current browser session and not saved to disk. Do not expose local services publicly.
 
-`Build Windows Portable.cmd` builds the core executable on Windows. `Build Windows Installer.cmd` then uses Inno Setup 6 to produce a per-user installer with Start menu shortcut and optional desktop shortcut. The manual `.github/workflows/windows-preview.yml` is configured to build and smoke-test the portable and installed executable and check uninstall/data preservation. These workflows have **not run on Windows yet**. The source archive does not contain a prebuilt EXE or model engines. Code signing, dependency pinning, updates and clean-machine certification remain open.
+`Build Windows Portable.cmd` builds the core executable on Windows. `Build Windows Installer.cmd` then uses Inno Setup 6 to produce a per-user installer with Start menu shortcut and optional desktop shortcut. The manual `.github/workflows/windows-preview.yml` is configured to build and smoke-test the portable and installed executable and check uninstall/data preservation. The v0.12 workflow passed on GitHub-hosted Windows; physical desktop/microphone/GPU and clean-machine verification remain open. The source archive does not contain a prebuilt EXE or model engines. Code signing, dependency pinning, updates and clean-machine certification remain open.
 
 ## Linux
 
@@ -39,7 +43,8 @@ The UI recognizes Google Meet, Zoom and Microsoft Teams invite links. It uses a 
 2. Double-click `Start Meeting Engine.cmd`. The CPU image uses local Whisper/Kokoro, may be a large download and binds its unauthenticated MCP port 8000 to loopback only. Do not expose it publicly.
 3. Start a consented test meeting, paste the invite, enter passcode if needed, confirm consent and join. Confirm actual admission in the meeting app; engine status is not independent proof. Refresh transcript, draft and edit a reply, then explicitly approve speech or chat. Mute/unmute available. External transcript/knowledge disclosure is separately approved.
 4. Optional **Draft when addressed** uses a local inference endpoint only. It baselines existing speech, watches for new directly addressed questions (e.g. “Nova, what is the deadline?”), and prepares a draft. It excludes private library excerpts, cannot auto-speak, is not a speaker identity check, and can miss questions or respond to misleading transcript text. Review every reply. It does not run after the UI is closed.
-5. Leave via the app and verify the bot has left. If departure cannot be confirmed, stop the meeting engine (`Stop Meeting Engine.cmd`), verify the actual call, and restart OpenPresence. The app blocks joining another call until restart after unconfirmed departure.
+5. Expand **Meeting brief** to generate editable notes from the recent excerpt using a trusted loopback model. Confirm participant permission. Review the numbered source lines against each proposed decision or action. The draft is not stored or sent to the meeting; download reviewed plaintext notes explicitly before leaving. The model may misstate facts.
+6. Leave via the app and verify the bot has left. If departure cannot be confirmed, stop the meeting engine (`Stop Meeting Engine.cmd`), verify the actual call, and restart OpenPresence. The app blocks joining another call until restart after unconfirmed departure.
 
 ### Bring your own agent (local review bridge)
 
