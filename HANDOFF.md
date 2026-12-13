@@ -1,6 +1,6 @@
 # OpenPresence 0.26.0 developer handoff
 
-The latest work started at f0b59d6. The daily checklist is in openpresence/daily.py and web/daily.js. Task writes check the agent and revision. A plan populates the composer and never posts automatically. Encrypted backups now have an optional tasks field. A previous build may reject the newer format. Always keep a copy of the original.
+The latest work started at f0b59d6. The main implementation c934451 passed all five triggered workflows. See ACCEPTANCE.md for individual evidence. A follow-up enlarges plan drafts to show the first line, checks a two-item plan in Chromium and adds daily assets to Windows packaging checks. The daily checklist is in openpresence/daily.py and web/daily.js. Task writes check the agent and revision. A plan populates the composer and never posts automatically. Encrypted backups now have an optional tasks field. A previous build may reject the newer format. Always keep a copy of the original.
 
 See [Starter](docs/STARTER.md) for the optional model-inclusive build. The CI installer remains lightweight. Keep the exact code and weight checksums and license files together. No weights are checked into Git. Verify the ZIP on clean hardware before distributing it widely.
 

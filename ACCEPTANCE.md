@@ -1,5 +1,6 @@
 # Acceptance gates for v0.26.0
 
+- [x] GitHub commit c934451 passed [Linux and Windows regression](https://github.com/ThimuthN/OpenPresence/actions/runs/49136255613), [native Windows timing](https://github.com/ThimuthN/OpenPresence/actions/runs/49136255594), [full renderer](https://github.com/ThimuthN/OpenPresence/actions/runs/49136255584), [standard installer and uninstall](https://github.com/ThimuthN/OpenPresence/actions/runs/49136255612) and [real Joinly capability negotiation](https://github.com/ThimuthN/OpenPresence/actions/runs/49136255539). The last check did not enter a meeting.
 - [x] Local Windows regression with 216 Python tests and 28 Node tests. Ten browser scripts passed. The final voice change was retested with the voice, offline, daily and profile browser scripts.
 - [x] Agent-specific checklist, due reminders, snooze, reviewed draft, saved data erasure, backup restore and mobile layout. Tested with SQLite, real HTTP and Chromium.
 - [x] Windows x64 Starter with verified llama.cpp and Qwen3 0.6B. Packaged response, speech, 3D profile persistence and Escape tested locally. See BENCHMARKS.md.

@@ -1,6 +1,10 @@
 # OpenPresence · 0.26.0 developer preview
 
-A local-first animated personal AI companion. Real streaming provider adapters, OS speech, optional local neural voice and microphone transcription, original characters, agent-scoped knowledge, saved conversation snapshots, local hands-free voice turns, character-only presentation and experimental meeting assistance. No mandatory paid AI API or account. This is a developer preview, not a certified production release.
+OpenPresence is a free, open-source desktop companion. Design a character, plan your day and talk through your work. The optional Windows Starter build runs a small model on your PC without an account. You can connect another model and keep a separate library, task list and voice for each companion.
+
+[Windows setup](#get-started-on-windows) · [Starter build](docs/STARTER.md) · [Test results](BENCHMARKS.md) · [Release checklist](ACCEPTANCE.md)
+
+![Nova the fox on the Windows Starter home screen](docs/starter-windows.png)
 
 **Start with Today.** Add tasks to the active companion, set an optional reminder, then check off the first item. Choose **Draft a plan** to review the next twelve open tasks in the composer. Edit the draft before sending. **Read aloud** speaks the first three open items locally. After a reply, **Add to Today** opens a task draft for you to edit and confirm.
 
@@ -29,6 +33,8 @@ Windows native mode adds an optional tray menu to open, hide or quit the app. Cl
 Confirm explicit permission from everyone and check that the AI participant is visible before use. If the participant list reported by the engine changes, becomes invalid or disappears, OpenPresence stops participating, clears pending work and requests departure. It checks on join, during inactivity and around sensitive operations. Display names cannot prove identity, consent or visibility. Brief changes can be missed between polls. Check the actual call after a failure. An unconfirmed departure blocks rejoining.
 
 ## Get started on Windows
+
+[Download the tested standard Windows preview](https://github.com/ThimuthN/OpenPresence/actions/runs/49136255612) from the **OpenPresence-Windows-installer-preview** artifact. GitHub requires sign-in for workflow artifacts. This run packages [c934451](https://github.com/ThimuthN/OpenPresence/commit/c934451943451ad8398c71d965e00253d0c5c3bf).
 
 The **standard installer** contains the app, Windows host, tray, renderer and system speech. It needs a separately configured model server. The **optional Starter portable build** includes Qwen3 0.6B Q8 and llama.cpp for local text generation. Extract the entire folder, open `OpenPresence.exe` and select **Plan my day**. No login or external inference endpoint is required for that build. A new Starter profile begins with a 3D fox. Existing profiles are preserved. Both builds are unsigned previews. Microphone recognition, neural voices and the meeting engine remain optional installations.
 

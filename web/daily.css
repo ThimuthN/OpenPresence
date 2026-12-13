@@ -1,3 +1,5 @@
+/* Keep short plans visible and let long drafts scroll within the composer. */
+#composer #prompt {field-sizing:content; max-height:clamp(88px,24vh,190px)}
 .taskFromReply {margin-top:10px; font-size:12px}
 #todayStart[hidden], #openSetup[hidden] {display:none}
 #todayOpen {display:inline-flex; align-items:center; gap:.5em}

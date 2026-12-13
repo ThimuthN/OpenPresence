@@ -143,6 +143,8 @@ export function setupDay({request, speak, ready, voice}) {
     prompt.value = draft;
     prompt.dispatchEvent(new Event('input'));
     prompt.focus();
+    prompt.setSelectionRange(0, 0);
+    prompt.scrollTop = 0;
   };
 
   // Background windows can throttle timers. Reconcile as soon as this one returns.
