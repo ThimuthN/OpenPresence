@@ -11,6 +11,9 @@ on:
       - 'avatar/**'
       - 'package.json'
       - 'scripts/collect_avatar_notices.py'
+      - 'tests/test_avatar_notices.py'
+      - 'requirements*.txt'
+      - 'run.py'
 permissions:
   contents: read
 jobs:
