@@ -15,6 +15,8 @@ on:
       - 'requirements*.txt'
       - 'run.py'
       - 'openpresence/sapi_timing.py'
+      - 'native/**'
+      - 'scripts/build_sapi.cmd'
       - 'scripts/installed_smoke.py'
 permissions:
   contents: read
@@ -33,8 +35,12 @@ jobs:
       - run: npm run vendor
       - run: python scripts/collect_avatar_notices.py
       - run: python -m pip install -r requirements-dev.txt -r requirements-build.txt
+      - name: Build native SAPI byte-offset worker
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: scripts\build_sapi.cmd
       - run: python -m pytest -q
-      - run: python -m PyInstaller --noconfirm --clean --onedir --name OpenPresence --add-data "web;web" --collect-all webview --collect-submodules uvicorn --collect-submodules fastapi run.py
+      - run: python -m PyInstaller --noconfirm --clean --onedir --name OpenPresence --add-data "web;web" --add-binary "native/bin/op-sapi.exe;native/bin" --collect-all webview --collect-submodules uvicorn --collect-submodules fastapi run.py
       - name: Verify packaged local service
         shell: pwsh
         run: |

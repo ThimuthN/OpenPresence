@@ -145,7 +145,12 @@ function microphoneActive(){return handsFree||['requesting','recording','transcr
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&microphoneActive())stop()});
 window.addEventListener('pagehide',()=>{if(state!=='idle'||handsFree)stop()});
 for(const b of document.querySelectorAll('[data-page]'))b.addEventListener('click',()=>{if(microphoneActive()&&b.dataset.page!=='companion')stop()});
-document.addEventListener('keydown',e=>{if(e.defaultPrevented||e.isComposing)return;if(e.key==='Escape'&&(state!=='idle'||handsFree)){e.preventDefault();stop();}});
+document.addEventListener('keydown',e=>{if(e.defaultPrevented||e.isComposing)return;if(e.key==='Escape'&&(state!=='idle'||handsFree)){e.preventDefault();stop();return;}
+  if(!e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.repeat)return;
+  // App-local shortcuts only; no microphone or external actions on a key press.
+  const key=e.key.toLowerCase();if(key==='m'){e.preventDefault();document.querySelector('[data-page=companion]').click();$('prompt').focus();}
+  else if(key==='s'){e.preventDefault();document.querySelector('[data-page=studio]').click();$('profileSelect').focus();}
+});
 let presentationChannel=null,presentationTimer=null,presentationNative=false,presentationRevision=0,presentationKey=null;
 function closePresentation(){presentationRevision++;clearInterval(presentationTimer);presentationTimer=null;presentationChannel?.close();presentationChannel=null;if(presentationNative&&presentationKey)window.pywebview?.api?.close_character?.(presentationKey).catch(()=>{});presentationNative=false;presentationKey=null;$('presentationOpen').setAttribute('aria-pressed','false');$('presentationOpen').textContent='Character view';$('presentationOpen').disabled=false}
 $('presentationOpen').addEventListener('click',async()=>{

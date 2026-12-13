@@ -1,6 +1,10 @@
-# OpenPresence 0.19.0 — development evidence and continuation
+# OpenPresence 0.20.0 — development evidence and continuation
 
 ## Current checkpoint (supersedes historical notes below)
+
+v0.20: v0.19 Windows jobs 49113273382/49113273320 failed; advertised native audio format was absent and the 5442/4698 ms mismatch persisted. A new C++ Windows SDK SAPI worker reads native byte offsets, with strict PCM bounds and existing managed/amplitude fallback. Both Windows workflows build the helper; packaged builds include it. Native Windows execution is unverified until fresh CI. App-local Alt+M/Alt+S focus shortcuts, no global hooks or microphone activation.
+
+## Historical v0.19 checkpoint
 
 v0.19: preserve complete recent turns under 32,000 request / 24,000 saved-chat character budgets; previous messages remain visible, with explicit notice and save confirmation. Windows v0.18 CI exposed a native clock mismatch (5442 ms versus 4698 ms WAV). SAPI now requests the voice's first suitable advertised native mono PCM format to avoid conversion; strict validation and fallback retained, actual Windows result pending. See `docs/VERIFICATION-0.19.md`.
 

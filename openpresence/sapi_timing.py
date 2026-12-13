@@ -107,9 +107,67 @@ def parse_poses(raw, duration_ms):
     return result if len(json.dumps(result, separators=(',', ':'))) <= MAX_HEADER else []
 
 
+def parse_byte_poses(raw, frames, rate, block_align):
+    """Convert native stream byte offsets using the actual WAV, never fit a clock."""
+    if not (0 < frames <= rate * 180 and 8000 <= rate <= 48000 and block_align in (2,4)) or len(raw)>65536:
+        return []
+    rows=raw.splitlines()
+    if not rows or len(rows)>MAX_EVENTS:
+        return []
+    converted=[]
+    previous=-1
+    try:
+        for row in rows:
+            offset,index=map(int,row.split(','))
+            if not previous<=offset<=frames*block_align or offset<0 or offset%block_align or not 0<=index<len(POSES):
+                return []
+            previous=offset
+            converted.append(f'{offset*1000//(rate*block_align)},{index}')
+    except (ValueError,TypeError):
+        return []
+    return parse_poses('\n'.join(converted),frames*1000//rate)
+
+
+def native_worker():
+    # PyInstaller resolves __file__ inside its bundled data root. No PATH lookup.
+    return Path(__file__).resolve().parents[1]/'native'/'bin'/'op-sapi.exe'
+
+
+def synthesize_native(text,rate,worker,diagnostics=None):
+    with tempfile.TemporaryDirectory(prefix='op-sapi-native-') as folder:
+        root=Path(folder)
+        source,output,poses=(root/n for n in ('text.txt','speech.wav','poses.txt'))
+        source.write_text(text,encoding='utf-8-sig')
+        subprocess.run([str(worker),str(source),str(output),str(poses),str(rate)],
+                       capture_output=True,check=True,timeout=60,
+                       creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+        if not 44<=output.stat().st_size<=24_000_000:
+            raise ValueError('Invalid native speech output size.')
+        audio=output.read_bytes()
+        with wave.open(io.BytesIO(audio)) as wav:
+            frames,rate_hz,align=wav.getnframes(),wav.getframerate(),wav.getsampwidth()*wav.getnchannels()
+            if not 0<frames<=rate_hz*180 or wav.getsampwidth()!=2 or wav.getnchannels()!=1:
+                raise ValueError('Invalid native speech format.')
+            if len(wav.readframes(frames))!=frames*align:
+                raise ValueError('Truncated native WAV.')
+        raw=poses.read_text(encoding='utf-8') if poses.stat().st_size<=65536 else ''
+        timeline=parse_byte_poses(raw,frames,rate_hz,align)
+        if diagnostics is not None:
+            diagnostics.update(backend='native-byte-offset',sample_rate=rate_hz,
+                               duration_ms=frames*1000//rate_hz,event_count=len(raw.splitlines()),pose_count=len(timeline))
+        return audio,timeline
+
+
 def synthesize_sapi_timed(text, rate, *, diagnostics=None):
     if not 100 <= rate <= 300:
         raise ValueError('Speech rate must be between 100 and 300.')
+    worker=native_worker()
+    if os.name=='nt' and worker.is_file():
+        try:
+            return synthesize_native(text,rate,worker,diagnostics)
+        except (OSError,subprocess.SubprocessError,ValueError,wave.Error,EOFError):
+            # The ordinary managed adapter is retained for unsupported voices.
+            pass
     with tempfile.TemporaryDirectory(prefix='op-sapi-') as folder:
         root = Path(folder)
         source, output, poses = (root / name for name in ('text.txt', 'speech.wav', 'poses.txt'))

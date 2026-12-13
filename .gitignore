@@ -19,3 +19,5 @@ dist/
 .skill-review/
 
 *.opbackup
+
+/native/bin/

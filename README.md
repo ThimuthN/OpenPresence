@@ -1,8 +1,12 @@
-# OpenPresence · 0.19.0 developer preview
+# OpenPresence · 0.20.0 developer preview
 
 A local-first animated personal AI companion. Real streaming provider adapters, OS speech, optional local neural voice and microphone transcription, original characters, agent-scoped knowledge, saved conversation snapshots, local hands-free voice turns, character-only presentation and experimental meeting assistance. No mandatory paid AI API or account. This is a developer preview, not a certified production release.
 
 Long conversations keep complete recent turns within the request and saved-chat character budgets. Older displayed turns are not sent again or included in saved chat; the interface shows a notice when this happens. This is not a model-specific token-window guarantee.
+
+Use **Alt+M** to focus the message composer, **Alt+S** to open character settings, and **Esc** to stop voice or inference. These shortcuts only work inside the app.
+
+Windows builds now attempt a native SAPI PCM-offset helper using the Windows SDK; hosted Windows CI requires it, while local source builds can retain the managed speech fallback if Visual C++ build tools are unavailable. Actual native timing remains under verification.
 
 ## Get started on Windows
 

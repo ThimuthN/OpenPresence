@@ -21,6 +21,7 @@ def test_invalid_timing_falls_back(raw):
 
 def test_worker_passes_text_only_as_file(monkeypatch):
     from openpresence import sapi_timing
+    monkeypatch.setattr(sapi_timing,'native_worker',lambda:Path('nonexistent-op-sapi-test.exe'))
     text='He said "$env:OP_WAV"; café.'
     def run(command, *, env, **kwargs):
         assert text not in command[-1]
@@ -44,10 +45,14 @@ def test_native_windows_sapi_timing():
     # produce no timing; never claim actual timing from that fallback.
     assert len(poses)>5 and poses[-1]==[end,'closed'], repr(diagnostics)
     assert {p for _,p in poses}>={'closed','round','wide'}
+    from openpresence.sapi_timing import native_worker
+    if native_worker().is_file():
+        assert diagnostics.get('backend')=='native-byte-offset', repr(diagnostics)
 
 
 def test_worker_uses_synchronous_event_queue_and_reports_only_metadata(monkeypatch):
     from openpresence import sapi_timing
+    monkeypatch.setattr(sapi_timing,'native_worker',lambda:Path('nonexistent-op-sapi-test.exe'))
     def run(command, *, env, **kwargs):
         assert 'synth.Speak(File.ReadAllText(textPath))' in command[-1]
         assert 'SpeakAsync(' not in command[-1]
@@ -63,3 +68,29 @@ def test_worker_uses_synchronous_event_queue_and_reports_only_metadata(monkeypat
     assert diagnostics=={'culture':'en-US','duration_ms':200,'event_count':3,'pose_count':4,
                          'first_ms':0,'last_ms':100,'ordered':True,'sample_rate':16000}
     assert poses[-1]==[200,'closed']
+
+
+def test_native_offsets_use_actual_pcm_rate_and_reject_misaligned_or_outside():
+    from openpresence.sapi_timing import parse_byte_poses
+    assert parse_byte_poses('0,21\n2205,6',4410,22050,2)==[]  # half-frame
+    assert parse_byte_poses('0,21\n2206,6\n4410,7',4410,22050,2)==[
+        [0,'closed'],[50,'wide'],[100,'round'],[200,'closed']]
+    assert parse_byte_poses('0,6\n8822,7',4410,22050,2)==[]
+    assert parse_byte_poses('20,6\n10,7',4410,22050,2)==[]
+
+
+def test_native_worker_uses_generated_audio_and_byte_offsets(tmp_path,monkeypatch):
+    from openpresence import sapi_timing
+    worker=tmp_path/'op-sapi.exe';worker.touch()
+    def invoke(command,**kwargs):
+        assert command[0]==str(worker) and len(command)==5
+        assert Path(command[1]).read_text(encoding='utf-8-sig')=='Test <not XML>'
+        assert kwargs['timeout']==60 and kwargs['check']
+        with wave.open(command[2],'wb') as out:
+            out.setnchannels(1);out.setsampwidth(2);out.setframerate(22050);out.writeframes(b'\0'*8820)
+        Path(command[3]).write_text('0,21\n2206,6\n4410,7',encoding='utf-8')
+    monkeypatch.setattr(sapi_timing.subprocess,'run',invoke)
+    diagnostic={}
+    wav,poses=sapi_timing.synthesize_native('Test <not XML>',165,worker,diagnostic)
+    assert wav[:4]==b'RIFF' and poses[-1]==[200,'closed']
+    assert diagnostic['backend']=='native-byte-offset' and diagnostic['pose_count']==4

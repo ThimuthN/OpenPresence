@@ -1,4 +1,4 @@
-# Acceptance gates — v0.19.0
+# Acceptance gates — v0.20.0
 
 ## Verified with real code or controlled fixtures
 - [x] Core loopback HTTP and local-only security checks.
@@ -72,6 +72,9 @@
 
 - [x] Whole-turn recent context budgeting and explicit retained-history notice, bounded request/save contracts and actual Chromium long-chat regression.
 - [ ] v0.19 Windows native format repair: v0.18 rejected native timestamps outside the WAV duration (last 5442 ms versus WAV 4698 ms). Strict SAPI and installed-service tests still required.
+
+- [x] App-local keyboard shortcuts for message and studio; controlled Chromium focus tests.
+- [ ] v0.20 native Windows SDK byte-offset worker: strict unit and packaged speech tests must pass remotely; v0.19 native format repair failed.
 
 ## Open release gates
 - [ ] Real GPU/CPU model inference benchmark, memory/latency and OOM recovery on target hardware.

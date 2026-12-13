@@ -15,7 +15,14 @@ if exist "web\vendor\vrm.js" (
 )
 .venv\Scripts\python.exe -m pip install -r requirements-build.txt
 if errorlevel 1 goto failed
-.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onedir --name OpenPresence --add-data "web;web" --collect-all webview --collect-submodules uvicorn --collect-submodules fastapi run.py
+set "SAPI_BUNDLE="
+call scripts\build_sapi.cmd
+if errorlevel 1 (
+ echo Native timing helper not built. System speech fallback remains available.
+) else (
+ set SAPI_BUNDLE=--add-binary "native/bin/op-sapi.exe;native/bin"
+)
+.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onedir --name OpenPresence --add-data "web;web" %SAPI_BUNDLE% --collect-all webview --collect-submodules uvicorn --collect-submodules fastapi run.py
 if errorlevel 1 goto failed
 echo Portable folder: dist\OpenPresence. Double-click OpenPresence.exe inside it.
 pause
