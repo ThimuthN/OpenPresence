@@ -18,7 +18,7 @@ Started from a clean latest `main` at `5d9f490cb90695caa34b7c035a83fac06efc1828`
 - Chromium scripts passed: offline_ui, profile_ui, aster_ui, voice_ui, delegation_ui, presence_ui, camera_ui. After the dependency update, offline/profile/delegation were rerun successfully. They use controlled meeting/model/STT/camera fixtures, with actual browser rendering/recording and Windows-generated speech as applicable. No physical microphone, camera driver, GPU model or live call claim. Meeting consent panel screenshot inspected; desktop/narrow layout checks passed, and profile checks include light theme.
 - `scripts/native_desktop_smoke.py`: actual local Windows WebView2 app, real tray, hide and restore via a synthetic Windows hotkey message, real registration conflict/release tests, and shutdown passed. Not a physical keypress or clean-machine/installed-GUI certification.
 - Windows SDK native SAPI helper compiled. The explicit strict timing test **failed**: 22050 Hz, 4698 ms PCM, zero events/poses. It remains unresolved; the preview retains clearly identified amplitude fallback.
-- Local PyInstaller portable builds completed, with real loopback authentication/speech PCM and presence of replaceable tray source/licenses verified by packaged smoke. The final dependency rebuild is checked before pushing; no signed installer claim is made from local compilation.
+- Local PyInstaller portable builds completed, with real loopback authentication/speech PCM and presence of replaceable tray source/licenses verified by packaged smoke. The final dependency rebuild and packaged smoke passed before pushing; no signed installer claim is made from local compilation.
 
 ## Advisory and license checks
 
@@ -29,6 +29,12 @@ Started from a clean latest `main` at `5d9f490cb90695caa34b7c035a83fac06efc1828`
 
 ## Remote and remaining gates
 
-Fresh GitHub CI is inspected after pushing; results are recorded separately from the local evidence above. No release tag or production certification is implied.
+Code commit `9aea6d0ec7eca72b0853c7cb91319ae8fb20f349` was pushed to main after a fresh remote-head check, without force or concurrent-history overwrite. Fresh GitHub checks passed:
+
+- [Regression tests, run 49124826011](https://github.com/ThimuthN/OpenPresence/actions/runs/49124826011): Windows 182 passed / 5 skipped; Linux 180 passed / 7 skipped. Node 24 passed on each platform. All seven Linux browser scripts passed with controlled fixtures. Both platforms report the non-failing Starlette TestClient deprecation warning.
+- [Windows portable/installer preview, run 49124825911](https://github.com/ThimuthN/OpenPresence/actions/runs/49124825911): build, installation, authenticated service/speech, installed replaceable source/notices, uninstall and data preservation passed. Artifacts are available as OpenPresence-Windows-portable-preview and OpenPresence-Windows-installer-preview. These checks are not installed GUI/physical-device certification.
+- [Full VRM renderer smoke, run 49124825897](https://github.com/ThimuthN/OpenPresence/actions/runs/49124825897): passed. This uses the bundled asset/software rendering; no new premium asset was added.
+
+The follow-up documentation commit records these observed results. No release tag, signature or production certification is implied.
 
 No consented Google Meet/Zoom/Teams invitation was supplied. Do not join arbitrary meetings as a workaround. Real admission/transcript/speech/chat/mute/leave, supported bot camera, licensed premium humanoids, full-duplex streaming STT/echo/barge-in, physical GPU/microphone/key/device tests, independent live agent inference, optional-runtime installed onboarding, clean-machine GUI/accessibility, production signing and complete security/distribution review remain open.

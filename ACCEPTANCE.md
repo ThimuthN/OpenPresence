@@ -87,6 +87,8 @@
 - [x] Actual local Windows WebView2/tray/hide/restore smoke, synthetic WM_HOTKEY dispatch, real registration conflict and cleanup. No physical keypress, installed GUI, microphone, model or live call involved.
 - [ ] Local strict SAPI timing test failed again: compiled native worker, 4698 ms PCM, zero events/poses. Keep the strict gate unresolved.
 
+- [x] v0.23 code commit 9aea6d0: Linux/Windows regression 49124826011, Windows portable/installer and installed-service/source/notices/uninstall checks 49124825911, full VRM smoke 49124825897 all passed. Unsigned preview only; physical devices, live calls and strict native timing remain open.
+
 ## Open release gates
 - [ ] Real GPU/CPU model inference benchmark, memory/latency and OOM recovery on target hardware.
 - [ ] Physical microphone, target-machine neural/LLM tests, full-duplex streaming STT and natural barge-in, physical device selection.
