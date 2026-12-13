@@ -42,7 +42,7 @@ def test_native_windows_sapi_timing():
         end=wav.getnframes()*1000//wav.getframerate()
     # The GitHub Windows runner uses an English voice. Other languages may
     # produce no timing; never claim actual timing from that fallback.
-    assert len(poses)>5 and poses[-1]==[end,'closed'], diagnostics
+    assert len(poses)>5 and poses[-1]==[end,'closed'], repr(diagnostics)
     assert {p for _,p in poses}>={'closed','round','wide'}
 
 

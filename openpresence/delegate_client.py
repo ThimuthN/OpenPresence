@@ -18,7 +18,10 @@ class DelegateClient:
 
     def status(self):return self.request('GET','/status')
     def transcript(self):return self.request('GET','/transcript')
-    def propose(self,text):return self.request('POST','/proposal',{'text':text})
+    def propose(self,text,assignment_id=None):
+        body={'text':text}
+        if assignment_id is not None:body['assignment_id']=assignment_id
+        return self.request('POST','/proposal',body)
     def close(self):self.client.close()
 
 

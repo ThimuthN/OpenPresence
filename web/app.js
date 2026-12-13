@@ -508,9 +508,47 @@ $('sendMeetingChat').addEventListener('click',()=>meetingAction(async current=>{
 // Pairing tokens are memory-only. External proposals never execute meeting actions.
 let delegateBusy=false,delegatePaired=false,delegateProposal=null,delegateRevision=0,delegatePolling=false;
 async function delegateRequest(path,method='GET',body){const r=await fetch('/api/delegation/'+path,{method,headers:headers(),...(body?{body:JSON.stringify(body)}:{})});const d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'External agent request failed.');return d}
-function renderPairedAgents(agents){const root=$('delegateAgents'),existing=new Map([...root.children].map(row=>[row.dataset.id,row]));for(const agent of agents){let row=existing.get(agent.id);if(!row){row=document.createElement('div');row.className='paired-agent';row.dataset.id=agent.id;const info=document.createElement('span'),b=document.createElement('button');b.className='quiet';b.type='button';b.textContent='Revoke';b.setAttribute('aria-label',`Revoke ${agent.name}`);b.onclick=()=>delegateAction(async current=>{await delegateRequest('pair/'+encodeURIComponent(agent.id),'DELETE');if(current()){$('delegateToken').value='';$('delegateSecret').hidden=true}});row.append(info,b);root.append(row)}existing.delete(agent.id);const label=`${agent.name} — ${agent.share_transcript?'Transcript + drafts':'Drafts only'} · ${Math.ceil(agent.expires_in/60)} min`;if(row.firstChild.textContent!==label)row.firstChild.textContent=label;}for(const row of existing.values())row.remove()}
+function renderPairedAgents(agents){
+  const root=$('delegateAgents'),existing=new Map([...root.children].map(row=>[row.dataset.id,row]));
+  for(const agent of agents){
+    let row=existing.get(agent.id);
+    if(!row){
+      row=document.createElement('div');row.className='paired-agent';row.dataset.id=agent.id;
+      const header=document.createElement('div');header.className='paired-agent-heading';
+      const info=document.createElement('span'),b=document.createElement('button');
+      b.className='quiet';b.type='button';b.textContent='Revoke';b.setAttribute('aria-label',`Revoke ${agent.name}`);
+      b.onclick=()=>delegateAction(async current=>{await delegateRequest('pair/'+encodeURIComponent(agent.id),'DELETE');if(current()){$('delegateToken').value='';$('delegateSecret').hidden=true}});
+      header.append(info,b);
+      const task=document.createElement('details'),summary=document.createElement('summary'),status=document.createElement('p'),label=document.createElement('label'),input=document.createElement('textarea'),saveTask=document.createElement('button'),feedback=document.createElement('p');
+      summary.textContent='Task';status.className='hint assignment-status';label.textContent=`Task for ${agent.name}`;
+      input.rows=3;input.maxLength=2000;input.placeholder='Describe what this agent should investigate or draft.';label.append(input);
+      saveTask.type='button';saveTask.className='quiet';saveTask.textContent='Assign task';saveTask.setAttribute('aria-label',`Assign task to ${agent.name}`);
+      feedback.className='hint';feedback.setAttribute('role','status');
+      saveTask.onclick=()=>delegateAction(async current=>{
+        const selected=row._agent,text=input.value.trim();
+        if(!text){feedback.textContent='Enter a task first.';return;}
+        if(!confirm(`Share this task with ${selected.name}? This trusted client may send it to its own model provider. Do not include private information without permission.`))return;
+        try{
+          await delegateRequest('pair/'+encodeURIComponent(selected.id)+'/assignment','PUT',{text,expected_id:selected.assignment?.id||null});
+          if(current()){input.value='';feedback.textContent='Task assigned. The agent can retrieve it using meeting_status.';}
+        }catch(e){if(current())feedback.textContent=e.message;}
+      });
+      task.append(summary,status,label,saveTask,feedback);row.append(header,task);root.append(row);
+      row._controls={info,status,summary,saveTask};
+    }
+    existing.delete(agent.id);row._agent=agent;
+    const {info,status,summary,saveTask}=row._controls;
+    const label=`${agent.name} — ${agent.share_transcript?'Transcript + drafts':'Drafts only'} · ${Math.ceil(agent.expires_in/60)} min`;
+    if(info.textContent!==label)info.textContent=label;
+    const assignment=agent.assignment;
+    summary.textContent=assignment?(assignment.completed?'Task · reviewed':agent.pending?'Task · awaiting review':'Task · assigned'):'Assign a task';
+    status.textContent=assignment?assignment.text:'No task assigned. This client can submit an unsolicited draft.';
+    saveTask.disabled=!!agent.pending||delegateBusy;
+  }
+  for(const row of existing.values())row.remove();
+}
 function clearDelegationView(){delegateRevision++;delegatePaired=false;delegateProposal=null;$('delegateToken').value='';$('delegateSecret').hidden=true;$('delegateProposal').hidden=true;$('delegateDraft').textContent='';$('delegateAgents').replaceChildren();$('delegateSummary').textContent='Connect an external agent';$('delegateStatus').textContent='Join a meeting to pair an agent.';$('delegateRevoke').disabled=true;}
-async function refreshDelegation(){if(delegatePolling||delegateBusy)return;const run=meetingEpoch,revision=delegateRevision;delegatePolling=true;try{const d=await delegateRequest('inbox');if(run!==meetingEpoch||revision!==delegateRevision)return;delegatePaired=!!d.paired;delegateProposal=d.proposal||null;$('delegateStatus').textContent=d.paired?`${d.agents?.length||1} paired · ${d.pending_count||0} awaiting review`:'No external agent is paired.';renderPairedAgents(d.agents||[]);if(!d.paired){$('delegateSecret').hidden=true;$('delegateToken').value=''}$('delegateSummary').textContent=delegateProposal?'External agent — draft waiting':'Connect an external agent';$('delegateProposal').hidden=!delegateProposal;$('delegateDraft').textContent=delegateProposal?.text||'';$('delegateAuthor').textContent=delegateProposal?`From ${delegateProposal.agent_name||'External agent'} · ${d.pending_count||1} awaiting review`:'';}catch(e){if(run===meetingEpoch)$('delegateStatus').textContent=e.message}finally{delegatePolling=false;meetingControls()}}
+async function refreshDelegation(){if(delegatePolling||delegateBusy)return;const run=meetingEpoch,revision=delegateRevision;delegatePolling=true;try{const d=await delegateRequest('inbox');if(run!==meetingEpoch||revision!==delegateRevision)return;delegatePaired=!!d.paired;delegateProposal=d.proposal||null;$('delegateStatus').textContent=d.paired?`${d.agents?.length||1} paired · ${d.pending_count||0} awaiting review`:'No external agent is paired.';renderPairedAgents(d.agents||[]);if(!d.paired){$('delegateSecret').hidden=true;$('delegateToken').value=''}$('delegateSummary').textContent=delegateProposal?'External agent — draft waiting':'Connect an external agent';$('delegateProposal').hidden=!delegateProposal;$('delegateDraft').textContent=delegateProposal?.text||'';$('delegateAuthor').textContent=delegateProposal?`From ${delegateProposal.agent_name||'External agent'} · ${d.pending_count||1} awaiting review${delegateProposal.assignment?' · Assigned task: '+delegateProposal.assignment.text:''}`:'';}catch(e){if(run===meetingEpoch)$('delegateStatus').textContent=e.message}finally{delegatePolling=false;meetingControls()}}
 async function delegateAction(fn){if(delegateBusy||!['connected','speaking'].includes(meetingState))return;const run=meetingEpoch;delegateRevision++;delegateBusy=true;meetingControls();try{await fn(()=>run===meetingEpoch)}catch(e){if(run===meetingEpoch)$('delegateStatus').textContent=e.message}finally{delegateBusy=false;await refreshDelegation();meetingControls()}}
 $('delegatePair').addEventListener('click',()=>delegateAction(async current=>{const share=$('delegateTranscript').checked;if(!confirm(share?'Allow a trusted local client to read this meeting transcript and submit drafts? Only proceed with participant permission.':'Allow a trusted local client to submit drafts for review?'))return;const d=await delegateRequest('pair','POST',{share_transcript:share,name:$('delegateName').value.trim()||'External agent',add:true});if(!current())return;$('delegateName').value='';$('delegateToken').value=d.token;$('delegateSecret').hidden=false}));
 $('delegateRevoke').addEventListener('click',()=>delegateAction(async current=>{await delegateRequest('revoke','POST');if(current())clearDelegationView()}));

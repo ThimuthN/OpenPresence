@@ -1,4 +1,4 @@
-# OpenPresence · 0.17.1 developer preview
+# OpenPresence · 0.18.0 developer preview
 
 A local-first animated personal AI companion. Real streaming provider adapters, OS speech, optional local neural voice and microphone transcription, original characters, agent-scoped knowledge, saved conversation snapshots, local hands-free voice turns, character-only presentation and experimental meeting assistance. No mandatory paid AI API or account. This is a developer preview, not a certified production release.
 
@@ -130,3 +130,7 @@ The Windows CI build now builds and includes the full VRM renderer and collects 
 Local synthesis and recognition each allow one in-flight native operation. Cancelling playback stops the client promptly; a running native job may still finish before its worker becomes available. Busy requests fail with a retry message instead of accumulating in an unbounded queue. Browser audio is decoded in memory with explicit container types, single-track and duration limits (65 seconds decoded, 12 MB encoded). A decoder is not a security sandbox. The Kokoro adapter uses validated model-predicted phoneme durations where available; these are coarse predicted poses, not measured acoustic alignments. It falls back to RMS when timing is missing or inconsistent. Windows system voices retain RMS. Optional Python voice engines still require a source installation and first-use model downloads.
 
 Run `python -m scripts.neural_runtime_smoke` in an environment with the optional CPU voice packages installed. This uses three synthetic Kokoro-to-Whisper iterations with the lightweight `tiny.en` test model and a duration-limit check. It reports actual package versions, synthesis/recognition times, text similarity and pose counts. It does not test a physical microphone, GPU, noisy environment, multilingual accuracy or full-duplex behavior. See Actions for the latest run.
+
+### Assign work to paired agents
+
+In Meetings, expand a paired agent’s **Assign a task** panel and share an explicit instruction. Clients call `meeting_status` to read their own assignment and include its `assignment.id` as `assignment_id` when calling `propose_meeting_reply`. The owner reviews or dismisses the proposed response before another task is assigned. Stale IDs and repeated replies to completed tasks are rejected. Tasks are memory-only and expire with the pairing. They do not grant transcript, library, tool, chat or speaking permissions. An external client may forward a task to its own model provider; share only authorized information.

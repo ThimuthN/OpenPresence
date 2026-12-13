@@ -1,6 +1,10 @@
-# OpenPresence 0.17.1 — development evidence and continuation
+# OpenPresence 0.18.0 — development evidence and continuation
 
 ## Current checkpoint (supersedes historical notes below)
+
+v0.18: owner-assigned tasks for paired local agents. Each task has a revision ID; pending replies cannot be silently replaced, completed tasks cannot be resubmitted, and each client only sees its own task. REST and stdio MCP support the assignment ID, legacy unassigned drafts remain compatible. Chromium owner editor and review verified. v0.17.1 Windows CI still failed (49104108797, 49104108783): 33 native events but no accepted timeline. Keep strict native and packaged tests; inspect full metadata diagnostics in new CI. v0.16 installer remains verified.
+
+## Historical v0.17.1 checkpoint
 
 v0.17.1: v0.17 Windows SAPI test failed (49102964772, 49102964826): WAV returned with zero usable poses. Retry with synchronous documented synthesis event dispatch and floor timestamps, metadata-only diagnostics, and strict installed executable speech check. Actual Windows outcome pending. v0.17 neural job passed (49102964830).
 

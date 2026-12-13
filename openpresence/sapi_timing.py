@@ -121,7 +121,11 @@ def synthesize_sapi_timed(text, rate, *, diagnostics=None):
             diagnostics.update(culture=voice_culture, duration_ms=duration_ms,
                                event_count=len(raw.splitlines()), pose_count=len(timeline))
             try:
-                times = [int(row.split(',')[0]) for row in raw.splitlines()]
+                pairs = [tuple(map(int,row.split(','))) for row in raw.splitlines()]
+                times = [t for t,_ in pairs]
+                invalid_indices = sum(not 0<=i<len(POSES) for _,i in pairs)
+                if invalid_indices:diagnostics['invalid_indices']=invalid_indices
+                if times and (min(times)<0 or max(times)>duration_ms):diagnostics['outside_audio']=True
                 diagnostics.update(first_ms=min(times), last_ms=max(times),
                                    ordered=times == sorted(times))
             except (ValueError, IndexError):

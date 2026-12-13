@@ -1,4 +1,4 @@
-# Acceptance gates — v0.17.1
+# Acceptance gates — v0.18.0
 
 ## Verified with real code or controlled fixtures
 - [x] Core loopback HTTP and local-only security checks.
@@ -66,6 +66,9 @@
 
 - [x] v0.17 actual neural-runtime CI passed (49102964830).
 - [ ] v0.17.1 Windows timing repair and installed-executable speech check: verify fresh Windows CI. v0.17 native timing failed; do not claim success.
+
+- [x] Owner-scoped task assignment, stale revision protection, single reviewed response per task, pending-review guard and real Chromium owner workflow; controlled meeting fixture.
+- [ ] v0.17.1 Windows native timing rerun failed (49104108797, 49104108783), 33 events rejected. Full diagnostic evidence and a fresh passing Windows run are required.
 
 ## Open release gates
 - [ ] Real GPU/CPU model inference benchmark, memory/latency and OOM recovery on target hardware.

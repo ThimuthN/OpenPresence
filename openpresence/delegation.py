@@ -20,6 +20,7 @@ class Pairing:
     share_transcript: bool
     proposal: dict | None = None
     sequence: int = 0
+    assignment: dict | None = None
 
 
 class Delegation:
@@ -57,13 +58,30 @@ class Delegation:
             if secrets.compare_digest(p.digest,digest): return p
         raise PermissionError('Pairing missing, expired or revoked.')
 
-    def propose(self, meeting, token, text):
+    def assign(self, meeting, pid, text, expected_id=None):
+        """One owner-authored task per client; never silently discard a pending reply."""
+        p=self.active(meeting).get(pid)
+        if p is None:raise ValueError('This pairing is no longer available.')
+        if p.proposal:raise ValueError('Review the pending proposal before changing its task.')
+        if expected_id!=(p.assignment['id'] if p.assignment else None):
+            raise ValueError('The task changed. Refresh before assigning again.')
+        if not text.strip() or len(text)>2000:
+            raise ValueError('Enter a non-empty task of up to 2,000 characters.')
+        p.assignment={'id':secrets.token_hex(12),'text':text.strip(),'completed':False}
+        return dict(p.assignment)
+
+    def propose(self, meeting, token, text, assignment_id=None):
         p=self.authorize(meeting,token)
         if p.proposal:raise ValueError('The owner has a pending proposal to review.')
+        if assignment_id!=(p.assignment['id'] if p.assignment else None):
+            raise ValueError('Task changed. Read meeting_status before submitting a proposal.')
+        if p.assignment and p.assignment['completed']:
+            raise ValueError('This task has been reviewed. Wait for a new assignment.')
         if not text.strip() or len(text)>3000:raise ValueError('Enter a non-empty proposal of up to 3,000 characters.')
         self.sequence+=1
         p.sequence=self.sequence
         p.proposal={'id':secrets.token_hex(12),'text':text.strip(),'agent_id':p.id,'agent_name':p.name}
+        if p.assignment:p.proposal['assignment']=dict(p.assignment)
         return {'accepted_for_review':True,'id':p.proposal['id']}
 
     def inbox(self,meeting):
@@ -72,12 +90,13 @@ class Delegation:
         return {'paired':bool(active),'share_transcript':any(p.share_transcript for p in active),
                 'expires_in':max((max(0,int(p.expires-self.clock())) for p in active),default=0),
                 'proposal':pending[0].proposal if pending else None,'pending_count':len(pending),
-                'agents':[{'id':p.id,'name':p.name,'share_transcript':p.share_transcript,'expires_in':max(0,int(p.expires-self.clock())),'pending':p.proposal is not None} for p in active]}
+                'agents':[{'id':p.id,'name':p.name,'share_transcript':p.share_transcript,'expires_in':max(0,int(p.expires-self.clock())),'pending':p.proposal is not None,'assignment':dict(p.assignment) if p.assignment else None} for p in active]}
 
     def resolve(self,meeting,proposal_id):
         for p in self.active(meeting).values():
             if p.proposal and p.proposal['id']==proposal_id:
                 p.proposal=None
+                if p.assignment:p.assignment['completed']=True
                 return
         raise ValueError('This proposal is no longer available.')
 

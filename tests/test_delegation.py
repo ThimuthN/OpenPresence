@@ -97,3 +97,39 @@ def test_pairing_capacity_and_unique_labels():
     with pytest.raises(ValueError,match='name'):d.pair(m,False,'a',add=True)
     for n in 'BCD':d.pair(m,False,n,add=True)
     with pytest.raises(ValueError,match='4'):d.pair(m,False,'E',add=True)
+
+
+def test_assigned_task_revision_completion_and_isolation(monkeypatch):
+    session=MeetingSession(lambda name:MockClient())
+    monkeypatch.setattr(appmod,'meeting',session)
+    with TestClient(appmod.app) as c:
+        owner={'x-op-token':appmod.TOKEN}
+        assert c.post('/api/meetings/join',headers=owner,json={'url':'https://meet.google.com/abc-defg-hij','consent':True}).status_code==200
+        for _ in range(100):
+            if c.get('/api/meetings/status',headers=owner).json()['state']=='connected':break
+        a=c.post('/api/delegation/pair',headers=owner,json={'name':'Research','add':True}).json()
+        b=c.post('/api/delegation/pair',headers=owner,json={'name':'Engineering','add':True}).json()
+        ha={'x-op-delegate':a['token']};hb={'x-op-delegate':b['token']}
+        path='/api/delegation/pair/'+a['id']+'/assignment'
+        assert c.put(path,headers=ha,json={'text':'Unauthorized'}).status_code==403
+        first=c.put(path,headers=owner,json={'text':'Check the evidence.'}).json()
+        assert c.get('/api/delegation/status',headers=ha).json()['assignment']==first
+        assert c.get('/api/delegation/status',headers=hb).json()['assignment'] is None
+        assert c.get('/api/delegation/transcript',headers=ha).status_code==403
+        assert c.put(path,headers=owner,json={'text':'Stale editor'}).status_code==409
+        second=c.put(path,headers=owner,json={'text':'Review decision only.','expected_id':first['id']}).json()
+        def propose(headers,aid):
+            return c.post('/api/delegation/proposal',headers=headers,json={'text':'Answer','assignment_id':aid})
+        assert propose(ha,first['id']).status_code==409
+        assert propose(hb,second['id']).status_code==409
+        assert c.post('/api/delegation/proposal',headers=ha,json={'text':'Missing revision'}).status_code==409
+        assert propose(ha,second['id']).status_code==200
+        assert c.put(path,headers=owner,json={'text':'Do not discard','expected_id':second['id']}).status_code==409
+        inbox=c.get('/api/delegation/inbox',headers=owner).json()
+        assert inbox['proposal']['assignment']==second
+        assert c.post('/api/delegation/resolve',headers=owner,json={'id':inbox['proposal']['id']}).status_code==200
+        status=c.get('/api/delegation/status',headers=ha).json()
+        assert status['assignment']['completed'] and not status['may_propose']
+        assert propose(ha,second['id']).status_code==409
+        assert c.post('/api/meetings/leave',headers=owner).status_code==200
+        assert c.get('/api/delegation/status',headers=ha).status_code==403

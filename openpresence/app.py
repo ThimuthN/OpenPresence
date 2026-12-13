@@ -661,6 +661,11 @@ class PairRequest(BaseModel):
 
 class Proposal(BaseModel):
     text: str = Field(min_length=1,max_length=3000)
+    assignment_id: str | None = Field(default=None,pattern=r'^[0-9a-f]{24}$')
+
+class DelegateAssignment(BaseModel):
+    text: str = Field(min_length=1,max_length=2000)
+    expected_id: str | None = Field(default=None,pattern=r'^[0-9a-f]{24}$')
 
 class ResolveProposal(BaseModel):
     id: str = Field(min_length=1,max_length=64)
@@ -683,6 +688,11 @@ async def revoke_agent():
 async def revoke_pair(pair_id:str):
     delegation.revoke(pair_id);return {'revoked':True}
 
+@app.put('/api/delegation/pair/{pair_id}/assignment',dependencies=[Depends(authorized)])
+async def assign_delegate(pair_id:str,data:DelegateAssignment):
+    try:return delegation.assign(meeting,pair_id,data.text,data.expected_id)
+    except ValueError as exc:raise HTTPException(409,str(exc)) from None
+
 @app.get('/api/delegation/inbox',dependencies=[Depends(authorized)])
 async def delegation_inbox():return delegation.inbox(meeting)
 
@@ -694,7 +704,7 @@ async def resolve_proposal(data: ResolveProposal):
 @app.get('/api/delegation/status')
 async def delegate_status(request:Request):
     p=delegated(request)
-    return {'state':meeting.state,'provider':meeting.provider,'share_transcript':p.share_transcript,'may_propose':p.proposal is None}
+    return {'state':meeting.state,'provider':meeting.provider,'share_transcript':p.share_transcript,'may_propose':p.proposal is None and not (p.assignment and p.assignment['completed']),'assignment':dict(p.assignment) if p.assignment else None}
 
 @app.get('/api/delegation/transcript')
 async def delegate_transcript(request:Request):
@@ -708,6 +718,6 @@ async def delegate_transcript(request:Request):
 @app.post('/api/delegation/proposal')
 async def delegate_proposal(data:Proposal,request:Request):
     delegated(request)
-    try:return delegation.propose(meeting,request.headers.get('x-op-delegate',''),data.text)
+    try:return delegation.propose(meeting,request.headers.get('x-op-delegate',''),data.text,data.assignment_id)
     except PermissionError as exc:raise HTTPException(403,str(exc)) from None
     except ValueError as exc:raise HTTPException(409,str(exc)) from None

@@ -45,12 +45,20 @@ with patch('openpresence.app.stream_answer',brief_model), patch('openpresence.ap
     assert client.get('/api/delegation/transcript',headers=ext).status_code==403
     page.locator('#delegateName').fill('Engineering');page.locator('#delegateTranscript').check();page.locator('#delegatePair').click();page.wait_for_function("document.querySelector('#delegateAgents').textContent.includes('Engineering')");ext2={'x-op-delegate':page.locator('#delegateToken').input_value()};assert ext2!=ext;assert client.get('/api/delegation/transcript',headers=ext2).status_code==200;assert client.get('/api/delegation/transcript',headers=ext).status_code==403
     page.get_by_role('button',name='Revoke Engineering').focus();page.wait_for_timeout(2800);assert page.get_by_role('button',name='Revoke Engineering').evaluate('e=>document.activeElement===e')
-    assert client.post('/api/delegation/proposal',headers=ext,json={'text':'A proposed answer from a paired client.'}).status_code==200
+    row=page.locator('#delegateAgents .paired-agent').filter(has_text='Research')
+    row.locator('summary').click();row.get_by_label('Task for Research').fill('Check the greeting evidence.')
+    row.get_by_role('button',name='Assign task to Research').click()
+    page.get_by_text('Task assigned. The agent can retrieve it using meeting_status.').wait_for()
+    assignment=client.get('/api/delegation/status',headers=ext).json()['assignment']
+    assert assignment['text']=='Check the greeting evidence.'
+    assert client.get('/api/delegation/status',headers=ext2).json()['assignment'] is None
+    assert client.post('/api/delegation/proposal',headers=ext,json={'text':'A proposed answer from a paired client.','assignment_id':assignment['id']}).status_code==200
     page.get_by_text('A proposed answer from a paired client.',exact=True).wait_for(timeout=10000)
     if os.getenv('OP_SCREENSHOT'):
         page.locator('#delegateSecret').evaluate('el=>el.hidden=true')
         page.locator('#delegatePanel').scroll_into_view_if_needed();page.screenshot(path=os.environ['OP_SCREENSHOT'])
     page.locator('#delegateAccept').click();page.wait_for_function("document.querySelector('#meetingReply').value==='A proposed answer from a paired client.'")
+    assert client.get('/api/delegation/status',headers=ext).json()['assignment']['completed']
     assert not any(n=='speak_text' for n,_ in engine.calls)
     page.get_by_role('button',name='Revoke Engineering').click();page.wait_for_function("!document.querySelector('#delegateAgents').textContent.includes('Engineering')");assert client.get('/api/delegation/status',headers=ext2).status_code==403;assert client.get('/api/delegation/status',headers=ext).status_code==200
     page.locator('#delegateRevoke').click();page.wait_for_function("document.querySelector('#delegateToken').value===''&&document.querySelector('#delegateRevoke').disabled")
