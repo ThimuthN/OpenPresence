@@ -1,5 +1,7 @@
 # Acceptance gates — v0.25.0
 
+- [x] GitHub code commit 16983c0 passed Linux/Windows regression 49132378914, 3D studio and VRM smoke 49132378838, Windows installer and uninstall smoke 49132378832. The extracted local package completed GPU-backed chat to speech and manual Escape. See BENCHMARKS.md for limits.
+
 - [x] Real Windows Chromium WebGL 2 on RTX 3060 Ti with speech playback. Vulkan Qwen3 0.6B served through the loopback app. See BENCHMARKS.md for scope.
 - [x] Six original 3D character choices, profile persistence and mobile layout. Seven rendered styles with five mouth poses in SwiftShader. Windows extracted ZIP verified with 3D profile reload and PCM.
 - [ ] Strict native Windows timing still fails locally (4,698 ms WAV and zero events). Other open gates include physical microphone, echo and barge-in, live meetings, virtual camera hardware, larger-model VRAM and recovery tests, signing and production audit.

@@ -16,6 +16,10 @@ For reproduction, run llama-server with `-m MODEL --host 127.0.0.1 --port 18862 
 
 The model ignored the requested line count and gave an inadequate explanation for the sky color. Treat this as a connectivity and timing check only. Larger models, extended sessions, VRAM exhaustion, microphone-to-audio latency and concurrent workload guarantees remain untested.
 
+### Packaged application check
+
+After extracting the unsigned 0.25 portable ZIP into a new directory, we opened its loopback UI with Chromium on D3D11, saved a human assistant, reloaded and confirmed the selected look and mobile layout. A separate local Vulkan server reported all 29 layers on the RTX 3060 Ti. In one warm run the UI reached the speaking state 933 ms after starting the Send action and returned to idle 7 ms after starting Escape. These wall times include browser automation. They measure UI state changes, not acoustic onset or microphone interruption. The camera compositor returned three distinct 640 × 360 RGB frames for human, dragon and rabbit without opening a physical camera. A separate WebView2 desktop run reported the NVIDIA adapter, loaded the human rig, displayed the tray icon and restored the hidden window via a synthetic hotkey message.
+
 ## Reproducible first test
 
 In AI Engine, choose Set up local AI, check hardware, select a local model and use Run local inference test. It sends a fixed synthetic prompt and reports time to first text, total elapsed time and characters per second. It uses no personal text or key. The numbers include model loading and are not tokens per second or GPU-specific throughput.
@@ -42,7 +46,7 @@ The current hardware recommendation is an unbenchmarked starting heuristic. The 
 
 ## v0.23 verification boundary
 
-Actual local Windows WebView2/tray and packaged PCM checks were run on 2026-12-13, but no conversational latency, physical microphone accuracy, GPU throughput, OOM recovery or new inference measurement was taken. Native SAPI helper compiled; the separate strict check failed with 4698 ms audio and zero events/poses. Do not turn these build/functional results into performance or timing claims. The target-hardware percentile table above remains unmeasured.
+In the earlier v0.23 run, Windows WebView2/tray and packaged PCM checks were run on 2026-12-13, but no conversational latency, physical microphone accuracy, GPU throughput, OOM recovery or new inference measurement was taken. Native SAPI helper compiled; the separate strict check failed with 4698 ms audio and zero events/poses. Do not turn these build/functional results into performance or timing claims. The target-hardware percentile table above remains unmeasured.
 
 ## v0.24 Windows developer run
 

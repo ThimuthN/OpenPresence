@@ -2,6 +2,8 @@
 
 ## Current checkpoint (supersedes historical notes below)
 
+GitHub code commit 16983c0 passed Linux/Windows regression 49132378914, 3D studio and VRM smoke 49132378838, Windows installer and uninstall smoke 49132378832. The extracted local package completed GPU-backed chat to speech and manual Escape. See BENCHMARKS.md for limits.
+
 v0.25 adds six original 3D options in avatar/friend.js, loaded through the optional VRM bundle. Rebuild with npm run vendor and regenerate dependency notices. f1 profiles use bounded style indices. Older builds reject those backups. The 2D fallback preserves profile data. Character view and the camera compositor use the new renderer. Physical camera output remains unverified.
 
 Local Windows run passed 183 Python checks (5 skipped), 26 Node tests and nine browser scripts including tests/friend_ui.py, plus the extracted unsigned package. Physical NVIDIA rendering and separate Vulkan inference were tested. See BENCHMARKS.md. The separate strict SAPI test failed. Diagnostic variants tried all TTS events, asynchronous event polling and allowing format conversion. None returned events. Do not rescale managed timestamps to force this check green.
