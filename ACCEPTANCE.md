@@ -1,4 +1,4 @@
-# Acceptance gates — v0.13.0
+# Acceptance gates — v0.14.0
 
 ## Verified with real code or controlled fixtures
 - [x] Core loopback HTTP and local-only security checks.
@@ -46,6 +46,9 @@
 - [x] Review-only local meeting brief, consent and endpoint validation, output budget, stale-session rejection, editable notes and actual browser download/clearing; controlled engine and model fixtures.
 - [x] v0.12 GitHub-hosted Windows portable EXE and per-user installer build, install/startup/uninstall/data-preservation smoke checks; Linux/Windows regression workflows passed.
 
+- [x] Non-blocking first-use setup guide, authenticated CPU/RAM/data-volume/NVIDIA inventory and bounded local Ollama probe; explicit model selection/download preparation and actual Chromium fixture regression.
+- [x] v0.13 remote Windows installer and Linux/Windows regression workflows passed.
+
 ## Open release gates
 - [ ] Real GPU/CPU model inference benchmark, memory/latency and OOM recovery on target hardware.
 - [ ] Real local neural voice and faster-whisper; physical microphone and real neural/LLM tests, full-duplex streaming STT and natural barge-in, physical device selection.
@@ -54,4 +57,4 @@
 - [ ] Actual third-party MCP interoperability, broader least-privilege integrations, real semantic model and index performance, live-storage encryption, broader retention policy, multi-agent speaking coordination, human approvals for all tool actions.
 - [ ] Actual physical Windows UI and clean-machine installation, optional dependency/model onboarding, actual native overlay/tray/shortcut controls, cross-platform release.
 - [ ] Full keyboard, contrast, assistive-tech, responsive, performance, real browser-server and security audit.
-- [ ] Dependency lockfiles, supply-chain and model/asset license review, signed release. Remote v0.12 CI passed; v0.13 CI must be checked separately.
+- [ ] Dependency lockfiles, supply-chain and model/asset license review, signed release. Remote v0.12/v0.13 CI passed; v0.14 CI must be checked separately.

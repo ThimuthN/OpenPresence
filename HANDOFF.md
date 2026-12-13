@@ -1,6 +1,10 @@
-# OpenPresence 0.13.0 — development evidence and continuation
+# OpenPresence 0.14.0 — development evidence and continuation
 
 ## Current checkpoint (supersedes historical notes below)
+
+v0.14: non-blocking local setup entry from Companion, hardware inventory including CPU threads/RAM/data-volume free space, conservative model suggestion, bounded Ollama inventory, explicit installed-model selection or download preparation. No auto-download, account, external probe or change of provider while active. Source and packaged optional runtime setup are still distinct. See `docs/VERIFICATION-0.14.md`, `ROADMAP.md` and `BENCHMARKS.md`. v0.13 remote Windows installer and regression builds passed: https://github.com/ThimuthN/OpenPresence/actions/runs/49081705709 and https://github.com/ThimuthN/OpenPresence/actions/runs/49081705664. Physical PC, actual GPU/voice and live meeting gates remain open.
+
+## Historical v0.13 checkpoint
 
 v0.13: local-only reviewable meeting brief with source excerpt, bounded inference, no private-library retrieval, no credentials, no automatic speech or saving, and explicit plaintext download. Local backend and Chromium fixture checks recorded in `docs/VERIFICATION-0.13.md`. GitHub main is now the shared source of truth. The v0.12 Windows installer and Linux/Windows regression workflows passed; artifacts at https://github.com/ThimuthN/OpenPresence/actions/runs/49078258372. Physical hardware and actual meeting integration remain open.
 
