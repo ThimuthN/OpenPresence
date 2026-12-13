@@ -30,3 +30,16 @@ test('presentation transports only known visual mouth poses',()=>{
  assert.ok(validFrame(presentationFrame({...base,pose:'round'})));
  assert.equal(validFrame({...base,pose:'private'}),false);
 });
+
+test('portrait controls round trip bounded style indices, never markup',async()=>{
+ const {characters}=await import('../web/characters.js');
+ for(const character of ['p1-000000','p1-423311']){
+   const frame=presentationFrame({character});
+   assert.ok(validFrame(frame));
+   assert.match(characters.resolve(frame.character),/class="portrait"/);
+ }
+ for(const character of ['p1-523311','p1-423312','p1-00000','p1-000000<script>', ['p1-000000']]){
+   assert.equal(presentationFrame({character}).character,'nova');
+   assert.equal(characters.portrait(character),'');
+ }
+});

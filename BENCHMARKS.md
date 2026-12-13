@@ -29,3 +29,9 @@ The current hardware recommendation is an unbenchmarked starting heuristic. The 
 ## v0.23 verification boundary
 
 Actual local Windows WebView2/tray and packaged PCM checks were run on 2026-12-13, but no conversational latency, physical microphone accuracy, GPU throughput, OOM recovery or new inference measurement was taken. Native SAPI helper compiled; the separate strict check failed with 4698 ms audio and zero events/poses. Do not turn these build/functional results into performance or timing claims. The target-hardware percentile table above remains unmeasured.
+
+## v0.24 Windows developer run
+
+A Playwright Chromium session at 1440 × 900 measured 158 consecutive animation frame intervals around Windows voice preview on the portrait stage. Median 16.7 ms, p95 16.7 ms, maximum 33.3 ms. To repeat, collect requestAnimationFrame timestamp differences starting immediately before Preview voice and stop 2.3 seconds after the stage enters speaking. This short browser scheduling sample does not measure displayed GPU frames or microphone latency.
+
+A separate recording used llama.cpp b13171 with five CPU threads and Qwen3-0.6B-Q8_0.gguf (SHA256 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031). The compatible endpoint streamed text on loopback. A naming request elicited a generic introduction. A second request for encouragement yielded a short relevant answer. No model weights or llama.cpp runtime are bundled.

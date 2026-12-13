@@ -1,1 +1,36 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 112"><defs><linearGradient id="a" x2="0" y2="1"><stop stop-color="#e7eee0"/><stop offset="1" stop-color="#7b9b8b"/></linearGradient></defs><rect width="160" height="112" rx="18" fill="#263c32"/><rect x="39" y="19" width="82" height="65" rx="27" fill="url(#a)"/><rect x="45" y="26" width="70" height="49" rx="21" fill="#172725"/><g fill="#a9f5c2"><rect x="62" y="40" width="9" height="15" rx="5"/><rect x="89" y="40" width="9" height="15" rx="5"/><path d="M75 63 Q80 68 85 63" fill="none" stroke="#a9f5c2" stroke-width="2" stroke-linecap="round"/></g><path d="M66 88 H94 L90 101 H70Z" fill="#adc4b4"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 350" style="--accent:#a9f5df"><defs>
+  <radialGradient id="pearl" cx=".32" cy=".18" r=".85"><stop stop-color="#fffef7"/><stop offset=".49" stop-color="#f3f2ec"/><stop offset=".78" stop-color="#c4c8e2"/><stop offset=".94" stop-color="#878ab0"/><stop offset="1" stop-color="#d9e9ff"/></radialGradient>
+  <linearGradient id="rim" x2=".28" y2="1"><stop stop-color="#8186a4"/><stop offset=".48" stop-color="#d0d9ff"/><stop offset="1" stop-color="#fcffff"/></linearGradient>
+  <radialGradient id="visor" cx=".52" cy=".95" r=".95"><stop stop-color="#354273"/><stop offset=".57" stop-color="#161c39"/><stop offset=".86" stop-color="#101329"/><stop offset="1" stop-color="#282d4b"/></radialGradient>
+  <linearGradient id="copper" x2=".65" y2="1"><stop stop-color="#fff2c8"/><stop offset=".46" stop-color="#ffb675"/><stop offset=".81" stop-color="#de624e"/><stop offset="1" stop-color="#ffad83"/></linearGradient>
+  <radialGradient id="aura"><stop stop-color="var(--accent)" stop-opacity=".42"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></radialGradient>
+  <radialGradient id="shadow"><stop stop-color="#101225" stop-opacity=".55"/><stop offset="1" stop-color="#111329" stop-opacity="0"/></radialGradient>
+</defs>
+<ellipse cx="180" cy="319" rx="91" ry="14" fill="url(#shadow)"/>
+<g class="float">
+ <g class="body">
+  <path d="M139 215 Q180 204 221 215 C252 278 220 299 180 299 S108 278 139 215" fill="url(#pearl)"/>
+  <path d="M134 232 Q180 254 226 232 L225 241 Q180 264 135 241Z" fill="#494c74" opacity=".55"/>
+  <circle cx="180" cy="269" r="13" fill="url(#rim)"/><circle cx="180" cy="269" r="10" fill="#2a3051"/>
+  <path d="M180 261Q181 268 188 269Q181 270 180 277Q179 270 172 269Q179 268 180 261" fill="var(--accent)"/>
+  <g class="arm-left"><ellipse cx="108" cy="255" rx="16" ry="29" transform="rotate(30 108 255)" fill="url(#pearl)"/></g>
+  <g class="arm-right"><ellipse cx="252" cy="255" rx="16" ry="29" transform="rotate(-30 252 255)" fill="url(#pearl)"/></g>
+ </g>
+ <g class="head">
+  <path d="M190 72Q196 43 220 40" stroke="#d4d7ea" stroke-width="6" fill="none"/>
+  <g class="beacon"><circle cx="222" cy="39" r="13" fill="url(#copper)"/><ellipse cx="219" cy="34" rx="5" ry="3" fill="#fff8e1"/></g>
+  <rect x="53" y="125" width="254" height="63" rx="26" fill="url(#copper)"/>
+  <path d="M180 56C262 56 291 90 291 157C291 222 253 240 180 240S69 222 69 157C69 90 98 56 180 56" fill="url(#pearl)" stroke="#e3e7ff" stroke-width="1.3"/>
+  <path d="M180 82C250 82 272 105 272 158S242 221 180 221S88 211 88 158S110 82 180 82" fill="url(#visor)" stroke="url(#rim)" stroke-width="5"/>
+  <path d="M108 124Q119 91 189 95" fill="none" stroke="#c8d5ff" opacity=".2" stroke-linecap="round" stroke-width="4"/>
+  <g class="gaze">
+   <g class="eyes" fill="var(--accent)">
+    <ellipse cx="141" cy="150" rx="38" ry="44" fill="url(#aura)"/><ellipse cx="219" cy="150" rx="38" ry="44" fill="url(#aura)"/>
+    <rect x="130" y="131" width="22" height="38" rx="11"/><rect x="208" y="131" width="22" height="38" rx="11"/>
+    <g fill="white"><circle cx="138" cy="139" r="4"/><circle cx="216" cy="139" r="4"/></g>
+   </g>
+   <g stroke="#ff9997" stroke-width="4" stroke-linecap="round" opacity=".82"><path d="M117 177l-2 4m9-4-2 4m9-4-2 4M231 177l-2 4m9-4-2 4m9-4-2 4"/></g>
+   <path id="mouth" d="M166 184Q180 196 194 184" fill="none" stroke="var(--accent)" stroke-width="4.5" stroke-linecap="round"/>
+  </g>
+ </g>
+</g></svg>

@@ -1,6 +1,12 @@
-# OpenPresence · 0.23.0 developer preview
+# OpenPresence · 0.24.0 developer preview
 
 A local-first animated personal AI companion. Real streaming provider adapters, OS speech, optional local neural voice and microphone transcription, original characters, agent-scoped knowledge, saved conversation snapshots, local hands-free voice turns, character-only presentation and experimental meeting assistance. No mandatory paid AI API or account. This is a developer preview, not a certified production release.
+
+![Luna answering a question with a local CPU model](docs/luna-preview.png)
+
+**Make your own assistant** in Character studio. Choose **Create a human avatar**, pick a skin tone, haircut, hair color, jacket, glasses and facial hair, then edit the name and personality and choose **Save profile**. Each assistant can have its own look. These illustrated portraits ship under the project MIT license. They use no photographs or webcam tracking. The gaze responds to the pointer inside the stage. Use **Reduce motion** to turn off gaze and idle animation.
+
+For a 3D character, try Aster or import a compatible VRM you have rights to use. Imported models are session-only and excluded from camera output. Chat requires a model. The screenshot shows a real Qwen3 0.6B reply through a separate local llama.cpp server.
 
 Long conversations keep complete recent turns within the request and saved-chat character budgets. Older displayed turns are not sent again or included in saved chat; the interface shows a notice when this happens. This is not a model-specific token-window guarantee.
 
@@ -114,20 +120,9 @@ In AI engine, use **Run local inference test** after selecting a model. It runs 
 
 The Meetings workspace can optionally refresh a rolling recent transcript while the view is open. Explicitly download the excerpt only with participant permission; it is plaintext and is not a complete meeting record. The optional participant list returns engine-reported display names, not verified identities, and does not expose email fields. The view clears on departure. Both features are tested with a controlled engine, not real meeting providers. Retrieved knowledge is separated from the system prompt and treated as untrusted reference content; this is defense in depth, not a guarantee against prompt injection. Changing the endpoint or provider clears the UI credential, and requests check the credential destination again before sending.
 
-### Publish to your own GitHub repository
+### Source and contributions
 
-The source history is local. Create a dedicated empty private repository on GitHub (no generated README, license, or initial commit), authenticate your Git client, then restore the bundle and push without force. Example for a repository named `OpenPresence` under your account:
-
-```bash
-git clone OpenPresence-history-v0.12.0.bundle OpenPresence
-cd OpenPresence
-git remote add github https://github.com/YOUR-USERNAME/OpenPresence.git
-git push -u github main
-git push github --tags
-```
-
-Do not overwrite an existing unrelated repository. Review repository contents and visibility before publishing. The regression workflow runs on pushes; Windows installer builds also run on version/packaging changes. A passing remote workflow would still not replace live GPU, meeting, microphone and GUI checks.
-
+Clone [OpenPresence](https://github.com/ThimuthN/OpenPresence) or fork it and follow [CONTRIBUTING.md](CONTRIBUTING.md). Check [Acceptance](ACCEPTANCE.md) before relying on a preview for daily work.
 
 ### Actual engine verification
 

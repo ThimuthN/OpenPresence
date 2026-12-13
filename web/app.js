@@ -167,7 +167,22 @@ function publishPresentation(){
   const visualState=state==='idle'&&meetingState==='speaking'?'meeting-speaking':state;
   try{presentationChannel.postMessage(presentationFrame({character:config.character,name:$('name').value,accent:$('accent').value,state:visualState,mouth:openness,pose:mouthPose,reduced:$('reduceMotion').checked}));}catch{closePresentation()}
 }
-function animate(){
+// Integrate in elapsed time so gaze and speech have the same response at 30/60/120 Hz.
+const motionPreference=matchMedia('(prefers-reduced-motion: reduce)');
+const attention={x:0,y:0,until:0};
+let gazeX=0,gazeY=0,lastFrame=0;
+$('stage').addEventListener('pointermove',event=>{
+  if(event.pointerType==='touch'||motionPreference.matches||$('reduceMotion').checked)return;
+  const box=$('stage').getBoundingClientRect();
+  attention.x=12*((event.clientX-box.left)/box.width-.5);
+  attention.y=8*((event.clientY-box.top)/box.height-.5);
+  attention.until=performance.now()+1550;
+});
+$('stage').addEventListener('pointerleave',()=>{attention.until=0});
+function animate(now=performance.now()){
+  const dt=Math.min(100,Math.max(1,now-lastFrame||16));
+  lastFrame=now;
+  const reduced=motionPreference.matches||$('reduceMotion').checked;
   let target=0;mouthPose=null;
   if(analyser&&state==='speaking'){
     analyser.getByteTimeDomainData(samples);let total=0;for(const v of samples)total+=((v-128)/128)**2;target=Math.min(1,Math.sqrt(total/samples.length)*5);
@@ -177,19 +192,36 @@ function animate(){
     }
   }
   const expression=state==='idle'?previewExpression:'neutral';if(expression==='surprised')target=.7;
-  openness+=(target-openness)*(mouthPose==='closed'?.65:.32);
+  openness+=(target-openness)*(1-Math.exp(-dt/(mouthPose==='closed'?15:target>openness?31:52)));
   const path=expression==='happy'?'M162 182 Q180 205 198 182':mouthPath(openness,mouthPose);
   $('mouth')?.setAttribute('d',path);$('mouth')?.setAttribute('fill',openness>.07?(config.character==='miso'?'#4d3833':config.character==='sage'?'#6a343b':'var(--accent)'):'none');
   $('stage').dataset.viseme=mouthPose||'amplitude';
   const visualState=['listening','thinking'].includes(expression)?expression:state;
-  vrm?.update(visualState,openness,$('reduceMotion').checked,expression,mouthPose);requestAnimationFrame(animate);
+  const gaze=$('character').querySelector('.gaze');
+  if(gaze){
+    const following=now<attention.until&&visualState==='idle';
+    const lookingAway=visualState==='thinking'||visualState==='transcribing';
+    const x=following?attention.x:lookingAway?5:0;
+    const y=following?attention.y:lookingAway?-4:0;
+    const step=1-Math.exp(-dt/90);
+    gazeX=reduced?0:gazeX+(x-gazeX)*step;
+    gazeY=reduced?0:gazeY+(y-gazeY)*step;
+    const scale=gaze.closest('.portrait') ? .32 : 1;
+    const transform='translate('+(gazeX*scale).toFixed(1)+' '+(gazeY*scale).toFixed(1)+')';
+    if(gaze.getAttribute('transform')!==transform)gaze.setAttribute('transform',transform);
+  }
+  vrm?.update(visualState,openness,reduced,expression,mouthPose);requestAnimationFrame(animate);
 }animate();
 let avatarEpoch=0, importedAvatar=false;
-async function importAvatar(file){const revision=++avatarEpoch;if(!file)return;if(file.size>50*1024*1024){$('vrmStatus').textContent='Model exceeds 50 MB.';return}try{const mod=await import('/assets/vendor/vrm.js');const candidate=await mod.loadAvatar(file,$('avatarMount'));if(revision!==avatarEpoch){candidate.dispose();return}vrm?.dispose();vrm=candidate;importedAvatar=true;if(cameraJob)void stopAvatarCamera('Imported avatars are not supported by camera output.');$('character').setAttribute('hidden','');$('vrmStatus').textContent='Character loaded. Return to Companion to see it.'}catch(e){if(revision===avatarEpoch)$('vrmStatus').textContent='Could not load VRM. Check the optional renderer, file compatibility and asset size.'}}
+function showPortraitControls(human){
+  $('makePortrait').setAttribute('aria-pressed',String(human));
+  $('portraitOptions').hidden=!human;
+}
+async function importAvatar(file){const revision=++avatarEpoch;if(!file)return;if(file.size>50*1024*1024){$('vrmStatus').textContent='Model exceeds 50 MB.';return}try{const mod=await import('/assets/vendor/vrm.js');const candidate=await mod.loadAvatar(file,$('avatarMount'));if(revision!==avatarEpoch){candidate.dispose();return}vrm?.dispose();vrm=candidate;importedAvatar=true;if(cameraJob)void stopAvatarCamera('Imported avatars are not supported by camera output.');showPortraitControls(false);$('character').setAttribute('hidden','');$('vrmStatus').textContent='Character loaded. Return to Companion to see it.'}catch(e){if(revision===avatarEpoch)$('vrmStatus').textContent='Could not load VRM. Check the optional renderer, file compatibility and asset size.'}}
 $('vrmFile').addEventListener('change',()=>importAvatar($('vrmFile').files[0]));
-async function selectAster(){const revision=++avatarEpoch;$('vrmStatus').textContent='Loading the bundled 3D character…';try{const r=await fetch('/assets/characters/aster.vrm');if(!r.ok)throw Error('Bundled character is unavailable.');const candidate=await loadAster(await r.blob(),$('avatarMount'));if(revision!==avatarEpoch){candidate.dispose();return}vrm?.dispose();vrm=candidate;importedAvatar=false;config.character='aster';$('character').setAttribute('hidden','');$('stage').dataset.character='aster';for(const b of document.querySelectorAll('[data-avatar]'))b.setAttribute('aria-pressed','false');$('asterAvatar').setAttribute('aria-pressed','true');$('vrmStatus').textContent='Aster loaded with the built-in 3D renderer. Preview it here or return to Companion.';save()}catch(e){if(revision===avatarEpoch)$('vrmStatus').textContent=e.message}}
+async function selectAster(){const revision=++avatarEpoch;$('vrmStatus').textContent='Loading the bundled 3D character…';try{const r=await fetch('/assets/characters/aster.vrm');if(!r.ok)throw Error('Bundled character is unavailable.');const candidate=await loadAster(await r.blob(),$('avatarMount'));if(revision!==avatarEpoch){candidate.dispose();return}vrm?.dispose();vrm=candidate;importedAvatar=false;config.character='aster';showPortraitControls(false);$('character').setAttribute('hidden','');$('stage').dataset.character='aster';for(const b of document.querySelectorAll('[data-avatar]'))b.setAttribute('aria-pressed','false');$('asterAvatar').setAttribute('aria-pressed','true');$('vrmStatus').textContent='Aster loaded with the built-in 3D renderer. Preview it here or return to Companion.';save()}catch(e){if(revision===avatarEpoch)$('vrmStatus').textContent=e.message}}
 $('asterAvatar').addEventListener('click',selectAster);
-const originalCharacter=$('character').innerHTML;
+const originalCharacter=characters.nova;
 // Avatar camera is independent of microphone, meeting bot and desktop capture.
 let cameraJob=null;
 function cameraControls(active){
@@ -230,9 +262,20 @@ $('startCamera').addEventListener('click',async()=>{
 $('stopCamera').addEventListener('click',()=>void stopAvatarCamera());$('cameraStopGlobal').addEventListener('click',()=>void stopAvatarCamera());
 window.addEventListener('pagehide',()=>void stopAvatarCamera());
 
-function chooseCharacter(name){if(name==='aster'){selectAster();return}avatarEpoch++;importedAvatar=false;$('asterAvatar').setAttribute('aria-pressed','false');vrm?.dispose();vrm=null;$('character').removeAttribute('hidden');$('character').innerHTML=characters[name]||originalCharacter;$('stage').dataset.character=name;config.character=name;$('vrmFile').value='';$('vrmStatus').textContent='Bundled character active.';for(const b of document.querySelectorAll('[data-avatar]'))b.setAttribute('aria-pressed',String(b.dataset.avatar===name));save()}
+const portraitOptions=[...$('portraitOptions').querySelectorAll('select')];
+function applyPortrait(){
+  chooseCharacter('p1-'+portraitOptions.map(option=>option.value).join(''));
+}
+$('makePortrait').addEventListener('click',applyPortrait);
+for(const option of portraitOptions)option.addEventListener('change',applyPortrait);
+function chooseCharacter(name){
+  if(name==='aster'){selectAster();return}
+  const human=name.startsWith('p1-');
+  showPortraitControls(human);
+  if(human)portraitOptions.forEach((option,index)=>option.value=name[index+3]);
+  avatarEpoch++;importedAvatar=false;$('asterAvatar').setAttribute('aria-pressed','false');vrm?.dispose();vrm=null;$('character').removeAttribute('hidden');$('character').innerHTML=characters.resolve(name);$('stage').dataset.character=name;config.character=name;$('vrmFile').value='';$('vrmStatus').textContent='Bundled character active.';for(const b of document.querySelectorAll('[data-avatar]'))b.setAttribute('aria-pressed',String(b.dataset.avatar===name));save()}
 for(const b of document.querySelectorAll('[data-avatar]'))b.addEventListener('click',()=>chooseCharacter(b.dataset.avatar));
-$('resetAvatar').addEventListener('click',()=>chooseCharacter(config.character||'nova'));chooseCharacter(['nova','orbit','miso','aster','sage'].includes(config.character)?config.character:'nova');
+$('resetAvatar').addEventListener('click',()=>chooseCharacter(config.character||'nova'));chooseCharacter((['nova','orbit','miso','aster','sage'].includes(config.character)||characters.portrait(config.character))?config.character:'nova');
 init().then(()=>{refreshMeeting();loadProfiles();meetingPoll=setInterval(refreshMeeting,2500)});
 
 let meetingJoinPending=null;
@@ -367,7 +410,7 @@ $('cancelPull').addEventListener('click',()=>{
 // Local profiles and per-agent knowledge. No credentials or transcripts are stored here.
 let activeAgent='default', profiles=[], profileBusy=false, documentBusy=false;
 async function libraryRequest(path,method='GET',body){const r=await fetch('/api/agents'+path,{method,headers:headers(),...(body?{body:JSON.stringify(body)}:{})});const data=await r.json();if(!r.ok)throw Error(typeof data.detail==='string'?data.detail:'Library request failed.');return data}
-function profileFields(){return {name:$('name').value.trim()||'Nova',personality:$('personality').value,avatar:['nova','orbit','miso','aster','sage'].includes(config.character)?config.character:'nova',accent:$('accent').value}}
+function profileFields(){return {name:$('name').value.trim()||'Nova',personality:$('personality').value,avatar:(['nova','orbit','miso','aster','sage'].includes(config.character)||characters.portrait(config.character))?config.character:'nova',accent:$('accent').value}}
 function profileMessage(t){$('profileStatus').textContent=t}
 function knowledgeMessage(t){$('knowledgeStatus').textContent=t}
 let indexRequest=0;

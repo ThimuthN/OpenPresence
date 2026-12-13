@@ -56,3 +56,60 @@ body{font-size:14px;line-height:1.45}.shell{grid-template-columns:202px minmax(0
 .setup-report{display:grid;gap:16px;width:100%;min-width:0}.setup-report[hidden]{display:none}.setup-hardware{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0}.setup-hardware div{border-top:1px solid var(--line);padding-top:10px;min-width:0}.setup-hardware dt{color:var(--muted);font-size:12px}.setup-hardware dd{margin:5px 0 0;font-size:15px;font-weight:600;overflow-wrap:anywhere}.setup-steps{display:grid;gap:12px;margin:0;padding:0;list-style:none}.setup-steps li{display:grid;gap:6px;border-top:1px solid var(--line);padding-top:12px}.setup-steps strong{font-size:14px}.setup-steps .hint{margin:0}.setup-steps button,.setup-steps a{justify-self:start;text-align:left;max-width:100%;white-space:normal}.setup-steps a{color:var(--text);text-decoration:underline;text-underline-offset:3px}@media(max-width:480px){.setup-hardware{grid-template-columns:1fr}}
 
 .paired-agent{display:grid;gap:8px}.paired-agent-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.paired-agent details{width:100%;min-width:0}.paired-agent textarea{width:100%;resize:vertical}.assignment-status{white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Twilight studio. Keep the horizon clear of the face and controls. */
+:root:not([data-theme=light]){--bg:#10121c;--panel:#191d2a;--nav:#141722;--subtle:#262c3e;--input:#111522;--line:#363c50;--muted:#acb5cc;--text:#f5f6ff}
+.stage,.panel,.conversation{border-radius:22px}
+.panel,.conversation{border:1px solid var(--line)}
+:is(.stage[data-character=nova],.stage[data-character^="p1-"]){background:radial-gradient(ellipse at 70% 75%,#af789c 0%,transparent 48%),linear-gradient(165deg,#1a2046 4%,#444584 47%,#9776ae 70%,#262745)}
+:is(.stage[data-character=nova],.stage[data-character^="p1-"])::before,:is(.stage[data-character=nova],.stage[data-character^="p1-"])::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}
+:is(.stage[data-character=nova],.stage[data-character^="p1-"])::before{background:url('/assets/characters/dusk.svg') center bottom/100% 100% no-repeat}
+:is(.stage[data-character=nova],.stage[data-character^="p1-"])::after{background:linear-gradient(transparent 65%,#13162dee)}
+:is(.stage[data-character=nova],.stage[data-character^="p1-"]) .orbit{display:none}
+.stage .quiet{background:#17192e80;border-color:#ffffff50;color:white}
+.stage .quiet:hover{background:#373858}
+.stage .stage-top span{color:#f6f6ff}
+.stage #stageStatus{display:flex;align-items:center;gap:7px}
+#stageStatus::before{content:"";height:7px;width:7px;border-radius:50%;background:var(--accent)}
+.stage[data-state=recording] #stageStatus::before{background:#ff917e}
+:is(.stage[data-character=nova],.stage[data-character^="p1-"]) .arm-right{transform-origin:245px 239px}
+:is(.stage[data-character=nova],.stage[data-character^="p1-"]) .arm-left{transform-origin:115px 239px}
+:is(.stage[data-character=nova],.stage[data-character^="p1-"]) .arm-right{animation:greet .95s ease-in-out 1}
+:is(.stage[data-character=nova],.stage[data-character^="p1-"])[data-state=idle] .head{animation:notice 8s ease-in-out infinite}
+:is(.stage[data-character=nova],.stage[data-character^="p1-"])[data-preview=listening] .head,:is(.stage[data-character=nova],.stage[data-character^="p1-"])[data-state=recording] .head{animation:none;transform:translateY(3px) rotate(-6deg)}
+:is(.stage[data-character=nova],.stage[data-character^="p1-"])[data-state=thinking] .eyes{animation:blink 4.7s infinite}
+:is(.stage[data-character=nova],.stage[data-character^="p1-"])[data-preview=happy] .head{animation:none;transform:rotate(5deg) translateY(-4px)}
+@keyframes greet{0%,100%{transform:rotate(0)}35%,75%{transform:translate(26px,-12px) rotate(-122deg)}55%{transform:rotate(-88deg)}}
+@keyframes notice{0%,22%,65%,100%{transform:rotate(0)}34%,43%{transform:rotate(3.5deg)}78%{transform:rotate(-2deg)}}
+@media(prefers-reduced-motion:reduce){.stage *{animation:none!important;transition:none!important}}
+.reduce-motion .stage *{animation:none!important;transition:none!important}
+.empty{max-width:390px;gap:11px}
+.empty h3{font-size:clamp(23px,2vw,32px);line-height:1.12;letter-spacing:-1px}
+.empty p{margin-bottom:8px;font-size:15px}
+.empty .suggestion{display:flex;align-items:center;justify-content:space-between;gap:24px;width:100%;padding:11px 14px;border-radius:12px;text-align:left;color:var(--text);background:var(--subtle);border:1px solid transparent}
+.empty .suggestion::after{content:"↗";color:var(--muted)}
+.empty .suggestion:hover{border-color:var(--muted)}
+#composer{border-radius:17px;background:var(--input)}
+#composer:focus-within{border-color:var(--muted)}
+#send{border-radius:12px;min-width:70px}
+.nav{border-radius:12px}
+@media(min-width:1051px){.workspace{gap:22px;height:calc(100dvh - 126px)}.conversation{padding:clamp(20px,2vw,36px)}}
+
+.workspace{background:transparent;border:0}
+.stage .avatar-mount{grid-template: minmax(0,1fr) / minmax(0,1fr)}
+.stage .avatar-mount svg{height:100%;min-height:0;max-width:100%}
+.stage .avatar-mount svg[hidden]{display:none}
+#makePortrait{margin:6px 0 12px;width:100%}
+#makePortrait[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+#portraitOptions:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px}
+#portraitOptions .hint{grid-column:1/-1}
+.stage[data-character^="p1-"] .head{transform-origin:180px 210px;transition:transform .22s ease-out}
+.stage[data-character^="p1-"][data-state=idle] .head{animation:attend 12s ease-in-out infinite}
+.stage[data-character^="p1-"] .eyes{animation:soft-blink 10.2s linear infinite}
+.stage[data-character^="p1-"] .brows{transition:transform .2s}
+.stage:is([data-state=recording],[data-preview=listening],[data-preview=surprised]) .brows{transform:translateY(-3px)}
+.stage[data-character^="p1-"][data-preview=listening] .head{animation:none;transform:rotate(-4deg)}
+.stage[data-character^="p1-"][data-preview=happy] .head{animation:none;transform:rotate(3deg)}
+@keyframes attend{0%,26%,64%,100%{transform:rotate(0)}34%,48%{transform:rotate(2deg)}77%,84%{transform:rotate(-1deg)}}
+@keyframes soft-blink{0%,23%,25%,68%,70%,74%,76%,100%{transform:scaleY(1)}24%,69%,75%{transform:scaleY(.07)}}
+@media(max-width:650px){.stage .avatar-mount{inset:40px 0 74px}}

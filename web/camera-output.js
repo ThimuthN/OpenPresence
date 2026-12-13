@@ -19,7 +19,7 @@ export class CameraRenderer {
     }catch(e){mount.remove();this.mount=null;throw e;}
   }
   async vector(frame){
-    const markup=this.characters[frame.character]||this.original;
+    const markup=this.characters.resolve(frame.character);
     const parser=new DOMParser();
     const svg=parser.parseFromString(`<svg xmlns="http://www.w3.org/2000/svg" width="360" height="350" viewBox="0 0 360 350">${markup.replaceAll('var(--accent)',frame.accent)}</svg>`,'image/svg+xml').documentElement;
     if(svg.localName!=='svg')throw Error('Character frame could not be rendered.');

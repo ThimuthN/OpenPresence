@@ -1,4 +1,9 @@
-# Acceptance gates — v0.23.0
+# Acceptance gates — v0.24.0
+
+- [x] Local Windows Chromium, FastAPI and SQLite saved and restored a personalized human avatar after switching agents. Reduced-motion centering checked. Original SVG art, no biometric input.
+- [x] Local Playwright session with Qwen3 0.6B Q8_0 on CPU via llama.cpp streamed a real reply. One prompt failed instruction following. This narrow smoke does not establish model quality.
+- [x] Local unsigned Windows portable build passed packaged authentication, PCM and tray file checks.
+- [ ] Physical GPU, mic, echo and interruption latency, strict Windows native timing, live meeting admission and departure, distribution security and signing remain open.
 
 ## Verified with real code or controlled fixtures
 - [x] Core loopback HTTP and local-only security checks.

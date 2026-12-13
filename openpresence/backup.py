@@ -17,7 +17,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 from . import library
-from .preferences import VoicePreferences
+from .preferences import Avatar, VoicePreferences
 
 MAGIC = b'OPBACKUP\x01'
 HEADER_BYTES = len(MAGIC) + 16 + 12
@@ -32,7 +32,7 @@ class StrictModel(BaseModel):
 class Profile(StrictModel):
     name: str = Field(min_length=1,max_length=60)
     personality: str = Field(max_length=2000)
-    avatar: Literal['nova','orbit','miso','aster','sage']
+    avatar: Avatar
     accent: str = Field(pattern=r'^#[0-9a-fA-F]{6}$')
     voice_settings: VoicePreferences | None = None
 

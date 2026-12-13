@@ -26,7 +26,7 @@ camera_output = CameraOutput()
 from .semantic import retrieve as retrieve_knowledge
 from .documents import preview_document, MAX_UPLOAD
 from .request_limits import BoundedRequests
-from .preferences import VoicePreferences, EnginePreferences
+from .preferences import Avatar, VoicePreferences, EnginePreferences
 
 ROOT = Path(__file__).resolve().parent.parent
 TOKEN = secrets.token_urlsafe(32)
@@ -284,7 +284,7 @@ async def stt(audio: UploadFile = File(...)):
 class AgentProfile(BaseModel):
     name: str = Field(min_length=1,max_length=60)
     personality: str = Field(max_length=2000)
-    avatar: Literal['nova','orbit','miso','aster','sage'] = 'nova'
+    avatar: Avatar = 'nova'
     accent: str = Field(default='#a9f5c2',pattern=r'^#[0-9a-fA-F]{6}$')
 
 class DocumentInput(BaseModel):

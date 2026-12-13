@@ -1,6 +1,10 @@
 """Portable, non-secret preferences belonging to one agent."""
-from typing import Literal
+from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+# Portrait v1 encodes five bounded palette and style indices.
+Avatar = Annotated[str, Field(pattern=r'^(nova|orbit|miso|aster|sage|p1-[0-4][0-2][0-3][0-3][01][01])$')]
 
 
 class VoicePreferences(BaseModel):
