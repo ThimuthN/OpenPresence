@@ -73,7 +73,7 @@ int wmain(int argc, wchar_t** argv) {
         format.wBitsPerSample = 16;
         format.nBlockAlign = 2;
         format.nAvgBytesPerSec = format.nSamplesPerSec * format.nBlockAlign;
-        check(stream->BindToFile(argv[2], SPFM_CREATE_ALWAYS, &SPDFID_WaveFormatEx, &format, nullptr));
+        check(stream->BindToFile(argv[2], SPFM_CREATE_ALWAYS, &SPDFID_WaveFormatEx, &format, 0));
         // Keep the file format fixed, and consume the offsets SAPI publishes for this output stream.
         check(voice->SetOutput(stream.Get(), FALSE));
         check(voice->SetRate(std::clamp(static_cast<long>((rate - 165) / 15), -10L, 10L)));
