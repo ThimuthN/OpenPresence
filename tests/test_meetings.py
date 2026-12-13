@@ -23,7 +23,10 @@ class MockClient:
     async def __aenter__(self): return self
     async def __aexit__(self,*args): pass
     async def call_tool(self,name,args):
-        self.calls.append((name,args));return SimpleNamespace(is_error=self.fail and name=='join_meeting')
+        self.calls.append((name,args))
+        if name=='get_participants':
+            return SimpleNamespace(structured_content={'result':[{'name':'Alex'}]})
+        return SimpleNamespace(is_error=self.fail and name=='join_meeting')
     async def read_resource(self,name): return [SimpleNamespace(text=json.dumps({'segments':[{'speaker':'A','text':'Hello'}]}))]
 
 def test_lifecycle():

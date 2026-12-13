@@ -3,16 +3,19 @@
 #define NOMINMAX
 #include <windows.h>
 #include <sapi.h>
+#include <sapiddk.h>
+#include <wrl/implements.h>
 #include <wrl/client.h>
 #include <algorithm>
-#include <filesystem>
-#include <fstream>
-#include <string>
-#include <vector>
-#include <utility>
+#include <array>
 #include <cstdlib>
 #include <cwchar>
+#include <filesystem>
+#include <fstream>
+#include <memory>
 #include <stdexcept>
+#include <string>
+#include <utility>
 
 using Microsoft::WRL::ComPtr;
 
@@ -42,16 +45,122 @@ static std::wstring read_text(const wchar_t* path) {
     return result;
 }
 
-static bool english_voice(ISpVoice* voice) {
+// ISpVoice can discard queued events when its destination is a file.
+// Receive the engine's PCM and visemes together before any format conversion.
+class SpeechSite final : public Microsoft::WRL::RuntimeClass<
+    Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::ClassicCom>,
+    Microsoft::WRL::ChainInterfaces<ISpTTSEngineSite, ISpEventSink>> {
+    ComPtr<ISpStream> stream_;
+    ULONG remaining_;
+    bool collect_;
+    HRESULT write_result_ = S_OK;
+public:
+    using Event = std::pair<ULONGLONG, unsigned>;
+    std::array<Event, 4096> events{};
+    size_t count = 0;
+
+    SpeechSite(ISpStream* stream, ULONG limit, bool english)
+        : stream_(stream), remaining_(limit), collect_(english) {}
+
+    HRESULT write_result() const { return write_result_; }
+
+    HRESULT STDMETHODCALLTYPE GetEventInterest(ULONGLONG* interest) override {
+        if (!interest) return E_POINTER;
+        *interest = collect_ ? SPFEI(SPEI_VISEME) : 0;
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE AddEvents(const SPEVENT* batch, ULONG length) override {
+        if (length && !batch) return E_POINTER;
+        // The engine owns batch. Copy only numeric visemes, never event payloads.
+        for (ULONG i = 0; i < length && collect_; ++i) {
+            const auto& event = batch[i];
+            if (event.eEventId != SPEI_VISEME) continue;
+            if (count == events.size() || event.elParamType != SPET_LPARAM_IS_UNDEFINED) {
+                collect_ = false;
+                count = 0; // Keep speech but reject the entire partial timeline.
+                break;
+            }
+            events[count++] = {event.ullAudioStreamOffset, LOWORD(event.lParam)};
+        }
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE Write(const void* bytes, ULONG size, ULONG* written) override {
+        if (written) *written = 0;
+        if (FAILED(write_result_)) return write_result_;
+        if (size > remaining_) return write_result_ = STG_E_MEDIUMFULL;
+        ULONG actual = 0;
+        write_result_ = stream_->Write(bytes, size, &actual);
+        if (FAILED(write_result_)) return write_result_;
+        if (actual != size) return write_result_ = STG_E_WRITEFAULT;
+        remaining_ -= actual;
+        if (written) *written = actual;
+        return S_OK;
+    }
+
+    DWORD STDMETHODCALLTYPE GetActions() override {
+        return FAILED(write_result_) ? SPVES_ABORT : SPVES_CONTINUE;
+    }
+    HRESULT STDMETHODCALLTYPE GetRate(long* rate) override {
+        if (!rate) return E_POINTER;
+        *rate = 0; // Rate adjustment is already in the text fragment.
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetVolume(USHORT* volume) override {
+        if (!volume) return E_POINTER;
+        *volume = 100;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetSkipInfo(SPVSKIPTYPE*, long*) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE CompleteSkip(long) override { return E_NOTIMPL; }
+};
+
+static void synthesize(ISpVoice* voice, const std::wstring& text, long rate,
+                       const wchar_t* wav_path, std::ostream& output) {
     ComPtr<ISpObjectToken> token;
+    check(voice->GetVoice(token.GetAddressOf()));
     ComPtr<ISpDataKey> attributes;
-    LPWSTR lang = nullptr;
-    if (FAILED(voice->GetVoice(token.GetAddressOf())) || !token.Get() ||
-        FAILED(token->OpenKey(L"Attributes", attributes.GetAddressOf())) || !attributes.Get() ||
-        FAILED(attributes->GetStringValue(L"Language", &lang)) || !lang) return false;
-    const unsigned long language = std::wcstoul(lang, nullptr, 16);
-    CoTaskMemFree(lang);
-    return PRIMARYLANGID(language) == LANG_ENGLISH;
+    check(token->OpenKey(L"Attributes", attributes.GetAddressOf()));
+    LPWSTR language = nullptr;
+    check(attributes->GetStringValue(L"Language", &language));
+    if (!language) throw std::runtime_error("Missing voice language");
+    const auto lang = static_cast<LANGID>(std::wcstoul(language, nullptr, 16));
+    CoTaskMemFree(language);
+    // Other voices still produce audio, with amplitude-driven animation.
+    const bool english = PRIMARYLANGID(lang) == LANG_ENGLISH;
+
+    ComPtr<ISpTTSEngine> engine;
+    check(token->CreateInstance(nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(engine.GetAddressOf())));
+    GUID format_id{};
+    WAVEFORMATEX* native = nullptr;
+    check(engine->GetOutputFormat(nullptr, nullptr, &format_id, &native));
+    std::unique_ptr<WAVEFORMATEX, decltype(&CoTaskMemFree)> format(native, CoTaskMemFree);
+    if (!native || format_id != SPDFID_WaveFormatEx || native->wFormatTag != WAVE_FORMAT_PCM ||
+        native->nChannels != 1 || native->wBitsPerSample != 16 || native->nBlockAlign != 2 ||
+        native->nSamplesPerSec < 8000 || native->nSamplesPerSec > 48000 ||
+        native->nAvgBytesPerSec != native->nSamplesPerSec * native->nBlockAlign)
+        throw std::runtime_error("Unsupported native PCM");
+
+    ComPtr<ISpStream> stream;
+    check(CoCreateInstance(CLSID_SpStream, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(stream.GetAddressOf())));
+    check(stream->BindToFile(wav_path, SPFM_CREATE_ALWAYS, &format_id, native, 0));
+    auto site = Microsoft::WRL::Make<SpeechSite>(stream.Get(), native->nAvgBytesPerSec * 180UL, english);
+    if (!site) throw std::bad_alloc();
+    SPVTEXTFRAG fragment{};
+    fragment.State.eAction = SPVA_Speak;
+    fragment.State.LangID = lang;
+    fragment.State.Volume = 100;
+    fragment.State.RateAdj = std::clamp((rate - 165L) / 15L, -10L, 10L);
+    fragment.pTextStart = text.c_str();
+    fragment.ulTextLen = static_cast<ULONG>(text.size());
+    check(engine->Speak(SPF_IS_NOT_XML, format_id, native, &fragment, site.Get()));
+    check(site->write_result());
+    check(stream->Close());
+    for (size_t i = 0; i < site->count; ++i) {
+        const auto& event = site->events[i];
+        output << event.first << ',' << event.second << '\n';
+    }
 }
 
 int wmain(int argc, wchar_t** argv) {
@@ -63,56 +172,11 @@ int wmain(int argc, wchar_t** argv) {
         const auto text = read_text(argv[1]);
         ComApartment apartment;
         ComPtr<ISpVoice> voice;
-        ComPtr<ISpStream> stream;
         check(CoCreateInstance(CLSID_SpVoice, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(voice.GetAddressOf())));
-        check(CoCreateInstance(CLSID_SpStream, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(stream.GetAddressOf())));
-        WAVEFORMATEX format{};
-        format.wFormatTag = WAVE_FORMAT_PCM;
-        format.nChannels = 1;
-        format.nSamplesPerSec = 22050;
-        format.wBitsPerSample = 16;
-        format.nBlockAlign = 2;
-        format.nAvgBytesPerSec = format.nSamplesPerSec * format.nBlockAlign;
-        check(stream->BindToFile(argv[2], SPFM_CREATE_ALWAYS, &SPDFID_WaveFormatEx, &format, 0));
-        // Keep the file format fixed, and consume the offsets SAPI publishes for this output stream.
-        check(voice->SetOutput(stream.Get(), FALSE));
-        check(voice->SetRate(std::clamp(static_cast<long>((rate - 165) / 15), -10L, 10L)));
-        const bool timed = english_voice(voice.Get());
-        if (timed) {
-            check(voice->SetNotifyWin32Event());
-            check(voice->SetInterest(SPFEI(SPEI_VISEME), SPFEI(SPEI_VISEME)));
-        }
-        ULONG stream_number = 0;
-        check(voice->Speak(text.c_str(), SPF_IS_NOT_XML, &stream_number));
-        std::vector<std::pair<ULONGLONG, unsigned>> events;
-        if (timed) {
-            SPEVENT event{};
-            ULONG fetched = 0;
-            while (true) {
-                check(voice->GetEvents(1, &event, &fetched));
-                if (!fetched) break;
-                if (event.eEventId != SPEI_VISEME || event.ulStreamNum != stream_number || event.elParamType != SPET_LPARAM_IS_UNDEFINED) {
-                    // A viseme event is numeric; no other event types were requested.
-                    if (event.elParamType == SPET_LPARAM_IS_TOKEN || event.elParamType == SPET_LPARAM_IS_OBJECT) {
-                        if (event.lParam) reinterpret_cast<IUnknown*>(event.lParam)->Release();
-                    } else if (event.elParamType == SPET_LPARAM_IS_POINTER || event.elParamType == SPET_LPARAM_IS_STRING) {
-                        CoTaskMemFree(reinterpret_cast<void*>(event.lParam));
-                    }
-                    // The SDK also permits SPET_LPARAM_IS_UNDEFINED for numeric events;
-                    // do not accept anything requiring cleanup as a numeric viseme.
-                    if (event.eEventId != SPEI_VISEME || event.ulStreamNum != stream_number ||
-                        (event.elParamType != SPET_LPARAM_IS_UNDEFINED)) throw std::runtime_error("Unexpected event type");
-                }
-                if (events.size() >= 4096) throw std::runtime_error("Event limit");
-                events.emplace_back(event.ullAudioStreamOffset, LOWORD(event.lParam));
-            }
-        }
-        voice.Reset();
-        check(stream->Close());
-        stream.Reset();
         std::ofstream poses(std::filesystem::path(argv[3]), std::ios::binary | std::ios::trunc);
         if (!poses) return 3;
-        for (const auto& event : events) poses << event.first << ',' << event.second << '\n';
+        synthesize(voice.Get(), text, rate, argv[2], poses);
+        poses.close();
         return poses ? 0 : 3;
     } catch (...) {
         return 1;

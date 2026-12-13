@@ -57,6 +57,14 @@ async def _bounded_lines(response):
 
 async def _stream_answer(provider, endpoint, model, messages, key=None):
     endpoint = validate_endpoint(endpoint)
+    if provider == 'bundled':
+        from . import starter
+        if key or endpoint != 'http://127.0.0.1' or model != 'Qwen3 0.6B':
+            raise ValueError('Use the included local model without a server or key.')
+        async with aclosing(starter.stream(messages)) as stream:
+            async for token in stream:
+                yield token
+        return
     headers = {'Accept': 'application/json'}
     if key:
         headers['Authorization'] = f'Bearer {key}'

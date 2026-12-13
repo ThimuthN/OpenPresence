@@ -9,15 +9,28 @@ const $=id=>document.getElementById(id);
 const fields=['name','personality','accent','reduceMotion','provider','endpoint','model','speak','speechRate','voiceProvider','neuralVoice','knowledgeMode'];
 let config={}, hadLegacyConfig=false;try{const raw=localStorage.getItem('op.config');hadLegacyConfig=!!raw;config=JSON.parse(raw||'{}')}catch{}
 for(const id of fields){const el=$(id);if(id in config){if(el.type==='checkbox')el.checked=!!config[id];else el.value=config[id]}el.addEventListener('change',save)}
+const hadStarter=config.provider==='bundled';
+const bundledEngine={provider:'bundled',endpoint:'http://127.0.0.1',model:'Qwen3 0.6B',knowledge_mode:'keyword'};
 let keyDestination=null;
 function inferenceDestination(){return $('provider').value+'|'+$('endpoint').value.trim()}
 function clearMismatchedKey(){if($('key').value&&keyDestination!==inferenceDestination()){$('key').value='';keyDestination=null;$('credentialHint').textContent='Destination changed. Enter a key for the new endpoint if required.';}}
 $('key').addEventListener('input',()=>{keyDestination=$('key').value?inferenceDestination():null;$('credentialHint').textContent='Keys are kept for the current endpoint only and cleared when the destination changes.';});
 $('endpoint').addEventListener('input',clearMismatchedKey);
 function credential(){clearMismatchedKey();return $('key').value||null;}
-function save(){clearMismatchedKey();for(const id of fields){const el=$(id);config[id]=el.type==='checkbox'?el.checked:el.value}try{localStorage.setItem('op.config',JSON.stringify(config))}catch{}document.documentElement.style.setProperty('--accent',$('accent').value);document.body.classList.toggle('reduce-motion',$('reduceMotion').checked);$('avatarName').textContent=$('name').value||'Nova';$('engineBadge').textContent=$('provider').value==='ollama'?'Ollama selected':'API endpoint selected';$('speechRateValue').textContent=$('speechRate').value;$('neuralVoiceLabel').hidden=$('voiceProvider').value!=='kokoro'}save();
+function save(){clearMismatchedKey();for(const id of fields){const el=$(id);config[id]=el.type==='checkbox'?el.checked:el.value}try{localStorage.setItem('op.config',JSON.stringify(config))}catch{}document.documentElement.style.setProperty('--accent',$('accent').value);document.body.classList.toggle('reduce-motion',$('reduceMotion').checked);$('avatarName').textContent=$('name').value||'Nova';const bundled=$('provider').value==='bundled';
+  for(const id of ['endpoint','model','key'])$(id).disabled=bundled;
+  $('starterInfo').hidden=!bundled;
+  if($('openSetup'))$('openSetup').hidden=bundled;
+  $('engineBadge').textContent=bundled?'On device · Qwen3':$('provider').value==='ollama'?'Ollama selected':'API endpoint selected';
+  $('speechRateValue').textContent=$('speechRate').value;$('neuralVoiceLabel').hidden=$('voiceProvider').value!=='kokoro'}save();
 for(const id of ['provider','endpoint','model','speak','voiceProvider'])$(id).addEventListener('change',()=>{if(handsFree)stop()});
-$('provider').addEventListener('change',()=>{if($('provider').value==='compatible'&&$('endpoint').value==='http://127.0.0.1:11434')$('endpoint').value='http://127.0.0.1:1234/v1';else if($('provider').value==='ollama'&&$('endpoint').value==='http://127.0.0.1:1234/v1')$('endpoint').value='http://127.0.0.1:11434';save()});
+$('provider').addEventListener('change',()=>{
+  if($('provider').value==='bundled'){setEngine(bundledEngine);return;}
+  if($('endpoint').value===bundledEngine.endpoint){
+    $('endpoint').value=defaultEngine.endpoint;
+    $('model').value=defaultEngine.model;
+  }
+  if($('provider').value==='compatible'&&$('endpoint').value==='http://127.0.0.1:11434')$('endpoint').value='http://127.0.0.1:1234/v1';else if($('provider').value==='ollama'&&$('endpoint').value==='http://127.0.0.1:1234/v1')$('endpoint').value='http://127.0.0.1:11434';save()});
 let previewExpression='neutral';
 function clearExpression(){previewExpression='neutral';$('stage').dataset.preview='neutral';for(const b of document.querySelectorAll('[data-expression]'))b.setAttribute('aria-pressed',String(b.dataset.expression==='neutral'));if(state==='idle'){$('stage').dataset.state='idle';$('stageStatus').textContent=stateLabels.idle;}}
 function moveCharacterStage(page){if(page==='studio')$('studioStageMount').append($('stage'));else if($('stage').parentElement!==$('companion'))$('companion').prepend($('stage'));clearExpression();}
@@ -27,7 +40,7 @@ let token='', session, history=[], controller=null, epoch=0, audioContext=null, 
 function resetContextNotice(){$('contextNotice').hidden=true;}
 function noteContextTrim(){ $('contextNotice').hidden=false; }
 let handsFree=false, voiceTimer=null, micNode=null, micMeter=null;
-let interruptMonitor=null,interruptMonitorGeneration=0;
+let interruptMonitor=null,interruptMonitorGeneration=0,recordingMonitor=null;
 let lastDestination=null, restoredHistory=false, timedSpeech=null, mouthPose=null;
 const stateLabels={idle:'At rest',thinking:'Thinking',speaking:'Speaking',requesting:'Requesting microphone',recording:'Listening · recording',transcribing:'Transcribing',preparing:'Preparing voice'};
 function setState(s){state=s;if(s!=='idle')clearExpression();$('studioVoice').disabled=$('hearFriend').disabled=s!=='idle';for(const b of document.querySelectorAll('[data-expression]'))b.disabled=s!=='idle';$('stage').dataset.state=s;$('stageStatus').textContent=stateLabels[s]||s;$('stop').disabled=s==='idle'&&!handsFree;$('send').disabled=s!=='idle';$('mic').disabled=handsFree||!session?.transcription_installed||!['idle','recording'].includes(s);$('voiceMode').disabled=!handsFree&&(!session?.transcription_installed||s!=='idle');$('voiceMode').setAttribute('aria-pressed',String(handsFree));$('voiceMode').textContent=handsFree?'End voice mode':'Voice mode';$('voiceModeHint').hidden=!handsFree;$('interruptVoice').hidden=!(handsFree&&['thinking','preparing','speaking'].includes(s));}
@@ -39,7 +52,15 @@ function scroll(){$('messages').scrollTop=$('messages').scrollHeight}
 function headers(){return {'Content-Type':'application/json','x-op-token':token}}
 function ensureAudio(){if(!audioContext)audioContext=new AudioContext();if(audioContext.state==='suspended')audioContext.resume().catch(()=>{});return audioContext}
 function haltAudio(){timedSpeech=null;mouthPose=null;if(source){const player=source;source=null;try{player.stop()}catch{}try{player.disconnect()}catch{}}if(analyser){try{analyser.disconnect()}catch{}analyser=null}}
-function releaseMicrophone(){clearInterval(voiceTimer);voiceTimer=null;clearTimeout(recordTimer);try{micNode?.disconnect();micMeter?.disconnect()}catch{}micNode=null;micMeter=null;micStream?.getTracks().forEach(t=>t.stop());micStream=null;}
+function releaseMicrophone(){
+  clearInterval(voiceTimer);voiceTimer=null;clearTimeout(recordTimer);
+  if(recordingMonitor){discardMonitor(recordingMonitor);recordingMonitor=null;}
+  else{
+    try{micNode?.disconnect();micMeter?.disconnect()}catch{}
+    micStream?.getTracks().forEach(t=>t.stop());
+  }
+  micNode=null;micMeter=null;micStream=null;
+}
 function stop(){handsFree=false;epoch++;stopInterruptMonitor();speechQueue?.cancel();speechQueue=null;if(pendingHistory){history=pendingHistory;pendingHistory=null;if(pendingAnswer)pendingAnswer.textContent=(pendingAnswer.textContent?pendingAnswer.textContent+' ':'')+'[Interrupted]';}pendingAnswer=null;controller?.abort();controller=null;haltAudio();if(recorder?.state==='recording'){recorder.onstop=null;recorder.stop()}releaseMicrophone();recorder=null;$('mic').textContent='● Record voice';$('mic').setAttribute('aria-pressed','false');setState('idle')}
 $('stop').addEventListener('click',stop);$('clear').addEventListener('click',()=>{stop();history=[];resetContextNotice();restoredHistory=false;$('messages').replaceChildren();addMessage('assistant','Conversation cleared. What would you like to talk about?');error('')});
 function voiceOptions(){return {rate:Number($('speechRate').value),voice_provider:$('voiceProvider').value,voice:$('neuralVoice').value}}
@@ -58,10 +79,11 @@ async function say(text,run,options=voiceOptions(),duringResponse=false){
   finally{try{player.disconnect()}catch{}try{meter.disconnect()}catch{}if(source===player){source=null;timedSpeech=null;mouthPose=null;}if(analyser===meter)analyser=null;}
   if(run===epoch&&!signal?.aborted)setState(duringResponse?'thinking':'idle');
 }
-async function submit(text){if(benchmarkBusy||modelPullController){error('Wait for the local model test or download to finish.');return}if(state!=='idle'||profileBusy||memoryBusy||privacyBusy||!text.trim())return;if(!token){error('Service not ready. Reload the page.');return}if(Array.from(text).length>12000){error('Enter a message of up to 12,000 characters.');return}const destination=$('endpoint').value.trim()+'|'+$('provider').value;if(lastDestination!==null&&lastDestination!==destination&&history.length){if(!confirm('Inference destination changed. Clear conversation before continuing to prevent sending previous messages to the new provider?'))return;history=[];resetContextNotice();restoredHistory=false;$('messages').replaceChildren();}lastDestination=destination;if(restoredHistory&&history.length){let external;try{external=!['localhost','127.0.0.1','[::1]'].includes(new URL($('endpoint').value).hostname)}catch{error('Enter a valid inference endpoint.');return}if(external&&!confirm('Send this restored private conversation to the selected external model?'))return;}const useKnowledge=$('useKnowledge').checked;let allowExternal=false;if(useKnowledge){try{allowExternal=!['localhost','127.0.0.1','[::1]'].includes(new URL($('endpoint').value).hostname)}catch{error('Enter a valid inference endpoint.');return}if(allowExternal&&!confirm('Send relevant private knowledge excerpts to this external model for this question?'))return;}restoredHistory=false;if($('speak').checked)ensureAudio();error('');const run=++epoch;controller=new AbortController();const oldHistory=history.slice();pendingHistory=oldHistory;history.push({role:'user',content:text});addMessage('user',text);$('prompt').value='';const answer=addMessage('assistant','');pendingAnswer=answer;setState('thinking');if(handsFree&&$('headphoneInterrupt').checked)void startInterruptMonitor(run);let result='';const voiceSettings=voiceOptions();const queue=$('speak').checked?new SpeechQueue(text=>say(text,run,voiceSettings,true),()=>run===epoch&&!controller?.signal.aborted):null;speechQueue=queue;try{const r=await fetch('/api/chat',{method:'POST',headers:headers(),signal:controller.signal,body:JSON.stringify({provider:$('provider').value,endpoint:$('endpoint').value,model:$('model').value,name:$('name').value,personality:$('personality').value,key:credential(),messages:recentContext(history,true).messages,agent_id:activeAgent,use_knowledge:useKnowledge,knowledge_mode:$('knowledgeMode').value,allow_external_knowledge:allowExternal})});if(!r.ok){const d=await r.json();throw Error(typeof d.detail==='string'?d.detail:`Request failed (${r.status}).`)}let reader=r.body.getReader(),decoder=new TextDecoder(),pending='',doneEvent=false;while(true){const {value,done}=await reader.read();if(run!==epoch)return;if(done)break;pending+=decoder.decode(value,{stream:true});const lines=pending.split('\n');pending=lines.pop();for(const line of lines){if(!line.trim())continue;const e=JSON.parse(line);if(e.error)throw Error(e.error);if(e.sources)renderSources(answer,e.sources);if(e.done)doneEvent=true;if(e.delta){result+=e.delta;answer.textContent=result;queue?.push(e.delta);scroll()}}}if(!doneEvent||!result.trim())throw Error('Model returned an incomplete or empty answer.');history.push({role:'assistant',content:result});const retained=recentContext(history);history=retained.messages;if(retained.omitted)noteContextTrim();pendingHistory=null;pendingAnswer=null;if(queue)await queue.finish()}catch(e){if(run===epoch&&e.name!=='AbortError'){queue?.cancel();controller?.abort();haltAudio();if(pendingHistory){history=oldHistory;pendingHistory=null;answer.textContent=result?result+' [Incomplete response]':'No response received.'}error(e.message)}}finally{if(run===epoch){stopInterruptMonitor();pendingAnswer=null;speechQueue=null;controller=null;setState('idle')}}}
+async function submit(text){if(benchmarkBusy||modelPullController){error('Wait for the local model test or download to finish.');return}if(state!=='idle'||profileBusy||memoryBusy||privacyBusy||!text.trim())return;if(!token){error('Service not ready. Reload the page.');return}if(Array.from(text).length>12000){error('Enter a message of up to 12,000 characters.');return}const destination=$('endpoint').value.trim()+'|'+$('provider').value;if(lastDestination!==null&&lastDestination!==destination&&history.length){if(!confirm('Inference destination changed. Clear conversation before continuing to prevent sending previous messages to the new provider?'))return;history=[];resetContextNotice();restoredHistory=false;$('messages').replaceChildren();}lastDestination=destination;if(restoredHistory&&history.length){let external;try{external=!['localhost','127.0.0.1','[::1]'].includes(new URL($('endpoint').value).hostname)}catch{error('Enter a valid inference endpoint.');return}if(external&&!confirm('Send this restored private conversation to the selected external model?'))return;}const useKnowledge=$('useKnowledge').checked;let allowExternal=false;if(useKnowledge){try{allowExternal=!['localhost','127.0.0.1','[::1]'].includes(new URL($('endpoint').value).hostname)}catch{error('Enter a valid inference endpoint.');return}if(allowExternal&&!confirm('Send relevant private knowledge excerpts to this external model for this question?'))return;}restoredHistory=false;if($('speak').checked)ensureAudio();error('');const run=++epoch;controller=new AbortController();const oldHistory=history.slice();pendingHistory=oldHistory;history.push({role:'user',content:text});addMessage('user',text);$('prompt').value='';const answer=addMessage('assistant','');pendingAnswer=answer;setState('thinking');if(handsFree&&$('headphoneInterrupt').checked)void startInterruptMonitor(run);let result='';const voiceSettings=voiceOptions();const queue=$('speak').checked?new SpeechQueue(text=>say(text,run,voiceSettings,true),()=>run===epoch&&!controller?.signal.aborted):null;speechQueue=queue;try{const r=await fetch('/api/chat',{method:'POST',headers:headers(),signal:controller.signal,body:JSON.stringify({provider:$('provider').value,endpoint:$('endpoint').value,model:$('model').value,name:$('name').value,personality:$('personality').value,key:credential(),messages:recentContext(history,true).messages,agent_id:activeAgent,use_knowledge:useKnowledge,knowledge_mode:$('knowledgeMode').value,allow_external_knowledge:allowExternal})});if(!r.ok){const d=await r.json();throw Error(typeof d.detail==='string'?d.detail:`Request failed (${r.status}).`)}let reader=r.body.getReader(),decoder=new TextDecoder(),pending='',doneEvent=false;while(true){const {value,done}=await reader.read();if(run!==epoch)return;if(done)break;pending+=decoder.decode(value,{stream:true});const lines=pending.split('\n');pending=lines.pop();for(const line of lines){if(!line.trim())continue;const e=JSON.parse(line);if(e.error)throw Error(e.error);if(e.sources)renderSources(answer,e.sources);if(e.done)doneEvent=true;if(e.delta){result+=e.delta;answer.textContent=result;queue?.push(e.delta);scroll()}}}if(!doneEvent||!result.trim())throw Error('Model returned an incomplete or empty answer.');daily?.attachTaskAction(answer);history.push({role:'assistant',content:result});const retained=recentContext(history);history=retained.messages;if(retained.omitted)noteContextTrim();pendingHistory=null;pendingAnswer=null;if(queue)await queue.finish()}catch(e){if(run===epoch&&e.name!=='AbortError'){queue?.cancel();controller?.abort();haltAudio();if(pendingHistory){history=oldHistory;pendingHistory=null;answer.textContent=result?result+' [Incomplete response]':'No response received.'}error(e.message)}}finally{if(run===epoch){stopInterruptMonitor();pendingAnswer=null;speechQueue=null;controller=null;setState('idle')}}}
 $('composer').addEventListener('submit',e=>{e.preventDefault();submit($('prompt').value)});$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit($('prompt').value)}});
 for(const b of document.querySelectorAll('[data-prompt]'))b.addEventListener('click',()=>submit(b.dataset.prompt));
-async function previewVoice(){if(state!=='idle'||privacyBusy)return;clearExpression();$('studioFeedback').textContent='';ensureAudio();error('');const run=++epoch;controller=new AbortController();try{await say(`Hi, I'm ${$('name').value||'Nova'}. I'm your AI companion. What shall we work on today?`,run)}catch(e){if(run===epoch){error(e.message);$('studioFeedback').textContent=e.message}}finally{if(run===epoch){setState('idle');controller=null}}}
+function previewVoice(){return speakPreview(`Hi, I'm ${$('name').value||'Nova'}. I'm your AI companion. What shall we work on today?`)}
+async function speakPreview(text){if(state!=='idle'||privacyBusy)return;clearExpression();$('studioFeedback').textContent='';ensureAudio();error('');const run=++epoch;controller=new AbortController();try{await say(text,run)}catch(e){if(run===epoch){error(e.message);$('studioFeedback').textContent=e.message}}finally{if(run===epoch){setState('idle');controller=null}}}
 $('voicePreview').addEventListener('click',previewVoice);$('studioVoice').addEventListener('click',previewVoice);
 for(const b of document.querySelectorAll('[data-expression]'))b.addEventListener('click',()=>{if(state!=='idle')return;clearExpression();previewExpression=b.dataset.expression;$('stage').dataset.preview=previewExpression;$('stage').dataset.state=['listening','thinking'].includes(previewExpression)?previewExpression:'idle';$('stageStatus').textContent=previewExpression==='neutral'?'At rest':`Preview: ${b.textContent}`;for(const option of document.querySelectorAll('[data-expression]'))option.setAttribute('aria-pressed',String(option===b))});
 function localVoiceDestination(){try{return ['localhost','127.0.0.1','[::1]'].includes(new URL($('endpoint').value).hostname)}catch{return false}}
@@ -69,18 +91,37 @@ function voiceModeAllowed(){return !benchmarkBusy&&!modelPullController&&localVo
 async function refreshMicrophones(){const field=$('micDevice'),status=$('micDeviceStatus'),previous=field.value,b=$('refreshMics');b.disabled=true;try{if(!navigator.mediaDevices?.enumerateDevices)throw Error('Microphone selection is unavailable in this window. Use the browser launcher.');const devices=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'&&d.deviceId&&d.deviceId!=='default');field.replaceChildren(new Option('System default',''));for(const [i,d] of devices.entries())field.add(new Option(d.label||`Microphone ${i+1}`,d.deviceId));if(previous&&devices.some(d=>d.deviceId===previous))field.value=previous;else if(previous){field.add(new Option('Previously selected — unavailable',previous));field.value=previous;}status.textContent=devices.length?`${devices.length} input${devices.length===1?'':'s'} found. Device labels may require microphone access.`:'No named inputs found. Allow microphone access or use the system default.';}catch(e){status.textContent=e.message;}finally{b.disabled=false;}}
 $('refreshMics').addEventListener('click',refreshMicrophones);$('micDevice').addEventListener('change',()=>{if(handsFree||['recording','requesting','transcribing'].includes(state))stop()});
 function microphoneConstraints(){const selected=$('micDevice').value;return {audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,...(selected?{deviceId:{exact:selected}}:{})}};}
-function stopInterruptMonitor(keepStream=false){interruptMonitorGeneration++;const m=interruptMonitor;interruptMonitor=null;if(m){clearInterval(m.timer);try{m.node.disconnect();m.meter.disconnect()}catch{}if(!keepStream)m.stream.getTracks().forEach(t=>t.stop());}$('interruptMonitorStatus').textContent='';return keepStream?m?.stream:null;}
+function discardMonitor(m){
+  if(!m)return;
+  clearInterval(m.timer);
+  for(const node of [m.node,m.meter,m.delay]){try{node?.disconnect()}catch{}}
+  for(const stream of [m.output?.stream,m.stream])stream?.getTracks().forEach(t=>t.stop());
+}
+function stopInterruptMonitor(retain=false){
+  interruptMonitorGeneration++;
+  const m=interruptMonitor;interruptMonitor=null;
+  $('interruptMonitorStatus').textContent='';
+  if(!retain){discardMonitor(m);return null;}
+  clearInterval(m.timer);
+  return m;
+}
 async function startInterruptMonitor(run){
   if(!handsFree||!$('headphoneInterrupt').checked||!voiceModeAllowed())return;
   stopInterruptMonitor();const generation=interruptMonitorGeneration;
-  let stream=null,node=null,meter=null;
+  const monitor={};
   const current=()=>generation===interruptMonitorGeneration&&run===epoch&&handsFree&&$('headphoneInterrupt').checked&&voiceModeAllowed();
   $('interruptMonitorStatus').textContent='Opening microphone for headphone interruption…';
   try{
-    stream=await navigator.mediaDevices.getUserMedia(microphoneConstraints());
-    if(!current()){stream.getTracks().forEach(t=>t.stop());return;}
-    const ctx=ensureAudio();await ctx.resume();if(!current()){stream.getTracks().forEach(t=>t.stop());return;}
-    node=ctx.createMediaStreamSource(stream);meter=ctx.createAnalyser();meter.fftSize=512;node.connect(meter);
+    const ctx=ensureAudio();await ctx.resume();if(!current())return;
+    monitor.stream=await navigator.mediaDevices.getUserMedia(microphoneConstraints());
+    if(!current()){discardMonitor(monitor);return;}
+    const node=monitor.node=ctx.createMediaStreamSource(monitor.stream);
+    const meter=monitor.meter=ctx.createAnalyser();meter.fftSize=512;node.connect(meter);
+    // Keep the previous 600 ms in Web Audio only. Record the delayed branch
+    // after detection, while the live meter still times the end of the turn.
+    monitor.delay=ctx.createDelay(.6);monitor.delay.delayTime.value=.6;
+    monitor.output=ctx.createMediaStreamDestination();
+    node.connect(monitor.delay).connect(monitor.output);
     const detector=new SpeechInterrupt(),buffer=new Float32Array(meter.fftSize);
     const timer=setInterval(()=>{
       if(!current()){if(generation===interruptMonitorGeneration)stopInterruptMonitor();return;}
@@ -89,16 +130,18 @@ async function startInterruptMonitor(run){
         const retained=stopInterruptMonitor(true);stop();handsFree=true;setState('idle');void recordVoice(true,retained);
       }
     },40);
-    interruptMonitor={stream,node,meter,timer};$('interruptMonitorStatus').textContent='Microphone listening for interruption (headphones only).';
-  }catch(e){try{node?.disconnect();meter?.disconnect()}catch{}stream?.getTracks().forEach(t=>t.stop());if(current())$('interruptMonitorStatus').textContent='Automatic interruption unavailable. Use Interrupt and listen.';}
+    monitor.timer=timer;interruptMonitor=monitor;
+    $('interruptMonitorStatus').textContent='Listening for interruption · 0.6 seconds buffered locally.';
+  }catch(e){discardMonitor(monitor);if(current())$('interruptMonitorStatus').textContent='Automatic interruption unavailable. Use Interrupt and listen.';}
 }
 $('headphoneInterrupt').addEventListener('change',()=>{if(handsFree)stop()});
-async function recordVoice(automatic=false,existingStream=null){
-  if(state!=='idle'||privacyBusy){existingStream?.getTracks().forEach(t=>t.stop());return;}
-  if(automatic&&(!handsFree||!voiceModeAllowed())){existingStream?.getTracks().forEach(t=>t.stop());stop();error('Voice mode needs local inference, enabled speech and no active meeting.');return;}
+async function recordVoice(automatic=false,monitor=null){
+  if(state!=='idle'||privacyBusy){discardMonitor(monitor);return;}
+  if(automatic&&(!handsFree||!voiceModeAllowed())){discardMonitor(monitor);stop();error('Voice mode needs local inference, enabled speech and no active meeting.');return;}
   error('');const run=++epoch;setState('requesting');
   try{
-    const stream=existingStream||await navigator.mediaDevices.getUserMedia(microphoneConstraints());
+    recordingMonitor=monitor;
+    const stream=monitor?.output.stream||await navigator.mediaDevices.getUserMedia(microphoneConstraints());
     if(run!==epoch){stream.getTracks().forEach(t=>t.stop());return}
     micStream=stream;const capture=new MediaRecorder(stream);recorder=capture;const recorded=[];
     capture.ondataavailable=e=>{if(e.data.size)recorded.push(e.data)};
@@ -124,8 +167,9 @@ async function recordVoice(automatic=false,existingStream=null){
     };
     if(automatic){
       const ctx=ensureAudio();await ctx.resume();if(run!==epoch)return;
-      micNode=ctx.createMediaStreamSource(stream);micMeter=ctx.createAnalyser();micMeter.fftSize=512;micNode.connect(micMeter);
-      const buffer=new Float32Array(micMeter.fftSize),turn=new VoiceTurn(performance.now());
+      if(monitor){micNode=monitor.node;micMeter=monitor.meter;}
+      else{micNode=ctx.createMediaStreamSource(stream);micMeter=ctx.createAnalyser();micMeter.fftSize=512;micNode.connect(micMeter);}
+      const buffer=new Float32Array(micMeter.fftSize),turn=new VoiceTurn(performance.now(),{interrupted:!!monitor});
       voiceTimer=setInterval(()=>{
         if(run!==epoch||!voiceModeAllowed()){if(run===epoch)stop();return;}
         micMeter.getFloatTimeDomainData(buffer);let sum=0;for(const v of buffer)sum+=v*v;
@@ -354,10 +398,21 @@ $('resetAvatar').addEventListener('click',()=>chooseCharacter(config.character||
 // Prevent the first profile response from overwriting a portrait edited during startup.
 $('makePortrait').disabled=$('makeFriend').disabled=true;
 for(const option of [...portraitOptions,...friendOptions])option.disabled=true;
+let daily;
 init().then(()=>{
+  if(session?.starter){
+    $('provider').add(new Option('Included · Qwen3 0.6B','bundled'));
+    if(!hadLegacyConfig||hadStarter)setEngine(bundledEngine);
+  }else if(hadStarter)setEngine(defaultEngine);
+  const profileReady=loadProfiles();
+  if(session?.daily)Promise.all([profileReady, import('./daily.js')]).then(([,module])=>{
+    daily=module.setupDay({request:libraryRequest, speak:speakPreview, ready:()=>state==='idle'&&!handsFree&&!privacyBusy,
+      voice:()=>$('voiceProvider').value==='kokoro'?session.neural_speech_installed:session.speech});
+    daily.switchTo(activeAgent);
+  }).catch(()=>error('Could not load the task list. Reload the app to retry.'));
   refreshMeeting();
   meetingPoll=setInterval(refreshMeeting,2500);
-  loadProfiles().finally(()=>{
+  profileReady.finally(()=>{
     $('makePortrait').disabled=$('makeFriend').disabled=false;
     for(const option of [...portraitOptions,...friendOptions])option.disabled=false;
   });
@@ -380,7 +435,13 @@ async function pollAssist(){if(!$('meetingAssist').checked||assistBusy||meetingB
 async function requestMeeting(path,method='GET',body){const r=await fetch('/api/meetings/'+path,{method,headers:headers(),...(body?{body:JSON.stringify(body)}:{})});const data=await r.json();if(!r.ok)throw Error(typeof data.detail==='string'?data.detail:'Meeting request failed.');return data}
 function meetingError(message){$('meetingError').textContent=message||'';$('meetingError').hidden=!message}
 function meetingControls(){const active=['connected','speaking'].includes(meetingState)&&$('meetingConsent').checked;for(const id of ['meetingUrl','meetingPasscode'])$(id).disabled=!['idle','error'].includes(meetingState)||meetingBusy;$('meetingPreflight').disabled=!token||meetingBusy||leaveUnconfirmed||!['idle','error'].includes(meetingState);$('joinMeeting').disabled=benchmarkBusy||modelPullController!==null||meetingBusy||leaveUnconfirmed||!token||!['idle','error'].includes(meetingState)||!$('meetingConsent').checked||!$('meetingUrl').value.trim();$('leaveMeeting').disabled=!token||['idle','error'].includes(meetingState);for(const id of ['draftMeeting','speakMeeting','readTranscript','readParticipants','muteMeeting','sendMeetingChat'])$(id).disabled=!active||meetingBusy;$('speakMeeting').disabled=!active||meetingBusy||meetingMuted;$('generateBrief').disabled=!active||meetingState!=='connected'||meetingBusy;$('downloadBrief').disabled=!active||$('briefResult').hidden||!$('briefText').value.trim();$('meetingAssist').disabled=!active;$('liveTranscript').disabled=!active;$('downloadTranscript').disabled=!active||!transcriptExcerpt;$('delegatePair').disabled=!active||meetingState!=='connected'||delegateBusy;$('delegateRevoke').disabled=!active||delegateBusy||!delegatePaired;$('muteMeeting').setAttribute('aria-pressed',String(meetingMuted));$('muteMeeting').textContent=meetingMuted?'Unmute agent':'Mute agent';}
-async function refreshMeeting(){if(!token)return;const revision=++meetingRefresh, run=meetingEpoch;try{const m=await requestMeeting('status');if(revision!==meetingRefresh||run!==meetingEpoch)return;meetingState=m.state;meetingMuted=!!m.muted;leaveUnconfirmed=!!m.leave_unconfirmed;$('meetingStatus').textContent=m.error||`${m.client_mode==='builtin-http'?'Built-in meeting client':m.client_installed?'Meeting client ready':'Meeting client unavailable'} · ${m.provider?m.provider+' · ':''}${m.state==='connected'?'engine reports joined':m.state}`;meetingControls();if(m.state==='connected'){void pollTranscript();if(!transcriptBusy)void pollAssist();}if(['connected','speaking'].includes(m.state))void refreshDelegation();else{clearDelegationView();if(['idle','error'].includes(m.state))clearTranscript();}}catch(e){meetingError(e.message)}}
+async function refreshMeeting(){if(!token)return;const revision=++meetingRefresh, run=meetingEpoch;try{const m=await requestMeeting('status');if(revision!==meetingRefresh||run!==meetingEpoch)return;if(['idle','error'].includes(m.state)&&meetingState!==m.state){
+  $('meetingConsent').checked=false;
+  if(!['idle','error'].includes(meetingState)){
+    clearBrief();resetAssist();$('meetingReply').value='';$('meetingSources').textContent='';
+    $('meetingActionStatus').textContent='';$('meetingPasscode').value='';
+  }
+}meetingState=m.state;meetingMuted=!!m.muted;leaveUnconfirmed=!!m.leave_unconfirmed;$('meetingStatus').textContent=m.error||`${m.client_mode==='builtin-http'?'Built-in meeting client':m.client_installed?'Meeting client ready':'Meeting client unavailable'} · ${m.provider?m.provider+' · ':''}${m.state==='connected'?'engine reports joined':m.state}`;meetingControls();if(m.state==='connected'){void pollTranscript();if(!transcriptBusy)void pollAssist();}if(['connected','speaking'].includes(m.state))void refreshDelegation();else{clearDelegationView();if(['idle','error'].includes(m.state))clearTranscript();}}catch(e){meetingError(e.message)}}
 async function meetingAction(fn){if(meetingBusy||privacyBusy)return;const run=meetingEpoch;meetingBusy=true;meetingControls();meetingError('');try{await fn(()=>run===meetingEpoch)}catch(e){if(run===meetingEpoch)meetingError(e.message)}finally{meetingBusy=false;await refreshMeeting();meetingControls()}}
 $('meetingUrl').addEventListener('input',()=>{$('meetingConsent').checked=false;meetingControls()});
 $('meetingConsent').addEventListener('change',()=>{
@@ -554,8 +615,8 @@ $('restoreBackup').addEventListener('click',()=>privacyAction(async()=>{
   profiles.push(p);applyProfile(p);await loadDocuments();await loadPrivacy();privacyMessage('Backup restored as a new agent. Your previous agents are unchanged.');
 }));
 $('eraseAgentData').addEventListener('click',()=>privacyAction(async agent=>{
-  if(!confirm('Permanently remove this agent’s saved chat, documents and cached vectors? This does not erase exported copies.'))return;
-  await libraryRequest('/'+agent+'/erase','POST',{confirm:true});stop();history=[];resetContextNotice();restoredHistory=false;$('messages').replaceChildren();addMessage('assistant','Ready when you are.');$('documentTitle').value='';$('documentBody').value='';$('knowledgeFile').value='';await loadDocuments();$('memoryStatus').textContent='';privacyMessage('Saved data erased. The agent profile remains.');
+  if(!confirm('Permanently remove this agent’s tasks, saved chat, documents and cached vectors? This does not erase exported copies.'))return;
+  await libraryRequest('/'+agent+'/erase','POST',{confirm:true});daily?.switchTo(agent);$('prompt').value='';stop();history=[];resetContextNotice();restoredHistory=false;$('messages').replaceChildren();addMessage('assistant','Ready when you are.');$('documentTitle').value='';$('documentBody').value='';$('knowledgeFile').value='';await loadDocuments();$('memoryStatus').textContent='';privacyMessage('Saved data erased. The agent profile remains.');
 }));
 
 function renderProfiles(){const select=$('profileSelect');select.replaceChildren();for(const p of profiles)select.add(new Option(p.name,p.id));select.value=activeAgent;$('deleteProfile').disabled=activeAgent==='default';$('libraryAgent').textContent=profiles.find(p=>p.id===activeAgent)?.name||$('name').value}
@@ -577,8 +638,11 @@ function applyAgentEngine(p,reset){
   const stored=p.engine_settings;
   // Retain legacy unsaved local configuration once for the default agent.
   const legacy=engineFields();
-  const fallback=!reset&&p.id==='default'&&isLocalEngine(legacy)?legacy:defaultEngine;
-  if(stored&&isLocalEngine(stored)){
+  const fallback=!reset&&p.id==='default'&&isLocalEngine(legacy)?legacy:session?.starter?bundledEngine:defaultEngine;
+  if(stored?.provider==='bundled'&&!session?.starter){
+    setEngine(defaultEngine);$('useSavedEngine').hidden=true;
+    $('agentEngineStatus').textContent='The saved model requires the Starter build. Choose another engine here.';
+  }else if(stored&&isLocalEngine(stored)){
     setEngine(stored);$('useSavedEngine').hidden=true;$('agentEngineStatus').textContent=`Saved model for ${p.name}.`;
   }else{
     setEngine(fallback);$('useSavedEngine').hidden=!stored;
@@ -603,8 +667,9 @@ $('useSavedEngine').addEventListener('click',()=>profileAction(async()=>{
   // check when submitting; do not change lastDestination here.
   setEngine(settings);$('useSavedEngine').hidden=true;$('agentEngineStatus').textContent='Saved connection activated for this session.';
 }));
-for(const id of ['provider','endpoint','model','knowledgeMode'])$(id).addEventListener('change',()=>{$('agentEngineStatus').textContent='Connection changed. Save to keep these choices for this agent.'; $('useSavedEngine').hidden=!profiles.find(p=>p.id===activeAgent)?.engine_settings;});
-function applyProfile(p,reset=true){$('backupPassword').value='';$('restoreFile').value='';privacyRevision++;privacyLoaded=false;privacyControls();$('memoryStatus').textContent='';if(reset){stop();history=[];resetContextNotice();restoredHistory=false;$('messages').replaceChildren();$('documentTitle').value='';$('documentBody').value='';$('knowledgeFile').value='';$('documentList').replaceChildren();$('useKnowledge').checked=false;document.getElementById('meetingReply').value='';$('meetingSources').textContent='';$('meetingKnowledge').checked=false;clearTranscript()}activeAgent=p.id;$('name').value=p.name;if(reset)addMessage('assistant','Ready when you are.');$('personality').value=p.personality;$('accent').value=p.accent;applyAgentVoice(p,reset);applyAgentEngine(p,reset);chooseCharacter(p.avatar);save();try{localStorage.setItem('op.agent',activeAgent)}catch{}renderProfiles()}
+for(const id of ['provider','endpoint','model','knowledgeMode'])$(id).addEventListener('change',()=>{$('agentEngineStatus').textContent='Connection changed. Save to keep these choices for this agent.'; const saved=profiles.find(p=>p.id===activeAgent)?.engine_settings;
+  $('useSavedEngine').hidden=!saved||(saved.provider==='bundled'&&!session?.starter);});
+function applyProfile(p,reset=true){$('backupPassword').value='';$('restoreFile').value='';privacyRevision++;privacyLoaded=false;privacyControls();$('memoryStatus').textContent='';if(reset){$('prompt').value='';stop();history=[];resetContextNotice();restoredHistory=false;$('messages').replaceChildren();$('documentTitle').value='';$('documentBody').value='';$('knowledgeFile').value='';$('documentList').replaceChildren();$('useKnowledge').checked=false;document.getElementById('meetingReply').value='';$('meetingSources').textContent='';$('meetingKnowledge').checked=false;clearTranscript()}activeAgent=p.id;daily?.switchTo(p.id);$('name').value=p.name;if(reset)addMessage('assistant','Ready when you are.');$('personality').value=p.personality;$('accent').value=p.accent;applyAgentVoice(p,reset);applyAgentEngine(p,reset);chooseCharacter(p.avatar);save();try{localStorage.setItem('op.agent',activeAgent)}catch{}renderProfiles()}
 async function profileAction(fn){if(profileBusy||documentBusy||memoryBusy||privacyBusy||!token)return;if(!canChangeModel()){const message='Finish the conversation, meeting, model test or download before changing agents.';profileMessage(message);$('agentEngineStatus').textContent=message;return}profileBusy=true;try{await fn()}catch(e){profileMessage(e.message)}finally{profileBusy=false;renderProfiles()}}
 $('profileSelect').addEventListener('change',()=>{const target=$('profileSelect').value;renderProfiles();profileAction(async()=>{const p=profiles.find(x=>x.id===target);if(p){applyProfile(p);await loadDocuments();profileMessage('Switched to '+p.name+'.')}})});
 $('saveAgentVoice').addEventListener('click',()=>profileAction(async()=>{
@@ -617,7 +682,7 @@ $('saveAgentVoice').addEventListener('click',()=>profileAction(async()=>{
 for(const id of ['voiceProvider','neuralVoice','speechRate','speak'])$(id).addEventListener('change',()=>{$('agentVoiceStatus').textContent='Voice changed. Save to keep these choices for this agent.';});
 $('saveProfile').addEventListener('click',()=>profileAction(async()=>{const p=await libraryRequest('/'+activeAgent,'PUT',profileFields());profiles=profiles.map(x=>x.id===p.id?p:x);profileMessage('Profile saved.');renderProfiles()}));
 $('newProfile').addEventListener('click',()=>profileAction(async()=>{const p=await libraryRequest('','POST',{name:'New companion',personality:'Warm, thoughtful and concise.',avatar:'nova',accent:'#a9f5c2'});profiles.push(p);applyProfile(p);await loadDocuments();profileMessage('New agent created. Customize and save its identity.')}));
-$('deleteProfile').addEventListener('click',()=>profileAction(async()=>{if(activeAgent==='default'||!confirm('Delete this agent, its saved chat and all its local knowledge?'))return;await libraryRequest('/'+activeAgent,'DELETE');profiles=profiles.filter(x=>x.id!==activeAgent);applyProfile(profiles.find(x=>x.id==='default'));await loadDocuments();profileMessage('Agent deleted.')}));
+$('deleteProfile').addEventListener('click',()=>profileAction(async()=>{if(activeAgent==='default'||!confirm('Delete this agent, its tasks, saved chat and all its local knowledge?'))return;await libraryRequest('/'+activeAgent,'DELETE');profiles=profiles.filter(x=>x.id!==activeAgent);applyProfile(profiles.find(x=>x.id==='default'));await loadDocuments();profileMessage('Agent deleted.')}));
 async function loadDocuments(){const agent=activeAgent;try{const docs=await libraryRequest('/'+agent+'/documents');if(agent!==activeAgent)return;const list=$('documentList');list.replaceChildren();$('documentCount').textContent=docs.length+' document'+(docs.length===1?'':'s');if(!docs.length){const empty=document.createElement('p');empty.className='hint';empty.textContent='Your library is empty. Add something you want this agent to know.';list.append(empty)}for(const d of docs){const row=document.createElement('div');row.className='document-row';const title=document.createElement('div');const strong=document.createElement('strong');strong.textContent=d.title;const small=document.createElement('small');small.textContent=d.characters.toLocaleString()+' characters';title.append(strong,small);const del=document.createElement('button');del.className='quiet';del.textContent='Remove';del.addEventListener('click',()=>documentAction(async()=>{if(agent!==activeAgent||!confirm('Remove this document?'))return;await libraryRequest('/'+agent+'/documents/'+d.id,'DELETE');await loadDocuments();knowledgeMessage('Document removed.')}));row.append(title,del);list.append(row)}await refreshSemanticIndex();await loadPrivacy()}catch(e){if(agent===activeAgent)knowledgeMessage(e.message)}}
 async function documentAction(fn){if(documentBusy||profileBusy||privacyBusy||!token)return;documentBusy=true;$('addDocument').disabled=true;try{await fn()}catch(e){knowledgeMessage(e.message)}finally{documentBusy=false;$('addDocument').disabled=false}}
 $('knowledgeFile').addEventListener('change',async()=>{const f=$('knowledgeFile').files[0];if(!f||documentBusy||profileBusy)return;const agent=activeAgent;if(!/\.(txt|md|pdf|docx)$/i.test(f.name)||f.size>5000000){knowledgeMessage('Choose a TXT, Markdown, PDF or DOCX file under 5 MB.');return}await documentAction(async()=>{knowledgeMessage('Extracting text locally…');let text,title=f.name.slice(0,180);if(/\.(txt|md)$/i.test(f.name)){text=await f.text();if(text.length>200000)throw Error('Maximum 200,000 characters.')}else{const data=new FormData();data.append('document',f);const r=await fetch('/api/documents/preview',{method:'POST',headers:{'x-op-token':token},body:data});const d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'Could not extract document.');text=d.body;title=d.title}if(activeAgent!==agent)return;$('documentTitle').value=title;$('documentBody').value=text;knowledgeMessage('Review the extracted text, then add it to this agent.');})});

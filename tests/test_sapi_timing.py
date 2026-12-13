@@ -1,5 +1,6 @@
 import io
 import os
+import subprocess
 import wave
 from pathlib import Path
 
@@ -55,19 +56,44 @@ def test_windows_system_speech_with_valid_timing_or_amplitude_fallback():
 
 @pytest.mark.skipif(os.name!='nt' or os.getenv('OPENPRESENCE_REQUIRE_NATIVE_TIMING')!='1',
                     reason='Strict experimental SAPI timing gate; run dedicated Windows workflow')
-def test_native_windows_sapi_timing():
-    assert voice_available(), 'The strict gate requires an installed Windows speech engine.'
-    diagnostics={}
-    audio,poses=synthesize_sapi_timed('Mom, we see you. Hello from OpenPresence.',165,diagnostics=diagnostics)
-    with wave.open(io.BytesIO(audio)) as wav:
-        end=wav.getnframes()*1000//wav.getframerate()
-    # The GitHub Windows runner uses an English voice. Other languages may
-    # produce no timing; never claim actual timing from that fallback.
-    assert len(poses)>5 and poses[-1]==[end,'closed'], repr(diagnostics)
-    assert {p for _,p in poses}>={'closed','round','wide'}
+def test_native_windows_sapi_timing(tmp_path):
     from openpresence.sapi_timing import native_worker
-    if native_worker().is_file():
-        assert diagnostics.get('backend')=='native-byte-offset', repr(diagnostics)
+    assert voice_available(), 'The strict gate requires an installed Windows speech engine.'
+    worker = native_worker()
+    assert worker.is_file(), 'Build the native helper before running the strict gate.'
+    phrase = 'Mom, we see you. Hello from OpenPresence.'
+    diagnostics = {}
+    audio, poses = synthesize_sapi_timed(phrase, 165, diagnostics=diagnostics)
+    with wave.open(io.BytesIO(audio)) as wav:
+        end = wav.getnframes() * 1000 // wav.getframerate()
+    assert diagnostics.get('backend') == 'native-byte-offset', repr(diagnostics)
+    assert len(poses) > 5 and poses[-1] == [end, 'closed'], repr(diagnostics)
+    assert {p for _, p in poses} >= {'closed', 'round', 'wide'}
+
+    # Inspect the engine's raw byte positions before conversion or pose merging.
+    # Both the speech and its event clock must respond to the requested rate.
+    source = tmp_path / 'text.txt'
+    source.write_text(phrase, encoding='utf-8-sig')
+    durations, last_events = [], []
+    for rate in (135, 210):
+        output = tmp_path / f'{rate}.wav'
+        events = tmp_path / f'{rate}.csv'
+        subprocess.run([worker, source, output, events, str(rate)], check=True, timeout=60)
+        with wave.open(str(output)) as wav:
+            frames, hz = wav.getnframes(), wav.getframerate()
+            assert wav.getsampwidth() == 2 and wav.getnchannels() == 1
+            pcm = wav.readframes(frames)
+            assert len(pcm) == frames * 2 and any(pcm)
+        rows = [tuple(map(int, row.split(','))) for row in events.read_text().splitlines()]
+        assert 5 < len(rows) <= 4096
+        offsets = [offset for offset, _ in rows]
+        assert offsets == sorted(offsets)
+        assert all(0 <= offset <= len(pcm) and offset % 2 == 0 and 0 <= index <= 21
+                   for offset, index in rows)
+        durations.append(frames * 1000 // hz)
+        last_events.append(offsets[-1] * 1000 // (hz * 2))
+    assert durations[0] > end > durations[1]
+    assert last_events[0] > last_events[1] > 0
 
 
 def test_worker_uses_synchronous_event_queue_and_reports_only_metadata(monkeypatch):

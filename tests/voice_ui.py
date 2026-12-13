@@ -19,6 +19,21 @@ with sync_playwright() as p:
     page.evaluate('''wav=>{
       window.voiceStats={mic:0,tracks:[],stt:0,chat:0,tts:[],streamDone:false,micDuringSpeech:false};
       const stats=window.voiceStats;
+      stats.delays=[];stats.bufferedTracks=[];stats.recordings=[];
+      const createDelay=AudioContext.prototype.createDelay,start=MediaRecorder.prototype.start;
+      AudioContext.prototype.createDelay=function(limit){
+        const delay=createDelay.call(this,limit),connect=delay.connect.bind(delay);
+        stats.delays.push(limit);
+        delay.connect=target=>{
+          stats.bufferedTracks.push(target.stream.getAudioTracks()[0]);
+          return connect(target);
+        };
+        return delay;
+      };
+      MediaRecorder.prototype.start=function(...args){
+        stats.recordings.push(this.stream.getAudioTracks()[0]);
+        return start.apply(this,args);
+      };
       Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{enumerateDevices:async()=>[{kind:'audioinput',deviceId:'synthetic-mic',label:'Synthetic microphone'},{kind:'audiooutput',deviceId:'speaker',label:'Speaker'}],getUserMedia:async(constraints)=>{stats.requestedDevice=constraints.audio.deviceId?.exact;
         const ctx=new AudioContext();await ctx.resume();const osc=ctx.createOscillator(),gain=ctx.createGain(),dest=ctx.createMediaStreamDestination();
         osc.connect(gain);gain.connect(dest);gain.gain.value=.12;osc.start();stats.mic++;stats.tracks.push(dest.stream.getAudioTracks()[0]);
@@ -65,15 +80,26 @@ with sync_playwright() as p:
     assert page.evaluate("voiceStats.tracks.every(t=>t.readyState==='ended')")
     # Explicit headphone mode: a second input stream detects sustained sound
     # during inference, interrupts, and is reused for the fresh recording.
+    assert page.evaluate('voiceStats.delays.length===0')
     page.evaluate('voiceStats.mic=0;voiceStats.stt=0;voiceStats.chat=0;voiceStats.tts=[];voiceStats.autoInterrupt=true')
     page.locator('[data-page=engine]').click();page.locator('#headphoneInterrupt').check();page.locator('[data-page=companion]').click()
     page.locator('#voiceMode').click()
     page.wait_for_function("voiceStats.mic===2 && document.querySelector('#stage').dataset.state==='recording' && voiceStats.chat===1",timeout=15000)
     assert page.evaluate("voiceStats.tracks.filter(t=>t.readyState==='live').length===1")
     assert page.locator('#messages').inner_text().count('[Interrupted]')>=2
+    assert page.evaluate('voiceStats.delays.length===1 && voiceStats.delays[0]===.6')
+    assert page.evaluate('voiceStats.recordings.at(-1)===voiceStats.bufferedTracks[0]')
     page.keyboard.press('Escape')
     assert page.evaluate("voiceStats.tracks.every(t=>t.readyState==='ended')")
+    assert page.evaluate("voiceStats.bufferedTracks.every(t=>t.readyState==='ended')")
     assert page.locator('#voiceMode').get_attribute('aria-pressed')=='false'
+    # A cancelled monitor must also discard its delay before any trigger.
+    page.evaluate('voiceStats.autoInterrupt=false;voiceStats.mic=0')
+    page.locator('#voiceMode').click()
+    page.wait_for_function('voiceStats.delays.length===2',timeout=10000)
+    assert page.evaluate('!voiceStats.recordings.includes(voiceStats.bufferedTracks[1])')
+    page.keyboard.press('Escape')
+    assert page.evaluate("voiceStats.tracks.concat(voiceStats.bufferedTracks).every(t=>t.readyState==='ended')")
     # Manual recordings must also stop when navigating away.
     page.locator('#mic').click()
     page.wait_for_function("document.querySelector('#stage').dataset.state==='recording'")

@@ -2,9 +2,12 @@
 import asyncio
 import json
 import re
+from collections import Counter
 from urllib.parse import urlsplit
 
 MCP_URL = 'http://127.0.0.1:8000/mcp/'
+ROSTER_INTERVAL = 5
+MAX_PARTICIPANTS = 200
 
 
 def meeting_provider(url: str) -> str:
@@ -69,10 +72,10 @@ def participant_names(result):
         payload = getattr(result, 'structuredContent', None)
     if payload is None:
         content = getattr(result, 'content', None)
-        if not isinstance(content, list) or not content:
+        if not isinstance(content, list) or not 1 <= len(content) <= MAX_PARTICIPANTS:
             raise ValueError('Unexpected participant list.')
         values = []
-        for part in content[:200]:
+        for part in content:
             text = getattr(part, 'text', None)
             if not isinstance(text, str) or len(text) > 200_000:
                 raise ValueError('Unexpected participant list.')
@@ -86,9 +89,18 @@ def participant_names(result):
             payload = payload['root']
         elif 'name' in payload:
             payload = [payload]
-    if not isinstance(payload, list) or any(not isinstance(p, dict) or not isinstance(p.get('name'), str) for p in payload[:200]):
+    # Truncating names or dropping excess entries could hide a roster change.
+    if not isinstance(payload, list) or not 1 <= len(payload) <= MAX_PARTICIPANTS:
         raise ValueError('Unexpected participant list.')
-    return [' '.join(p['name'].split())[:120] or 'Unnamed participant' for p in payload[:200]]
+    names = []
+    for participant in payload:
+        if not isinstance(participant, dict) or not isinstance(participant.get('name'), str):
+            raise ValueError('Unexpected participant list.')
+        name = ' '.join(participant['name'].split())
+        if not 1 <= len(name) <= 120:
+            raise ValueError('Unexpected participant name.')
+        names.append(name)
+    return names
 
 
 def addressed_question(transcript, name):
@@ -146,6 +158,19 @@ class MeetingSession:
             self.task=asyncio.create_task(self._run(url, self.name+' (AI)', passcode))
         return self.status()
 
+    async def _check_roster(self, client, expected=None):
+        """Detect reported changes. Display names cannot establish identity or consent."""
+        try:
+            reply = await asyncio.wait_for(client.call_tool('get_participants', {}), 5)
+            names = participant_names(check_result(reply))
+        except Exception:
+            self.error = 'Could not verify the participant list. Check the call and confirm consent again before rejoining.'
+            raise RuntimeError(self.error) from None
+        if expected is not None and Counter(names) != expected:
+            self.error = 'The participant list changed. Confirm everyone’s consent again before rejoining.'
+            raise RuntimeError(self.error)
+        return names
+
     async def _run(self,url,name,passcode):
         join_attempted=False
         active=None
@@ -154,20 +179,30 @@ class MeetingSession:
                 try:
                     join_attempted=True
                     check_result(await asyncio.wait_for(client.call_tool('join_meeting',{'meeting_url':url,'participant_name':name,'passcode':passcode}),120))
+                    roster = Counter(await self._check_roster(client))
                     self.state='connected'
                     while True:
-                        action,payload,active=await self.queue.get()
+                        # Serialize polling with MCP commands and departure.
+                        try:
+                            async with asyncio.timeout(ROSTER_INTERVAL):
+                                action,payload,active=await self.queue.get()
+                        except TimeoutError:
+                            await self._check_roster(client, roster)
+                            continue
                         if active.cancelled():
                             active=None; continue
                         self.active_command=active
                         try:
+                            if action in {'transcript', 'speak', 'chat', 'unmute'}:
+                                await self._check_roster(client, roster)
                             if action=='transcript':
                                 result=transcript_text(await asyncio.wait_for(client.read_resource('transcript://live'),15))
+                                await self._check_roster(client, roster)
                             elif action=='participants':
-                                result=participant_names(check_result(await asyncio.wait_for(client.call_tool('get_participants',{}),15)))
+                                result=await self._check_roster(client, roster)
                             elif action=='speak':
                                 if self.muted:
-                                    raise ValueError('Unmute the agent before speaking.')
+                                    raise MeetingCommandRejected('Unmute the agent before speaking.')
                                 self.state='speaking'
                                 reply=check_result(await asyncio.wait_for(client.call_tool('speak_text',{'text':payload}),60))
                                 response_text=' '.join(str(getattr(part,'text','')) for part in (getattr(reply,'content',None) or []))
@@ -181,18 +216,19 @@ class MeetingSession:
                                 check_result(await asyncio.wait_for(client.call_tool('send_chat_message',{'message':payload}),15))
                                 result={'submitted':True}
                             else:
-                                raise ValueError('Unsupported command')
+                                raise MeetingCommandRejected('Unsupported command')
                             if not active.done(): active.set_result(result)
                         except asyncio.CancelledError:
                             if not active.done(): active.set_exception(RuntimeError('Meeting ended.'))
                             raise
-                        except (ValueError, MeetingCommandRejected):
+                        except MeetingCommandRejected:
                             if not active.done(): active.set_exception(RuntimeError('Meeting command failed; check the local engine and meeting.'))
                         except Exception:
-                            # A transport error/timeout does not establish whether a
-                            # side effect ran. End participation; never replay it or
+                            # A timeout, transport or decoding error does not establish
+                            # whether a side effect ran. Never replay it or
                             # execute the next queued action on an uncertain session.
-                            self.error='Meeting connection lost or command outcome uncertain. Participation stopped; verify the actual call.'
+                            if not self.error:
+                                self.error='Meeting connection lost or command outcome uncertain. Participation stopped; verify the actual call.'
                             self.state='disconnecting'
                             if not active.done(): active.set_exception(RuntimeError(self.error))
                             raise

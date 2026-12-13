@@ -1,8 +1,10 @@
 /** Half-duplex microphone endpoint detection; no recording or network side effects. */
 export class VoiceTurn {
-  constructor(start, {threshold=.025, minSpeech=120, silence=750, initialTimeout=15000, maxTurn=45000}={}) {
+  constructor(start, {threshold=.025, minSpeech=120, silence=750, initialTimeout=15000, maxTurn=45000, interrupted=false}={}) {
     Object.assign(this,{start,threshold,minSpeech,silence,initialTimeout,maxTurn});
-    this.speechStart=null;this.lastSpeech=null;this.detected=false;
+    // An interruption already passed the live speech gate. Its first words
+    // are in the delayed stream even if the user stops speaking immediately.
+    this.speechStart=null;this.lastSpeech=interrupted?start:null;this.detected=interrupted;
   }
   observe(rms, now) {
     if (now-this.start>=this.maxTurn) return this.detected?'complete':'timeout';

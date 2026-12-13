@@ -52,6 +52,38 @@ with sync_playwright() as p:
         }""",code)
         assert len(set(poses))==5 and poses[0]==poses[-1],(code,poses)
         fingerprints.add(poses[0])
+    # Tiny changes in loudness should move the same lips, including around
+    # the old .046 threshold where a separate, already-open jaw used to pop in.
+    for code in ['00000','5201010']:
+        small,large=page.evaluate("""code=>{
+            friend.configure('f1-'+code);
+            const c=document.querySelector('canvas'),gl=c.getContext('webgl2');
+            const frame=level=>{
+                friend.update('speaking',level,true);
+                const pixels=new Uint8Array(c.width*c.height*4);
+                gl.readPixels(0,0,c.width,c.height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+                return pixels;
+            };
+            const baseline=frame(.036);
+            const difference=pixels=>pixels.reduce((sum,v,i)=>sum+Math.abs(v-baseline[i]),0);
+            return [difference(frame(.056)),difference(frame(.6))];
+        }""",code)
+        assert 0<small<large/3,(code,small,large)
+    # Force real draws through two style changes, including a reduced-motion
+    # interruption. Gaze, an accent and a wave must not leak into the rest pose.
+    before,moving,after=page.evaluate("""()=>{
+        friend.update('idle',0,true);
+        const before=capture().hash;
+        friend.update('speaking',.72,false,'neutral','wide',6,4);
+        friend.wave();
+        const moving=capture().hash;
+        friend.configure('f1-11111');
+        friend.update('recording',0,true);
+        friend.configure('f1-5201010');
+        friend.update('idle',0,true,'neutral',null,-6,-4);
+        return [before,moving,capture().hash];
+    }""")
+    assert before==after and before!=moving,(before,moving,after)
     assert len(fingerprints)==7
     assert page.evaluate("""()=>{try{friend.configure('f1-<svg>');return false}catch{return true}}""")
     page.evaluate('friend.dispose()')

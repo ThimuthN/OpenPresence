@@ -6,12 +6,12 @@ The original master specification is the minimum target. OpenPresence remains a 
 |---|---|---|
 | Research | Reviewed upstream adapters and skill sources | Resolved dependency/model/asset license matrix and pinned supply chain |
 | Architecture | Local FastAPI, plain JS, SQLite, automated CI | Modular frontend, type/lint checks, reproducible dependency lock, actionable redacted diagnostics |
-| Inference and setup | Hardware inventory, local model selection/download, per-agent presets and small CPU and RTX 3060 Ti model checks | Larger-model GPU/VRAM benchmarks, safe model management, guided optional runtime installation and recovery |
-| Voice | Local recording, phrase streaming, timed eSpeak visemes, experimental interruption | Streaming STT, measured latency and echo/barge-in on real hardware; neural voice timing |
+| Inference and setup | Hardware inventory, local model selection/download, per-agent presets, optional model-inclusive Starter and CPU and RTX 3060 Ti checks | Larger-model GPU/VRAM benchmarks, safe model management, guided optional runtime installation and recovery |
+| Voice | Local recording, phrase streaming, timed eSpeak and Windows SAPI visemes, experimental interruption | Streaming STT, measured latency and echo/barge-in on real hardware; neural voice timing |
 | Characters | Six configurable 3D styles, five original presets, illustrated portrait editor, optional full VRM, live studio | Licensed expressive humanoids, validated external VRM, natural gaze/gesture blending and adaptive rendering |
 | Desktop | Installer, native companion view, Windows tray and opt-in reopen shortcut | Physical shortcut/menu/accessibility and clean-machine checks; installed optional-runtime setup |
-| Knowledge | Isolated profiles, semantic cache, backups and retention | Real retrieval evaluation, deeper memory, tool permissions, live encryption |
-| Meetings | Joinly transport and no-join capability check, review-only replies/briefs, user-side camera | Authorized live provider tests first; supported direct bot video, reliable lifecycle and bounded participation policies |
+| Knowledge | Private daily tasks, reminders, reviewed drafts, isolated profiles, semantic cache, backups and retention | Real retrieval evaluation, deeper memory, tool permissions, live encryption |
+| Meetings | Joinly transport, roster-change departure and no-join capability check, review-only replies/briefs, user-side camera | Authorized live provider tests first; supported direct bot video, reliable lifecycle and bounded participation policies |
 | MCP | Local expiring scoped proposal bridge | Real client interoperability, least-privilege tool integration and authenticated remote transport |
 | Multi-agent | Scoped external proposals and explicitly permitted local one-shot assigned tasks | Independent-agent floor control, cooldowns, loop prevention, explicit handoffs |
 | Security | Local auth, disclosure, bounded parsing/streams | Threat-model review, parser isolation, credential vault, audit, dependency and adversarial tests |

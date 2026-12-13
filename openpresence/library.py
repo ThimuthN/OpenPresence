@@ -29,6 +29,9 @@ def db():
         conn.execute('PRAGMA foreign_keys=ON')
         conn.execute('PRAGMA secure_delete=ON')
         conn.executescript('''CREATE TABLE IF NOT EXISTS agents(id TEXT PRIMARY KEY,name TEXT NOT NULL,personality TEXT NOT NULL,avatar TEXT NOT NULL,accent TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY,agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+            title TEXT NOT NULL,due INTEGER,done INTEGER NOT NULL,revision INTEGER NOT NULL DEFAULT 1);
+        CREATE INDEX IF NOT EXISTS tasks_owner ON tasks(agent_id);
         CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY,agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,title TEXT NOT NULL,body TEXT NOT NULL,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
         CREATE INDEX IF NOT EXISTS documents_agent ON documents(agent_id);
         CREATE TABLE IF NOT EXISTS conversations(agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE, messages TEXT NOT NULL, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
@@ -37,7 +40,9 @@ def db():
         CREATE TABLE IF NOT EXISTS privacy(agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE, chat_retention_days INTEGER NOT NULL CHECK(chat_retention_days IN (0,7,30,90)));
         CREATE TABLE IF NOT EXISTS semantic_state(agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE, generation INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS semantic_vectors(doc_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE, offset INTEGER NOT NULL, revision TEXT NOT NULL, content_hash TEXT NOT NULL, vector BLOB NOT NULL, PRIMARY KEY(doc_id,offset));''')
-        conn.execute('INSERT OR IGNORE INTO agents VALUES(?,?,?,?,?)',(DEFAULT_AGENT,'Nova','Warm, thoughtful and concise.','nova','#a9f5c2'))
+        from . import starter
+        avatar = 'f1-00100' if starter.available() else 'nova'
+        conn.execute('INSERT OR IGNORE INTO agents VALUES(?,?,?,?,?)',(DEFAULT_AGENT,'Nova','Warm, thoughtful and concise.',avatar,'#a9f5c2'))
         prune_expired_chats(conn)
         yield conn
         conn.commit()
@@ -204,6 +209,7 @@ def set_privacy_policy(agent_id, days):
 def erase_agent_data(agent_id):
     with db() as c:
         check_agent(c,agent_id)
+        c.execute('DELETE FROM tasks WHERE agent_id=?',(agent_id,))
         c.execute('DELETE FROM documents WHERE agent_id=?',(agent_id,))
         c.execute('DELETE FROM conversations WHERE agent_id=?',(agent_id,))
         c.execute('INSERT INTO semantic_state(agent_id,generation) VALUES(?,1) ON CONFLICT(agent_id) DO UPDATE SET generation=generation+1',(agent_id,))

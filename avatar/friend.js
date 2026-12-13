@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {createMouth} from './mouth.js';
 
 // Original articulated character. Each profile stores only bounded palette and shape indices.
 const coats=[0xe67434,0x996245,0xffddbd,0x7283ae,0xc985b2];
@@ -122,7 +123,7 @@ function build(scene,code,atlas){
     return mesh(parent,lockGeometry(points,width,depth),color,0,0,0);
   }
   const root=group(scene,0,-.34),head=group(root,0,.49,.02);
-  const ears=[],eyes=[],brows=[],arms=[];
+  const ears=[],eyes=[],pupils=[],brows=[],arms=[];
   if(kind===5){
     const skin=[0xffd2bb,0xe9a377,0xc47c55,0x93543a,0x63372b][fur];
 
@@ -174,11 +175,12 @@ function build(scene,code,atlas){
       }
       const eye=group(head,s*.317,.323,.672);eyes.push(eye);
       oval(eye,0xfff6ed,0,0,0,.17,.127,.069);
-      oval(eye,ink,0,.008,.035,.107,.125,.054);
-      oval(eye,irises[iris],0,.006,.053,.098,.112,.047);
-      oval(eye,0x130f1e,0,.017,.085,.07,.086,.034,true);
-      oval(eye,0xffffff,-.032,.068,.12,.029,.029,.011);
-      oval(eye,0xffffff,.037,-.022,.12,.011,.011,.006);
+      const pupil=group(eye,0,0,0);pupils.push(pupil);
+      oval(pupil,ink,0,.008,.035,.107,.125,.054);
+      oval(pupil,irises[iris],0,.006,.053,.098,.112,.047);
+      oval(pupil,0x130f1e,0,.017,.085,.07,.086,.034,true);
+      oval(pupil,0xffffff,-.032,.068,.12,.029,.029,.011);
+      oval(pupil,0xffffff,.037,-.022,.12,.011,.011,.006);
       line(eye,ink,[[-s*.163,.017,0],[-s*.08,.113,.041],[s*.03,.132,.045],[s*.141,.079,.033],[s*.19,.039,.012]],.016);
       const brow=group(head,s*.324,.57,.643);brows.push(brow);
       lock(brow,hair,[[-s*.152,-.021,.074],[s*.016,.022,.023],[s*.167,-.016,-.063]],.033,.024);
@@ -231,15 +233,8 @@ function build(scene,code,atlas){
       for(let i=0;i<6;i++)oval(head,hair,(i-2.5)*.212,1.163-.02*(i-2.5)**2,.393,.245,.237,.27);
     }
 
-    const smile=group(head,0,-.161,.628);
-    lock(smile,lip,[[-.199,.03,-.025],[-.091,-.022,.018],[0,-.038,.027],[.091,-.022,.018],[.199,.03,-.025]],.037,.019);
-    line(smile,0x652631,[[-.176,.012,.013],[0,-.024,.055],[.176,.012,.013]],.009);
-    const jaw=group(head,0,-.17,.647);
-    oval(jaw,lip,0,0,0,.191,.112,.033);
-    oval(jaw,0x431a2a,0,0,.021,.167,.088,.027);
-    oval(jaw,0xfff4e8,0,.047,.04,.126,.032,.012);
-    oval(jaw,0xe67d82,0,-.042,.041,.085,.033,.012);
-    return {root,head,eyes,brows,arms,jaw,smile,kind};
+    const shapeMouth=createMouth(head,true,lip);
+    return {root,head,eyes,pupils,brows,arms,shapeMouth,kind};
   }
 
   // Seated silhouette, layered knit collar and folded scarf.
@@ -277,10 +272,11 @@ function build(scene,code,atlas){
     eyes.push(eye);
     eye.rotation.y=side*.27;
     oval(eye,ink,0,0,0,.188,.223,.103);
-    oval(eye,irises[iris],0,-.009,.03,.168,.2,.095,true);
-    oval(eye,0x160f1c,0,.016,.079,.134,.166,.067,true);
-    oval(eye,0xffffff,-.05,.095,.144,.045,.051,.019);
-    oval(eye,0xfff8ee,.066,-.051,.142,.017,.018,.012);
+    const pupil=group(eye,0,0,0);pupils.push(pupil);
+    oval(pupil,irises[iris],0,-.009,.03,.168,.2,.095,true);
+    oval(pupil,0x160f1c,0,.016,.079,.134,.166,.067,true);
+    oval(pupil,0xffffff,-.05,.095,.144,.045,.051,.019);
+    oval(pupil,0xfff8ee,.066,-.051,.142,.017,.018,.012);
     const brow=group(head,side*.432,.72,.638);
     brows.push(brow);
     line(brow,ink,[[-.12,-.012,side*.055],[0,.028,0],[.109,.004,-side*.06]],.025);
@@ -354,12 +350,8 @@ function build(scene,code,atlas){
   if(kind!==4)for(let i=0;i<3;i++)oval(head,coat,(i-1)*.135,1.15-.045*i,.05,.106,.199,.115,false,tuft).rotation.z=.74;
   oval(head,cream,0,.014,.698,.461,.332,.224);
   oval(head,ink,0,.183,.943,.125,.085,.075,true).rotation.z=Math.PI;
-  const jaw=group(head,0,-.087,.908);
-  oval(jaw,0x451e2b,0,0,0,.156,.115,.041);
-  oval(jaw,0xf48282,0,-.052,.025,.102,.045,.021);
-  const smile=group(head,0,-.062,.929);
-  line(smile,0x4e2633,[[-.163,.042,-.022],[-.095,0,0],[0,-.017,0],[.095,0,0],[.163,.042,-.022]],.014);
-  return {root,head,ears,eyes,brows,arms,jaw,smile,kind,wings};
+  const shapeMouth=createMouth(head,false);
+  return {root,head,ears,eyes,pupils,brows,arms,shapeMouth,kind,wings};
 }
 
 function release(group){
@@ -381,8 +373,9 @@ export function createFriend(mount,initial){
   const canvas=renderer.domElement;
   canvas.setAttribute('role','img');canvas.style.cssText='width:100%;height:100%;display:block';
   let rig,code,disposed=false,dirty=true,previous=0,lastMouth=-1,lastPose,lastExpression,lastReduced;
-  let lastGreeting=-Infinity;
-  let phase=0,blinkAt=2.84,gesture=0,lastState='',yaw=0,pitch=0,roll=0,joy=0;
+  let phase=0,gesture=0,lastState='',yaw=0,pitch=0,roll=0,joy=0,surprised=0,attention=0;
+  let blinkAt=2.3+Math.random()*2,glanceAt=1.4,lookX=0,lookY=0,eyeX=0,eyeY=0;
+  let accentAt=-Infinity,nextAccent=0,accentSide=0,width=1,teeth=0;
   function configure(value){
     if(disposed)throw Error('The character has been closed.');
     if(typeof value!=='string'||!/^f1-([0-4][0-4][0-4][0-3][0-2]|5[0-4][0-4][0-3][0-2][0-3][0-2])$/.test(value))throw Error('Invalid 3D style.');
@@ -411,36 +404,56 @@ export function createFriend(mount,initial){
     if(!dirty&&unchanged&&(
       reduced ? Math.abs(open-lastMouth)<.008 : dt<(speaking||gesture>0?.014:.023)
     ))return;
-    if(!reduced&&((happy&&lastExpression!=='happy')||
-        (speaking&&lastState!=='speaking'&&now-lastGreeting>16000))){
-      gesture=1;lastGreeting=now;
+    // Emphasise the onset of a stronger syllable, leaving quieter passages still.
+    if(!reduced&&speaking&&phase>=nextAccent&&open>.44&&lastMouth<=.44){
+      accentAt=phase;nextAccent=phase+1.1+Math.random()*1.7;
+      accentSide=Math.random()<.5?0:1;
     }
+    if(reduced)accentAt=-Infinity;
     previous=now;lastState=state;lastExpression=expression;lastPose=pose;lastMouth=open;lastReduced=reduced;
     dirty=false;
-    const {root,head,ears,eyes,brows,arms,jaw,smile,kind,wings}=rig;
+    const {root,head,ears,eyes,pupils,brows,arms,shapeMouth,kind,wings}=rig;
     const human=kind===5;
     if(!reduced)phase+=dt;
     const t=reduced?0:phase;
-    if(t>blinkAt+.16)blinkAt=t+2.6+Math.random()*3;
-    const blink=reduced?0:Math.max(0,1-Math.abs(t-blinkAt)/.095);
-    const follow=1-Math.exp(-dt*9);
-    const approach=(a,b)=>reduced?0:a+(b-a)*follow;
-    yaw=approach(yaw,state==='thinking'?.23:gazeX*.026+.045*Math.sin(t*1.24));
-    pitch=approach(pitch,listening?-.093:state==='thinking'?-.12:gazeY*.021+.022*Math.sin(t*1.7)+open*.073);
-    roll=approach(roll,listening?.157:happy?-.09:.026*Math.sin(t*1.06));
-    joy=reduced?Number(happy):joy+(Number(happy)-joy)*follow;
+    // A quick eyelid drop followed by a softer recovery. Sometimes blink twice.
+    if(t>blinkAt+.15)blinkAt=t+(Math.random()<.12?.115:2.2+Math.random()*3.3);
+    const lid=clamp((t-blinkAt)/(t<blinkAt?-.074:.15));
+    const blink=reduced?0:1-lid*lid*(3-2*lid);
+    const approach=(a,b,rate=9)=>reduced?b:a+(b-a)*(1-Math.exp(-dt*rate));
+    const lookingAway=state==='thinking'||state==='transcribing';
+    if(t>=glanceAt){
+      glanceAt=t+1+Math.random()*2;
+      lookX=Math.random()*2-1;lookY=Math.random()*1.4-.7;
+    }
+    const drift=listening?.2:speaking?.55:1;
+    const focusX=lookingAway?.89:gazeX/6+drift*lookX*.4;
+    const focusY=lookingAway?-.94:gazeY/4+drift*lookY*.44;
+    eyeX=reduced?0:approach(eyeX,Math.max(-1,Math.min(1,focusX)),32);
+    eyeY=reduced?0:approach(eyeY,Math.max(-1,Math.min(1,focusY)),32);
+    const accent=t-accentAt;
+    const nod=Math.sin(Math.PI*clamp(accent/.36))**2;
+    const beat=Math.sin(Math.PI*clamp(accent/.65))**2;
+    yaw=reduced?0:approach(yaw,focusX*.19,6);
+    pitch=reduced?0:approach(pitch,(listening?-.093:focusY*.104)+nod*.092,10);
+    roll=reduced?0:approach(roll,listening?.127:happy?-.09:focusX*.041,5);
+    joy=approach(joy,Number(happy));
+    surprised=approach(surprised,Number(surprise));
+    attention=approach(attention,Number(listening));
     head.rotation.set(pitch,yaw,roll);
     root.position.y=-.34+.021*Math.sin(t*2.12);
     gesture=reduced?0:Math.max(0,gesture-dt*.79);
     const wave=Math.sin(Math.PI*gesture)**2;
-    const beat=!reduced&&speaking?.5+.5*Math.sin(t*3.4):0;
+
     for(let i=0;i<2;i++){
       const s=i*2-1;
+      const emphasis=i===accentSide?beat:0;
       if(!human)ears[i].rotation.z=-s*([.395,.51,.185,1.35,.31][kind]+.065*joy+(reduced?0:.036*Math.sin(t*1.87+i))+.22*wave);
-      eyes[i].scale.y=Math.max(.046,(1-blink)*(1-.23*joy+.11*Number(surprise)));
-      eyes[i].rotation.y=s*.27+yaw*.58;
-      brows[i].position.y=(human?.57:.72)+.072*Number(surprise)+.041*joy+.04*open+(listening&&i===1?.063:0);
-      brows[i].rotation.z=s*(.08-.25*joy);
+      eyes[i].scale.y=Math.max(.046,(1-blink)*(1-.18*joy+.1*surprised));
+      eyes[i].rotation.y=s*.27;
+      pupils[i].position.set(eyeX*(human?.024:.015),-eyeY*.01,0);
+      brows[i].position.y=(human?.57:.72)+.072*surprised+.041*joy+.035*nod+(i===1?.063*attention:0);
+      brows[i].rotation.z=s*(.08-.25*joy-.12*emphasis);
       if(kind===3){
         wings[i].rotation.y=s*(.275+.14*Math.sin(t*2.37)-.26*wave);
         wings[i].rotation.z=s*(.024+.138*wave);
@@ -448,21 +461,22 @@ export function createFriend(mount,initial){
       if(human){
         const {shoulder,elbow,hand}=arms[i];
         const lift=i===1?wave:0;
-        shoulder.rotation.z=s*(.12+.92*lift+.082*beat);
+        shoulder.rotation.z=s*(.12+.92*lift+.11*emphasis);
         elbow.rotation.order='ZXY';
-        elbow.rotation.z=s*(1.51-2.62*lift-.27*beat);
-        elbow.rotation.x=.795-.425*lift-.13*beat;
+        elbow.rotation.z=s*(1.51-2.62*lift-.39*emphasis);
+        elbow.rotation.x=.795-.425*lift-.18*emphasis;
         hand.rotation.z=s*(lift*.37*Math.sin(gesture*18)-.14*(1-lift));
         continue;
       }
-      arms[i].rotation.x=-.48-(i===1?-.56:0)*wave;
-      arms[i].rotation.z=s*(.27+beat*.11+(i===1?wave*(2.12+.35*Math.sin(gesture*18)):.25*open));
+      arms[i].rotation.x=-.48+(i===1?.99:0)*wave;
+      arms[i].rotation.z=s*(.27+emphasis*.32+(i===1?wave*(1.83+.17*Math.sin(gesture*18)):0));
     }
-    smile.visible=open<.046;smile.scale.set(1+.29*joy,1+.45*joy,1);
-    jaw.visible=!smile.visible;
-    const width=surprise||pose==='round' ? .57 : pose==='wide' ? 1.28 : pose==='teeth' ? 1.13 : .92+.14*open;
-    jaw.scale.set(width,pose==='teeth'?.32:.19+open*.94,1);
-    jaw.position.y=(human?-.164:-.058)-.039*open;
+    // Openness already follows the audio envelope. Only ease the shape changes
+    // between phonemes, preserving immediate closure on a stop or interruption.
+    const targetWidth=surprise||pose==='round' ? .59 : pose==='wide' ? 1.23 : pose==='teeth' ? 1.09 : 1-.12*open;
+    width=open?approach(width,targetWidth,25):1;
+    teeth=approach(teeth,Number(pose==='teeth'),35);
+    shapeMouth(open,width,joy,teeth);
     renderer.render(scene,camera);
   }
   const observer=new ResizeObserver(resize);
@@ -473,6 +487,6 @@ export function createFriend(mount,initial){
   }
   try{
     configure(initial);mount.append(canvas);observer.observe(mount);resize();update('idle',0,false);
-    return {update,configure,dispose,wave(){gesture=1}};
+    return {update,configure,dispose,wave(){if(!lastReduced)gesture=1}};
   }catch(e){dispose();throw e}
 }

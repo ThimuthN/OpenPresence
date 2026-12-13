@@ -26,6 +26,7 @@ camera_output = CameraOutput()
 from .semantic import retrieve as retrieve_knowledge
 from .documents import preview_document, MAX_UPLOAD
 from .request_limits import BoundedRequests
+from . import daily, starter
 from .preferences import Avatar, VoicePreferences, EnginePreferences
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -35,7 +36,10 @@ if len(BOOTSTRAP_TOKEN) < 32 or len(BOOTSTRAP_TOKEN) > 128 or not all(c.isascii(
     raise RuntimeError("OPENPRESENCE_BOOTSTRAP must be a URL-safe random secret of 32–128 characters.")
 @asynccontextmanager
 async def lifespan(app):
+    warmup = asyncio.create_task(asyncio.to_thread(starter.warmup)) if starter.available() else None
     yield
+    if warmup:
+        await warmup
     await meeting.stop()
     await asyncio.to_thread(camera_output.stop)
 
@@ -78,12 +82,16 @@ def authorized(request: Request):
     if not secrets.compare_digest(request.headers.get('x-op-token', '').encode(), TOKEN.encode()):
         raise HTTPException(403, 'Invalid session token. Reload the app.')
 
+
+app.include_router(daily.router, dependencies=[Depends(authorized)])
+
+
 class Message(BaseModel):
     role: Literal['user','assistant']
     content: str = Field(min_length=1, max_length=12000)
 
 class Chat(BaseModel):
-    provider: Literal['ollama','compatible'] = 'ollama'
+    provider: Literal['ollama','compatible','bundled'] = 'ollama'
     endpoint: str = Field(default='http://127.0.0.1:11434', max_length=500)
     model: str = Field(default='qwen3:4b', min_length=1, max_length=200)
     name: str = Field(default='Nova', max_length=60)
@@ -113,7 +121,7 @@ async def health():return {'status':'ready'}
 async def session(request:Request):
     if not secrets.compare_digest(request.headers.get('x-op-bootstrap','').encode(),BOOTSTRAP_TOKEN.encode()):
         raise HTTPException(403,'Open this app using its launcher. The owner session is not paired.')
-    return {'token':TOKEN, 'version':__version__, 'speech': bool(voice_available()), 'neural_speech_installed': importlib.util.find_spec('kokoro') is not None, 'transcription_installed': importlib.util.find_spec('faster_whisper') is not None, 'remote_enabled': os.getenv('OPENPRESENCE_ALLOW_REMOTE') == '1'}
+    return {'token':TOKEN, 'version':__version__, 'daily': True, 'starter': starter.available(), 'speech': bool(voice_available()), 'neural_speech_installed': importlib.util.find_spec('kokoro') is not None, 'transcription_installed': importlib.util.find_spec('faster_whisper') is not None, 'remote_enabled': os.getenv('OPENPRESENCE_ALLOW_REMOTE') == '1'}
 
 @app.get('/api/diagnostics', dependencies=[Depends(authorized)])
 async def diagnose():
@@ -138,7 +146,7 @@ async def model_pull(data:ModelPull):
 
 class ModelBenchmark(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    provider: Literal['ollama','compatible'] = 'ollama'
+    provider: Literal['ollama','compatible','bundled'] = 'ollama'
     endpoint: str = Field(default='http://127.0.0.1:11434', max_length=500)
     model: str = Field(default='qwen3:4b', min_length=1, max_length=200)
     consent: bool = False
@@ -567,7 +575,7 @@ async def meeting_draft(data: MeetingDraft):
 
 
 class MeetingAssist(BaseModel):
-    provider: Literal['ollama','compatible'] = 'ollama'
+    provider: Literal['ollama','compatible','bundled'] = 'ollama'
     endpoint: str = Field(default='http://127.0.0.1:11434',max_length=500)
     model: str = Field(default='qwen3:4b',min_length=1,max_length=200)
     cursor: str | None = Field(default=None,max_length=64)
@@ -608,7 +616,7 @@ async def meeting_assist(data: MeetingAssist):
 
 class MeetingBrief(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    provider: Literal['ollama','compatible'] = 'ollama'
+    provider: Literal['ollama','compatible','bundled'] = 'ollama'
     endpoint: str = Field(default='http://127.0.0.1:11434',max_length=500)
     model: str = Field(default='qwen3:4b',min_length=1,max_length=200)
     consent: bool = False

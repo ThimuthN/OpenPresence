@@ -6,7 +6,14 @@ if not exist ".venv\Scripts\python.exe" (
  pause
  exit /b 1
 )
-echo Models and optional meeting runtimes remain separate.
+set "STARTER_BUNDLE="
+if /i "%~1"=="starter" (
+ .venv\Scripts\python.exe scripts\pack_starter.py --archive "build\vulkan.zip" --model "build\qwen.gguf" --output "build\starter"
+ if errorlevel 1 goto failed
+ set STARTER_BUNDLE=--add-data "build/starter;starter"
+) else (
+ echo Models and optional meeting runtimes remain separate.
+)
 if exist "web\vendor\vrm.js" (
  .venv\Scripts\python.exe scripts\collect_avatar_notices.py
  if errorlevel 1 goto failed
@@ -24,7 +31,7 @@ if errorlevel 1 (
 )
 .venv\Scripts\python.exe scripts\collect_desktop_sources.py
 if errorlevel 1 goto failed
-.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onedir --name OpenPresence --add-data "web;web" %SAPI_BUNDLE% --exclude-module pystray --add-data "build/desktop/pystray;pystray" --add-data "build/desktop/THIRD_PARTY_DESKTOP.txt;." --hidden-import six --collect-all webview --collect-submodules uvicorn --collect-submodules fastapi run.py
+.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onedir --name OpenPresence --add-data "web;web" --add-data "LICENSE;." --add-data "THIRD_PARTY_NOTICES.md;." %SAPI_BUNDLE% %STARTER_BUNDLE% --exclude-module pystray --add-data "build/desktop/pystray;pystray" --add-data "build/desktop/THIRD_PARTY_DESKTOP.txt;." --hidden-import six --collect-all webview --collect-submodules uvicorn --collect-submodules fastapi run.py
 if errorlevel 1 goto failed
 echo Portable folder: dist\OpenPresence. Double-click OpenPresence.exe inside it.
 pause

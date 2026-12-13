@@ -6,6 +6,9 @@ on:
     paths:
       - '.github/workflows/windows-preview.yml'
       - 'packaging/**'
+      - 'LICENSE'
+      - 'THIRD_PARTY_NOTICES.md'
+      - 'Build Windows Portable.cmd'
       - 'openpresence/__init__.py'
       - 'requirements-build.txt'
       - 'avatar/**'
@@ -44,10 +47,16 @@ jobs:
         run: scripts\build_sapi.cmd
       - run: python -m pytest -q
       - run: python scripts/collect_desktop_sources.py
-      - run: python -m PyInstaller --noconfirm --clean --onedir --name OpenPresence --add-data "web;web" --add-binary "native/bin/op-sapi.exe;native/bin" --exclude-module pystray --add-data "build/desktop/pystray;pystray" --add-data "build/desktop/THIRD_PARTY_DESKTOP.txt;." --hidden-import six --collect-all webview --collect-submodules uvicorn --collect-submodules fastapi run.py
+      - run: python -m PyInstaller --noconfirm --clean --onedir --name OpenPresence --add-data "web;web" --add-data "LICENSE;." --add-data "THIRD_PARTY_NOTICES.md;." --add-binary "native/bin/op-sapi.exe;native/bin" --exclude-module pystray --add-data "build/desktop/pystray;pystray" --add-data "build/desktop/THIRD_PARTY_DESKTOP.txt;." --hidden-import six --collect-all webview --collect-submodules uvicorn --collect-submodules fastapi run.py
       - name: Verify packaged local service
         shell: pwsh
         run: |
+          foreach ($notice in @('LICENSE','THIRD_PARTY_NOTICES.md')) {
+            $copy = Join-Path 'dist/OpenPresence/_internal' $notice
+            if ((Get-FileHash -LiteralPath $copy -ErrorAction Stop).Hash -ne (Get-FileHash -LiteralPath $notice -ErrorAction Stop).Hash) {
+              throw "Packaged notice differs from source: $copy"
+            }
+          }
           $p = Start-Process -FilePath .\dist\OpenPresence\OpenPresence.exe -ArgumentList '--no-browser','--port','18765' -PassThru
           try {
             $ready = $false
@@ -94,6 +103,12 @@ jobs:
           if ($install.ExitCode -ne 0) { throw "Installer exit: $($install.ExitCode)" }
           foreach ($relative in @('_internal/pystray/__init__.py','_internal/pystray/_win32.py','_internal/pystray/COPYING','_internal/pystray/COPYING.LGPL','_internal/THIRD_PARTY_DESKTOP.txt')) {
             if (!(Test-Path (Join-Path $target $relative))) { throw "Missing replaceable tray source/notice: $relative" }
+          }
+          foreach ($notice in @('LICENSE','THIRD_PARTY_NOTICES.md')) {
+            $copy = Join-Path (Join-Path $target '_internal') $notice
+            if ((Get-FileHash -LiteralPath $copy -ErrorAction Stop).Hash -ne (Get-FileHash -LiteralPath $notice -ErrorAction Stop).Hash) {
+              throw "Installed notice differs from source: $copy"
+            }
           }
           $exe = Join-Path $target 'OpenPresence.exe'
           if (!(Test-Path $exe)) { throw 'Installed executable missing' }

@@ -18,7 +18,7 @@ class VoicePreferences(BaseModel):
 class EnginePreferences(BaseModel):
     """Machine-local, non-secret connection preset. Activation is separate."""
     model_config = ConfigDict(extra='forbid', strict=True)
-    provider: Literal['ollama','compatible'] = 'ollama'
+    provider: Literal['ollama','compatible','bundled'] = 'ollama'
     endpoint: str = Field(default='http://127.0.0.1:11434',min_length=1,max_length=500)
     model: str = Field(default='qwen3:4b',min_length=1,max_length=200)
     knowledge_mode: Literal['keyword','semantic'] = 'keyword'

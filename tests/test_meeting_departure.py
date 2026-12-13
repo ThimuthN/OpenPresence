@@ -1,6 +1,5 @@
 """Uncertain engine operations must not leave a usable connected session."""
 import asyncio
-from types import SimpleNamespace as NS
 
 import pytest
 
@@ -9,16 +8,16 @@ from test_meetings import MockClient
 from test_meeting_contract import wait_connected
 
 
-@pytest.mark.parametrize('failure', [ConnectionError, TimeoutError])
+@pytest.mark.parametrize('failure', [ConnectionError, TimeoutError, ValueError])
 def test_transport_failure_ends_session_and_discards_queue(failure):
     class Client(MockClient):
         async def call_tool(self, name, args):
-            self.calls.append((name, args))
+            reply = await super().call_tool(name, args)
             if name == 'speak_text':
                 started.set()
                 await release.wait()
                 raise failure('private engine details')
-            return NS(is_error=False)
+            return reply
 
     async def run():
         nonlocal started, release
@@ -38,7 +37,8 @@ def test_transport_failure_ends_session_and_discards_queue(failure):
         assert session.state == 'error'
         assert not session.leave_unconfirmed
         assert 'private engine details' not in session.error
-        assert [name for name, _ in client.calls] == ['join_meeting', 'speak_text', 'leave_meeting']
+        assert [name for name, _ in client.calls] == [
+            'join_meeting', 'get_participants', 'get_participants', 'speak_text', 'leave_meeting']
         with pytest.raises(ValueError, match='No active'):
             await session.command('speak', 'Later')
 
@@ -50,11 +50,11 @@ def test_transport_failure_ends_session_and_discards_queue(failure):
 def test_command_cancellation_leaves_only_for_an_active_operation(cancel_active):
     class Client(MockClient):
         async def call_tool(self, name, args):
-            self.calls.append((name, args))
+            reply = await super().call_tool(name, args)
             if name == 'speak_text':
                 started.set()
                 await release.wait()
-            return NS(is_error=False)
+            return reply
 
     async def run():
         nonlocal started, release
@@ -89,11 +89,11 @@ def test_command_cancellation_leaves_only_for_an_active_operation(cancel_active)
 def test_cancelled_stop_does_not_cancel_departure_or_allow_another_join():
     class Client(MockClient):
         async def call_tool(self, name, args):
-            self.calls.append((name, args))
+            reply = await super().call_tool(name, args)
             if name == 'leave_meeting':
                 leaving.set()
                 await release.wait()
-            return NS(is_error=False)
+            return reply
 
     async def run():
         nonlocal leaving, release

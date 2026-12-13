@@ -205,10 +205,11 @@ class JoinlyHttpClient:
         if name not in TOOLS:
             raise ValueError('Unsupported meeting tool.')
         result = await self._request('tools/call', {'name': name, 'arguments': args})
-        content = result.get('content', [])
-        if not isinstance(content, list):
-            raise RuntimeError('Unexpected meeting tool content.')
-        return SimpleNamespace(is_error=bool(result.get('isError', False)), structured_content=result.get('structuredContent'), content=[SimpleNamespace(text=x['text']) for x in content if isinstance(x, dict) and x.get('type') == 'text' and isinstance(x.get('text'), str)])
+        content = result.get('content')
+        is_error = result.get('isError', False)
+        if not isinstance(content, list) or not isinstance(is_error, bool):
+            raise RuntimeError('Unexpected meeting tool result.')
+        return SimpleNamespace(is_error=is_error, structured_content=result.get('structuredContent'), content=[SimpleNamespace(text=x['text']) for x in content if isinstance(x, dict) and x.get('type') == 'text' and isinstance(x.get('text'), str)])
 
     async def read_resource(self, uri):
         if uri != 'transcript://live':

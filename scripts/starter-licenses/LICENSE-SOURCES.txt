@@ -1,0 +1,26 @@
+OpenPresence optional local starter for Windows x64
+
+The bundled model and runtime are unmodified upstream files. Keep these
+notices and license texts with every copy. The software is provided without
+warranty. No upstream sponsorship or endorsement is implied.
+
+Qwen3-0.6B-Q8_0.gguf from Qwen, renamed qwen.gguf (Apache License 2.0).
+https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/tree/23749fefcc72300e3a2ad315e1317431b06b590a
+LICENSE-Qwen.txt contains the accompanying license.
+
+llama.cpp b13171 from the ggml authors (MIT).
+https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b13171-bin-win-vulkan-x64.zip
+https://github.com/ggml-org/llama.cpp/tree/88405c1afe4557e6e90e078650d94d61a3a568aa
+Only the completion executable, supporting libraries, CPU variants and
+Vulkan backend are included. The upstream release embeds its license texts
+in the separate llama.exe launcher. Copies are provided here for llama.cpp,
+LLVM OpenMP, BoringSSL, cpp-httplib and jsonhpp. Original attribution and
+exceptions are in their respective license files.
+
+Additional upstream vendor notices from the same llama.cpp revision are
+included for sheredom subprocess.h, rotate-bits and xxHash. The SHA-1
+implementation by Steve Reid and SHA-256 implementation by Igor Pavlov
+are public domain.
+
+The Windows Visual C++ runtime and Vulkan driver are system prerequisites
+for the relevant backends and are not included in this directory.

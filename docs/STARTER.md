@@ -1,0 +1,26 @@
+# Windows Starter preview
+
+Starter is an optional Windows x64 portable build. The standard GitHub Actions installer continues to ship without weights. Both use the same app code.
+
+## First run
+
+Extract the entire folder into a location you control. Run OpenPresence.exe. A new library starts with Nova the fox. Choose **Plan my day** or type a short request. The engine badge should say **On device · Qwen3**. If you have already saved an engine, select the included model under **AI engine** and save the choice for this companion. No paid API or separate inference server is needed for the included model.
+
+Use Windows x64 with WebView2, the Microsoft Visual C++ x64 runtime and a supported graphics driver. The model can use Vulkan on compatible hardware and has a CPU backend. Keep all DLLs and notices together. This preview is unsigned. Check the source, provenance and artifact integrity before running it. Do not disable operating system protections.
+
+## Data and limits
+
+- The runner starts a fresh llama.cpp completion process for each request. It opens no extra network listener. There is no automatic fallback to a remote provider.
+- Prompt text goes into a temporary local file, outside the command line. It is removed when output starts or on normal cleanup. A crash can leave a file behind. The local SQLite library is also unencrypted. Keep sensitive content out of test prompts.
+- Each prompt has a conservative 15,360 byte limit including conversation framing and any retrieved excerpts. Generation is limited to 384 tokens. Start a new chat or choose a larger model for long documents. Small models can be confidently wrong or stop mid-answer.
+- Native Windows speech is included. Microphone transcription, neural voices, the meeting engine and virtual camera drivers are separate. See the [setup guide](../README.md).
+- The app checks executable and DLL hashes before launching the model and hashes the weights on startup or file changes. These checks help detect corruption. They cannot protect against an attacker who can modify an installed application or replace its verifier.
+
+## Rebuild
+
+1. Follow the source build instructions in the [README](../README.md), including the WebGL renderer. Build on Windows x64 with the Windows SDK and Visual Studio C++ tools for native visemes.
+2. Obtain the exact [llama.cpp b13171 Vulkan archive](https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b13171-bin-win-vulkan-x64.zip) and [Qwen3 0.6B Q8_0 GGUF](https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/tree/23749fefcc72300e3a2ad315e1317431b06b590a) from their maintainers. Save as `build/vulkan.zip` and `build/qwen.gguf`. Review [license sources](../scripts/starter-licenses/LICENSE-SOURCES.txt) and [file hashes](../openpresence/starter_manifest.py).
+3. From a command prompt run `"Build Windows Portable.cmd" starter`. The staging step verifies the archive and each required file, copies notices and refuses to overwrite an existing `build/starter` directory. Keep an earlier staging directory separately before rebuilding. The standard build without the argument omits these files.
+4. Test a fresh extraction of the entire `dist/OpenPresence` folder in a clean Windows account. Check the included provider, loading, response, audio, cancellation, saved profile and license files. Repeat tests on CPU-only and low-memory machines before broader distribution.
+
+Do not commit the downloaded archive, model or generated executable. Verify upstream licenses and all bundled runtime dependencies again before public distribution.

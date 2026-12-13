@@ -1,6 +1,8 @@
 # Skill discovery, source review and local setup
 
-The Find Skills source was retrieved using the GitHub connector. It recommends skills.sh discovery and `npx skills find`, with source reputation and install history checks. Direct package discovery was blocked here: offline npm cache missed the package, registry resolution failed, direct GitHub downloads failed. GitHub's connector could retrieve Markdown source and selected supporting references. We did not execute unreviewed hooks or install full upstream bundles in this environment. The original project-specific quality skill in `.agents/skills/openpresence-quality/SKILL.md` is installed in the repository and referenced by AGENTS.md.
+The repository includes its own quality guidance at `.agents/skills/openpresence-quality/SKILL.md`, referenced by `AGENTS.md`. Upstream bundles are workstation tools and are excluded from OpenPresence distributions.
+
+The initial offline review used the GitHub connector to read Find Skills and selected Markdown sources. Registry access and direct downloads failed in that environment. A later Windows review installed three bundles, listed below.
 
 ## Reviewed guidance and application
 | Source | Applied to OpenPresence |
@@ -17,13 +19,13 @@ The Find Skills source was retrieved using the GitHub connector. It recommends s
 | [Mindrally skills](https://github.com/mindrally/skills) | FastAPI, Three.js, Electron and Tauri references; optional native host chosen instead of premature migration |
 | [Oakoss skills](https://github.com/oakoss/agent-skills) | Secure AI and local-first: explicit permission, local storage, no blind synchronization |
 
-For Codex/local workstation: run `python scripts/fetch_skill_references.py` to download and hash-check the specific reviewed Markdown blobs into `.skill-review/` (not auto-executed and gitignored). Full upstream bundles can have additional references, scripts, licenses and hooks; inspect those before enabling. Use `npx skills find "desktop accessibility"`, `npx skills find "real time audio"`, `npx skills find "three.js animation"`, `npx skills find "MCP security"` to discover further appropriate guidance on a networked machine. Check origin, maintenance, license and scripts before `npx skills add <owner/repo>@<skill> -a codex`. Do not install all skills indiscriminately or enable project-wide arbitrary commands. No live install-count ranking was verified here. This project does not redistribute upstream skill text or third-party assets.
+To inspect the reviewed Markdown sources locally, run `python scripts/fetch_skill_references.py`. It checks Git blob IDs and stores the files in the ignored `.skill-review/` directory without executing their contents. Inspect the origin, license, scripts and hooks of any complete bundle before enabling it.
 
-## Local acquisition and review — 2026-12-13
+## Windows workstation review — 2026-12-13
 
-Installed complete `security-best-practices` and `gh-fix-ci` bundles from openai/skills and `frontend-design` from anthropics/skills using the reviewed Codex installer. Each installed bundle includes an Apache-2.0 LICENSE.txt. Read the main instructions and relevant FastAPI/plain-JavaScript security guidance; reviewed CI helper scope and frontend design guidance. No hooks or downloaded helper scripts were auto-executed. CI approval language does not cancel the user’s explicit authorization to implement and push this continuation; project privacy/design rules still take precedence. These workstation-local installations are not vendored into OpenPresence and will be available on the next turn.
+The Windows workstation has three bundles installed through the Codex installer. The earlier review covered the main instructions, selected FastAPI and JavaScript security guidance, frontend design guidance and the scope of the CI helper. No hooks or downloaded helper scripts ran automatically.
 
-Local instruction-file SHA-256 values (content evidence, not a claim that all upstream references were audited):
+A follow-up read-only check confirmed all three installed `SKILL.md` files match the hashes below and each bundle includes Apache License 2.0 in `LICENSE.txt`. The hashes cover the main instruction files only. Supporting references and the executable CI helper require separate review before use.
 
 | Source | SHA-256 of installed SKILL.md |
 |---|---|

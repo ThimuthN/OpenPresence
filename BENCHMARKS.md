@@ -1,5 +1,15 @@
 # Benchmarks and measurement protocol
 
+## v0.26 Windows checks on 13 December 2026
+
+- A Windows x64 Starter build on the RTX 3060 Ti answered a relaxation prompt with Qwen3 0.6B Q8. From clicking Send to the browser speaking state took 2,414 ms. Escape to idle took 8 ms. The final ZIP extracted into a fresh directory reached speaking in 2,958 ms and idle after Escape in 6 ms. These are individual UI measurements, including process startup. They do not measure acoustic latency. An earlier run during development took 8,752 ms. Concurrency and cache state varied. We moved weight verification to startup, retained executable checks and disabled terminal colors.
+- With the same unmodified llama.cpp b13171 files, one short invitation used all 29 layers on Vulkan in 1.35 s. Forcing CPU only took 2.69 s. These are standalone process times from single runs, unsuitable as throughput or model quality claims.
+- Seven rendered looks passed the 3D browser suite on software WebGL and NVIDIA D3D11. In the packaged test three camera compositions each produced 691,200 RGB bytes and different frame checksums. No physical virtual camera test.
+- Microsoft David Desktop produced 33 native events and 30 timed poses in a 4.7 s English clip. Strict checks used native sample offsets at two rates and public synthesis at a third. Automated checks covered 18 phrase/rate combinations. No evidence of precise acoustic phoneme alignment or other voices.
+- Isolated faster-whisper 1.2.1 with tiny.en, CPU int8, VAD and beam size 1 transcribed a 4.7 s synthesized clip in 924 ms including initial load, then 340 and 326 ms. It wrote “Open Presence” for “OpenPresence”. These checks used an isolated test environment and synthetic speech. Whisper is not in the default package.
+- Synthetic Chrome headphone interruption initially lost the opening words in “Can you pause for a moment?” A 600 ms Web Audio delay on the opted-in recording branch restored the entire sentence on two local WebM/Opus to Whisper runs. Playback stopped 550 ms and 510 ms after injected audio started. Transcription took 378 ms and 395 ms. The chat leg was a fixture. Physical echo and conversational accuracy remain open.
+- Windows WebView2 and the tray started, the window hid and returned on an injected hotkey message after real registration, and the service and controls shut down. The physical key chord was not pressed.
+
 ## v0.25 physical RTX 3060 Ti run
 
 Windows, NVIDIA RTX 3060 Ti 8 GB, driver 621.01. Chromium reported ANGLE NVIDIA Direct3D11 with WebGL 2 after enabling GPU and the D3D11 backend. At 1440 × 900 during actual Windows speech with a customized 3D human, 157 browser animation callbacks had a median interval of 16.7 ms, p95 of 16.8 ms and maximum of 33.3 ms. This is a short scheduling sample. It does not measure physical display refresh. CI uses SwiftShader separately.

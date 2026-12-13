@@ -1,4 +1,15 @@
-# Acceptance gates — v0.25.0
+# Acceptance gates for v0.26.0
+
+- [x] Local Windows regression with 216 Python tests and 28 Node tests. Ten browser scripts passed. The final voice change was retested with the voice, offline, daily and profile browser scripts.
+- [x] Agent-specific checklist, due reminders, snooze, reviewed draft, saved data erasure, backup restore and mobile layout. Tested with SQLite, real HTTP and Chromium.
+- [x] Windows x64 Starter with verified llama.cpp and Qwen3 0.6B. Packaged response, speech, 3D profile persistence and Escape tested locally. See BENCHMARKS.md.
+- [x] Native visemes on the Windows test PC. Real 16 kHz PCM and engine-reported byte offsets passed the strict test with Microsoft David Desktop.
+- [x] Reported-roster changes and malformed responses trigger departure in controlled meeting tests, including local HTTP.
+- [ ] Obtain an authorized multi-person meeting, verify visible bot identity and each person's consent, verify actual admission, speech, withdrawal, reconnect and confirmed departure.
+- [ ] Physical microphone, speakers, echo handling, native phoneme accuracy across voices, hardware camera and larger-model stability.
+- [ ] Independent security, licensing, accessibility, clean-machine installation, code signing and distribution review.
+
+## Historical v0.25 checkpoint
 
 - [x] GitHub code commit 16983c0 passed Linux/Windows regression 49132378914, 3D studio and VRM smoke 49132378838, Windows installer and uninstall smoke 49132378832. The extracted local package completed GPU-backed chat to speech and manual Escape. See BENCHMARKS.md for limits.
 

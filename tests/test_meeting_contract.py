@@ -6,6 +6,8 @@ from test_meetings import MockClient
 
 class ContractClient(MockClient):
     async def call_tool(self,name,args):
+        if name=='get_participants':
+            return await super().call_tool(name,args)
         self.calls.append((name,args))
         if name=='join_meeting':
             assert args=={'meeting_url':'https://zoom.us/j/123','participant_name':'Nova (AI)','passcode':'xyz'}
@@ -43,8 +45,9 @@ def test_transcript_rejects_invalid_shape():
 def test_failed_leave_is_not_reported_idle():
     class LeaveFailure(MockClient):
         async def call_tool(self,name,args):
-            self.calls.append((name,args))
-            return NS(is_error=name=='leave_meeting')
+            reply = await super().call_tool(name,args)
+            reply.is_error = name=='leave_meeting'
+            return reply
     async def run():
         client=LeaveFailure(); session=MeetingSession(lambda name:client)
         await session.start('https://zoom.us/j/123','Nova',True)
@@ -69,12 +72,12 @@ def test_leaving_cancels_active_and_queued_commands_without_stale_connection():
     class SlowClient(MockClient):
         def __init__(self):super().__init__();self.speaking=asyncio.Event();self.leaving=asyncio.Event();self.finish_leave=asyncio.Event()
         async def call_tool(self,name,args):
-            self.calls.append((name,args))
+            reply = await super().call_tool(name,args)
             if name=='speak_text':
                 self.speaking.set();await asyncio.Event().wait()
             if name=='leave_meeting':
                 self.leaving.set();await self.finish_leave.wait()
-            return NS(is_error=False)
+            return reply
     async def run():
         client=SlowClient();session=MeetingSession(lambda name:client)
         await session.start('https://zoom.us/j/123','Nova',True);await wait_connected(session)

@@ -7,10 +7,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 from openpresence.joinly_http import JoinlyHttpClient
 from openpresence.meetings import MeetingSession
+from test_meeting_contract import wait_connected
 
 
 @pytest.fixture
-def engine():
+def roster():
+    return [{'name':'Alex','email':'fixture@example.com'}]
+
+
+@pytest.fixture
+def engine(roster):
     events=[]
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args):pass
@@ -40,7 +46,7 @@ def engine():
                     tool=data['params']['name'];args=data['params']['arguments']
                     if tool=='join_meeting':assert args['participant_name']=='Nova (AI)' and args['passcode']=='pass'
                     result={'content':[{'type':'text','text':'Interrupted by detected speech. Spoken until now: Hello' if tool=='speak_text' else 'OK'}],'isError':tool=='send_chat_message'}
-                    if tool=='get_participants':result={'content':[],'structuredContent':{'result':[{'name':'Alex','email':'fixture@example.com'}]}}
+                    if tool=='get_participants':result={'content':[],'structuredContent':{'result':roster}}
                 else:raise AssertionError(method)
             message=json.dumps({'jsonrpc':'2.0','id':data['id'],'result':result}).encode()
             if method=='resources/read':
@@ -72,6 +78,39 @@ def test_local_http_transport_meeting_lifecycle(engine):
     asyncio.run(run())
     assert [e['method'] for e in events][:2]==['initialize','notifications/initialized']
     assert events[-2]['params']['name']=='leave_meeting' and events[-1]['method']=='DELETE'
+
+
+def test_changed_roster_closes_http_session_without_sending(engine, roster):
+    url, events = engine
+
+    async def run():
+        session = MeetingSession(lambda name: JoinlyHttpClient(name, url=url))
+        await session.start('https://zoom.us/j/123', 'Nova', True, 'pass')
+        await wait_connected(session)
+        roster.append({'name':'Late arrival'})
+        with pytest.raises(RuntimeError, match='consent'):
+            await session.command('speak', 'Do not send')
+        await asyncio.wait_for(session.task, 2)
+        assert session.state == 'error' and not session.leave_unconfirmed
+
+    asyncio.run(run())
+    assert [e['params']['name'] for e in events if e['method']=='tools/call'] == [
+        'join_meeting', 'get_participants', 'get_participants', 'leave_meeting']
+    assert events[-1]['method'] == 'DELETE'
+
+
+@pytest.mark.parametrize('result', [{}, {'content': [], 'isError': None}])
+def test_incomplete_tool_result_is_not_confirmation(result):
+    async def run():
+        client = JoinlyHttpClient('Nova')
+
+        async def request(method, params):
+            return result
+
+        client._request = request
+        with pytest.raises(RuntimeError):
+            await client.call_tool('leave_meeting', {})
+    asyncio.run(run())
 
 
 def test_transport_rejects_arbitrary_tools_and_remote_hosts():

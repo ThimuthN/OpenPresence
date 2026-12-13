@@ -1,0 +1,33 @@
+.taskFromReply {margin-top:10px; font-size:12px}
+#todayStart[hidden], #openSetup[hidden] {display:none}
+#todayOpen {display:inline-flex; align-items:center; gap:.5em}
+#todayOpen[hidden], #dueNotice[hidden] {display:none}
+#todayCount:not(:empty) {padding:0 .48em; border-radius:1em; background:var(--accent); color:#142520; font-size:12px}
+#dueNotice {position:fixed; z-index:20; bottom:24px; right:24px; background:var(--accent); color:#12201c; border:0; border-radius:32px; padding:14px 22px; font-weight:650; box-shadow:0 8px 28px #0004}
+#daily {color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:24px; box-shadow:0 26px 110px #0006; width:min(580px, 96vw); padding:clamp(16px,4vw,32px)}
+#daily::backdrop {background:#06081091; backdrop-filter:blur(7px)}
+.daily-head,.daily-actions,#dailyList li,#dailyList label {display:flex; align-items:center; gap:10px}
+.daily-head {justify-content:space-between; margin-bottom:24px}
+.daily-head h2 {font-size:clamp(24px,4vw,32px); letter-spacing:-.04em; font-weight:580; margin:4px 0 0; overflow-wrap:anywhere}
+#dailyDate,#dailyStatus,#dailyList small {color:var(--muted); font-size:13px}
+#dailyAdd {display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; align-items:end}
+#taskTitle {grid-column:1/-1; font-size:16px}
+#dailyAdd label {margin:0; font-size:12px}
+#daily input {min-width:0}
+#dailyAdd input,#dailyAdd button {height:46px; border-radius:12px}
+#dailyStatus {margin:22px 0 8px}
+#dailyList {margin:0 0 24px; padding:0; max-height:34vh; overflow:auto}
+#dailyList li {border-top:1px solid var(--line); padding:12px 0}
+#dailyList label {margin:0; flex:1; cursor:pointer; min-width:0; font-size:15px; color:var(--text); overflow-wrap:anywhere}
+#dailyList [data-done=true] label {color:var(--muted); text-decoration:line-through}
+#dailyList small {display:block; margin-top:3px; font-weight:400}
+#dailyList small[data-due=true] {font-weight:700; color:var(--text)}
+#dailyList input {width:19px; height:19px; flex:none; accent-color:var(--accent)}
+#dailyList .quiet {padding:6px; font-size:12px}
+#daily .hint {margin:14px 0 0; line-height:1.6}
+@media(max-width:520px){
+  #dailyAdd {grid-template-columns:1fr}
+  #dailyList li {flex-wrap:wrap}
+  #dailyList label {flex-basis:100%}
+  .daily-actions,.header-actions {flex-wrap:wrap}
+}
