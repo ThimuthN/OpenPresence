@@ -1,6 +1,10 @@
 # OpenPresence 0.27.0 developer handoff
 
-Started at `7a81c1f`. The top-level navigation and composer now share the screen with Ink. The new voice picker, playback prefetch, explicit stop handling and denser local model are aimed at ordinary short conversations. Keep existing preferences when testing upgrades. The local launcher has a windowed build and an explicit stop dialog for external browser fallback.
+Started at `7a81c1f`. The [implementation](https://github.com/ThimuthN/OpenPresence/commit/8c9cba0573dacca72fedc1c99597cc7921982f6e) passed [Windows installer and portable](https://github.com/ThimuthN/OpenPresence/actions/runs/49141152573), [renderer](https://github.com/ThimuthN/OpenPresence/actions/runs/49141152565) and [neural runtime](https://github.com/ThimuthN/OpenPresence/actions/runs/49141152563) checks. Linux caught a stale module import in the browser fixtures after adding the hands-free stop command. [The test-only fix](https://github.com/ThimuthN/OpenPresence/commit/ac30c321e76504dcfd7ffea1e30be023cd3e49dc) passed [Linux and Windows regression](https://github.com/ThimuthN/OpenPresence/actions/runs/49141626265).
+
+The CI installer is the standard package. The neural workflow exercises the optional Python speech stack. The private build with staged English weights was tested separately on the development PC.
+
+The top-level navigation and composer now share the screen with Ink. The new voice picker, playback prefetch, explicit stop handling and denser local model are aimed at ordinary short conversations. Keep existing preferences when testing upgrades. The local launcher has a windowed build and an explicit stop dialog for external browser fallback.
 
 Run standard regression plus `tests/ink_ui.py`, `tests/voice_ui.py` and the staged tests in [Starter](docs/STARTER.md). See [benchmarks](BENCHMARKS.md) for the 243 Python, 31 Node and eleven browser checks and the separate hardware evidence. The private QA package includes PyAV, faster-whisper, tiny.en and CTranslate2 for testing only. A real speech interruption on synthetic audio was recognized locally. Neither CI nor the user-facing Studio command stages those extra recognition files.
 

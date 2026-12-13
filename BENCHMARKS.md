@@ -11,6 +11,12 @@ One development PC with a GeForce RTX 3060 Ti. The checks below cover different 
 - 243 Python tests passed with Studio and native timing required, including PyAV tests. One FastAPI test client deprecation warning. 31 Node tests passed. Eleven Chromium scripts passed locally, covering profiles, offline behavior, Today, voice, presence, camera, delegation, Aster, VRM, Friend and Ink. Synthetic voice input cannot validate a physical microphone or speaker echo.
 
 
+### Packaged conversation and desktop checks
+
+- On the private Windows build a fresh profile sent a typed question about a first talk at 16.687 s in the recording. Web Audio started the generated answer at 22.824 s, a 6.14 s delay on this run. The following sentence started 4.464 s later. The first WAV was 4.462 s long. This single measured handoff does not establish typical latency or speaker output timing.
+- Synthetic microphone audio went through the Chromium recorder, pinned tiny.en recognition, packaged 4B model and Studio voice. In a second capture the request “Can you pause for a moment?” stopped the turn locally. Two transcription responses, one chat request and one speech response were observed. The recorder tracks ended.
+- A separate source-host check loaded WebView2 with Studio, showed a real tray icon, registered the shortcut, hid the window, restored it via a posted hotkey message, and shut down the tray, shortcut and service. A physical keypress was not tested.
+
 ## v0.26 Windows checks on 13 December 2026
 
 - A Windows x64 Starter build on the RTX 3060 Ti answered a relaxation prompt with Qwen3 0.6B Q8. From clicking Send to the browser speaking state took 2,414 ms. Escape to idle took 8 ms. An initial ZIP extracted into a fresh directory reached speaking in 2,958 ms and idle after Escape in 6 ms. After the composer fix in 3355600 the same test on a fresh extraction took 2,884 ms and 7 ms respectively. These are individual UI measurements, including process startup. They do not measure acoustic latency. An earlier run during development took 8,752 ms. Concurrency and cache state varied. We moved weight verification to startup, retained executable checks and disabled terminal colors.
