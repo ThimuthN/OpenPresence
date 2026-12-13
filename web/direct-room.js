@@ -1,0 +1,473 @@
+// Shared call controller. The standalone guest has no application token or model access.
+export function startDirectRoom(dialog, Peer, partner = null) {
+  const host = Boolean(partner);
+  const el = key => dialog.querySelector('#dr' + key);
+  const show = (key, visible) => { el(key).hidden = !visible; };
+  const say = text => { el('Notice').textContent = text; };
+  const fail = message => { el('Error').textContent = message; show('Error', !!message); };
+  const clean = value => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g,' ').trim() : '';
+  let closed = false, connected = false, peer, ctx, mix, remoteGain, microphone, openingMic = false;
+  let me, other, stage = 'absent', inviteID, agentName, lastQuestion, activeJob, avatar;
+  let turn, awaitingRemoval, removalTimer, micNode;
+  const article = host ? 'Create a call' : 'Join a call';
+  dialog.querySelector('#directTitle').textContent = article;
+  dialog.setAttribute('aria-label', article);
+  el('How').textContent = host
+    ? 'Invite one person nearby. They can use OpenPresence or the offline guest page. You can invite your AI once you’re both here.'
+    : 'Paste an invitation from someone you know. Send your reply code back to connect. The AI can only join with your permission.';
+  el('Connect').textContent = host ? 'Create invitation' : 'Create reply';
+  show('InputLabel', !host);
+  const canvas = document.createElement('canvas');
+  // Chromium starts pulling incoming WebRTC audio after it is attached to
+  // a media element. Web Audio is the sole audible path and controls consent.
+  const playback = document.createElement('audio');
+  playback.autoplay = playback.muted = true;
+  dialog.append(playback);
+  canvas.width = 960;
+  canvas.height = 540;
+  const background = canvas.getContext('2d', {alpha:false});
+  function clearFrame() {
+    background.fillStyle = '#eae9e0';
+    background.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  clearFrame();
+  function send(message) {
+    if (!connected || closed) return false;
+    try { peer.send(message); return true; }
+    catch { shutdown('The call connection failed. Start a new call.'); return false; }
+  }
+  function controls() {
+    const joined = stage === 'joined';
+    show('Invite', host && ['absent','pending'].includes(stage));
+    el('Invite').disabled = !other || stage !== 'absent';
+    if (host) el('Invite').textContent = stage === 'pending' ? 'Waiting for consent' : 'Invite ' + partner.name;
+    show('ConsentBox', !host && stage === 'pending');
+    show('Remove', joined || stage === 'starting');
+    show('Agent', joined);
+    show('QA', joined);
+    show('Private', host && joined);
+    el('Draft').disabled = !lastQuestion || !!activeJob;
+    show('Skip', host && joined && !!lastQuestion && activeJob?.kind !== 'speech');
+    el('Speak').disabled = !el('Reply').value.trim() || !!activeJob;
+    show('Stop', host && activeJob?.kind === 'speech');
+    show('Speak', activeJob?.kind !== 'speech');
+    for (const field of ['Reply','Context','Add','Tasks']) el(field).disabled = !!activeJob;
+    el('Ask').disabled = !joined || !!turn || !!activeJob;
+    el('Question').disabled = el('Ask').disabled;
+    show('AskForm', !turn && !activeJob);
+  }
+  function micOff() {
+    micNode?.disconnect();
+    micNode = null;
+    microphone?.getTracks().forEach(track => track.stop());
+    microphone = null;
+    el('Mute').textContent = 'Unmute';
+    el('Mute').setAttribute('aria-pressed','false');
+    el('LocalMic').textContent = 'Muted';
+  }
+  el('Mute').onclick = async () => {
+    if (openingMic || !connected) return;
+    fail('');
+    if (microphone) {
+      micOff();
+      send({type:'mic', enabled:false});
+      return;
+    }
+    openingMic = true;
+    try {
+      await ctx.resume();
+      if (closed || !connected) return;
+      const audio = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false});
+      if (closed) { audio.getTracks().forEach(t => t.stop()); return; }
+      microphone = audio;
+      micNode = ctx.createMediaStreamSource(audio);
+      micNode.connect(mix);
+      el('Mute').textContent = 'Mute';
+      el('Mute').setAttribute('aria-pressed','true');
+      el('LocalMic').textContent = 'Mic on';
+      send({type:'mic', enabled:true});
+      audio.getAudioTracks()[0].onended = () => {
+        if (!closed && microphone === audio) { micOff(); send({type:'mic', enabled:false}); }
+      };
+    } catch { micOff(); fail('Microphone unavailable. Check browser permissions or use text.'); }
+    finally { openingMic = false; }
+  };
+  function speaking(on) {
+    dialog.querySelector('#drRoom').toggleAttribute('data-speaking',on);
+    el('Activity').textContent = on ? 'Speaking' : 'In the call';
+  }
+  function cancelJob() {
+    const job = activeJob;
+    activeJob = null;
+    job?.output?.disconnect();
+    job?.controller.abort();
+    el('Draft').textContent = 'Draft privately';
+    speaking(false);
+    controls();
+  }
+  function resetPartner(message) {
+    stage = 'absent';
+    inviteID = null;
+    lastQuestion = turn = null;
+    cancelJob();
+    try { avatar?.dispose(); } catch {}
+    avatar = null;
+    clearFrame();
+    el('Video').srcObject = null;
+    for (const key of ['Reply','Context','Question']) el(key).value = '';
+    for (const key of ['Asked','Asker','Spoken','Speaker','AIName']) el(key).textContent = '';
+    el('Notes').open = false;
+    el('Tasks').options.length = 1;
+    show('Exchange',false);
+    say(message);
+    controls();
+  }
+  function shutdown(reason) {
+    if (closed) return;
+    closed = true;
+    connected = false;
+    clearTimeout(removalTimer);
+    window.removeEventListener('pagehide', leave);
+    micOff();
+    resetPartner('');
+    playback.srcObject = null;
+    playback.remove();
+    mix?.stream.getTracks().forEach(t => t.stop());
+    peer?.close();
+    ctx?.close().catch(() => {});
+    el('Status').textContent = 'Call ended';
+    el('Code').value = el('Input').value = '';
+    el('End').textContent = 'Close';
+    show('Room',false);
+    show('Lobby',false);
+    if (reason) fail(reason);
+  }
+  function leave() {
+    shutdown();
+    dialog.close();
+  }
+  el('End').onclick = leave;
+  dialog.addEventListener('cancel', e => { e.preventDefault(); leave(); });
+  dialog.addEventListener('close', () => shutdown(), {once:true});
+  window.addEventListener('pagehide',leave);
+  function setIdentity(target, name) {
+    el(target).textContent = name + (target === 'Local' ? ' (you)' : '');
+    el(target + 'Initial').textContent = Array.from(name)[0].toUpperCase();
+  }
+  let remoteVideo;
+  function trackReceived(track) {
+    if (closed) return;
+    if (track.kind === 'audio') {
+      playback.srcObject = new MediaStream([track]);
+      ctx.createMediaStreamSource(playback.srcObject).connect(remoteGain);
+    } else if (!host) {
+      remoteVideo = new MediaStream([track]);
+      if (stage === 'joined') el('Video').srcObject = remoteVideo;
+    }
+  }
+  function changed(state, reason) {
+    if (closed) return;
+    if (state === 'closed') return shutdown(reason || 'The other person left the call.');
+    el('Status').textContent = {gathering:'Creating code…', waiting:'Waiting for the other person', connecting:'Connecting…',connected:'Direct call'}[state] || '';
+    if (state !== 'connected' || connected) return;
+    connected = true;
+    remoteGain.gain.value = 1;
+    el('Code').value = el('Input').value = '';
+    show('Lobby',false);
+    show('Room',true);
+    el('End').textContent = 'Leave call';
+    setIdentity('Local',me);
+    send({type:'hello',name:me});
+    controls();
+  }
+  el('Connect').onclick = async () => {
+    me = clean(el('Name').value);
+    if (!me) return fail('Enter a display name.');
+    if ((!host || peer) && !el('Input').value.trim()) return fail('Paste the other person’s code.');
+    el('Connect').disabled = true;
+    el('Name').disabled = true;
+    fail('');
+    try {
+      if (peer) {
+        await peer.accept(el('Input').value.trim());
+        return;
+      }
+      ctx = new AudioContext();
+      await ctx.resume();
+      if (closed) return;
+      mix = ctx.createMediaStreamDestination();
+      remoteGain = ctx.createGain();
+      remoteGain.gain.value = 0;
+      remoteGain.connect(ctx.destination);
+      peer = new Peer({ role:host?'host':'guest', audio:mix.stream.getAudioTracks()[0],
+        video:host ? canvas.captureStream(25).getVideoTracks()[0] : undefined,
+        onState:changed,onMessage:receive,onTrack:trackReceived });
+      const code = host ? await peer.invite() : await peer.answer(el('Input').value.trim());
+      if (closed || connected) return;
+      el('Code').value = code;
+      show('CodeBox',true);
+      el('CodeLabel').textContent = host ? 'Send this invitation to your guest' : 'Send this reply back to the host';
+      el('How').textContent = host ? 'Share the invitation. Enter their reply below within five minutes.' : 'Send your reply code. The call starts when the host accepts it.';
+      el('Input').value = '';
+      if (host) {
+        el('InputTitle').textContent = 'Guest’s reply code';
+        el('Connect').textContent = 'Start call';
+        el('Connect').disabled = false;
+        el('InputLabel').before(el('CodeBox'));
+        show('InputLabel',true);
+      } else {
+        show('InputLabel',false);
+        show('Connect',false);
+      }
+    } catch {
+      if (!closed) shutdown('Could not connect. Close this window and try fresh codes.');
+    }
+  };
+  el('Copy').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(el('Code').value);
+      el('Copy').textContent = 'Copied';
+    } catch {
+      el('Code').select();
+      el('Copy').textContent = 'Selected. Copy with your keyboard';
+    }
+  };
+  el('Invite').onclick = () => {
+    if (!host || stage !== 'absent' || !other) return;
+    inviteID = crypto.randomUUID();
+    agentName = partner.name;
+    stage = 'pending';
+    if (!send({type:'invite',id:inviteID,name:agentName})) return;
+    say('Waiting for ' + other + ' to approve. No questions or notes are shared yet.');
+    controls();
+  };
+  el('Allow').onclick = () => {
+    if (host || stage !== 'pending') return;
+    stage = 'starting';
+    if (!send({type:'allow',id:inviteID})) return;
+    say('Waiting for ' + agentName + ' to join…');
+    controls();
+  };
+  function revoke() {
+    if (!inviteID) return;
+    const id = inviteID;
+    if (!host) {
+      // The host voice and AI share one stream. Mute it immediately until
+      // the host confirms the old audio source has been disconnected.
+      remoteGain.gain.value = 0;
+      awaitingRemoval = id;
+      removalTimer = setTimeout(() => shutdown('The host did not confirm AI removal.'), 5000);
+    }
+    resetPartner('AI permission withdrawn. Both people can stay in the call.');
+    send({type:'remove',id});
+  }
+  el('Decline').onclick = el('Remove').onclick = revoke;
+  function joined() {
+    stage = 'joined';
+    el('AIName').textContent = agentName;
+    el('AskLabel').textContent = 'Ask ' + agentName;
+    if (!host && remoteVideo) el('Video').srcObject = remoteVideo;
+    say(agentName + ' joined as an AI companion. Only submitted questions go to the assistant.');
+    controls();
+  }
+  async function admit(id) {
+    stage = 'starting';
+    controls();
+    try {
+      const renderer = await partner.createAvatar();
+      if (inviteID !== id || closed) { renderer.dispose(); return; }
+      avatar = renderer;
+      el('Video').hidden = true;
+      el('Feed').append(canvas);
+      avatar.start(canvas, () => {
+        if (inviteID !== id || closed) return;
+        revoke();
+        fail('The character renderer stopped. The AI left the call.');
+      });
+      if (inviteID !== id || closed) return;
+      joined();
+      if (!send({type:'joined',id})) return;
+      partner.tasks().then(items => {
+        if (inviteID === id) for (const item of items) el('Tasks').add(new Option(item,item));
+      }).catch(() => {});
+    } catch {
+      if (inviteID !== id) return;
+      revoke();
+      fail('The character renderer could not start. Choose a bundled character and try again.');
+    }
+  }
+  function question(by, text, key) {
+    turn = key;
+    lastQuestion = text;
+    el('Asker').textContent = by;
+    el('Asked').textContent = text;
+    el('Speaker').textContent = el('Spoken').textContent = '';
+    el('Reply').value = '';
+    show('Exchange', true);
+    say(host ? 'Draft an answer privately, then review it before sharing.' : 'The host can review the answer before sharing.');
+    controls();
+  }
+  function caption(text) {
+    el('Speaker').textContent = agentName + ' · AI';
+    el('Spoken').textContent = text;
+    show('Exchange', true);
+    speaking(true);
+    say('The host approved this answer.');
+    controls();
+  }
+  function finishTurn(skipped) {
+    const key = turn;
+    turn = lastQuestion = null;
+    el('Reply').value = '';
+    cancelJob();
+    if (skipped) {
+      show('Exchange',false);
+      say('Question skipped. You can ask another question.');
+    } else say('You can ask another question.');
+    if (host && key) send({type:skipped?'skip':'quiet',id:inviteID,turn:key});
+  }
+  el('Skip').onclick = () => {
+    if (host && stage === 'joined' && lastQuestion && activeJob?.kind !== 'speech') finishTurn(true);
+  };
+  function receive(msg) {
+    if (!connected || closed || !msg || typeof msg !== 'object') return;
+    if (msg.type === 'hello' && !other) {
+      const name = clean(msg.name);
+      if (!name || name.length > 36) return shutdown('Invalid participant name.');
+      other = name;
+      setIdentity('Remote',other);
+      controls();
+      return;
+    }
+    if (!other) return;
+    if (msg.type === 'mic') { el('RemoteMic').textContent = msg.enabled === true ? 'Mic on' : 'Muted'; return; }
+    if (!other) return;
+    if (!host && awaitingRemoval && msg.id === awaitingRemoval && ['removed','remove'].includes(msg.type)) {
+      clearTimeout(removalTimer);
+      awaitingRemoval = null;
+      remoteGain.gain.value = 1;
+      return;
+    }
+    if (awaitingRemoval) return;
+    if (!host && msg.type === 'invite' && stage === 'absent' && typeof msg.id === 'string' && /^[0-9a-f-]{36}$/.test(msg.id)) {
+      agentName = clean(msg.name).slice(0,60);
+      if (!agentName) return;
+      inviteID = msg.id;
+      stage = 'pending';
+      el('ConsentTitle').textContent = 'Allow ' + agentName + ' (AI) to join?';
+      say(other + ' wants to invite an AI companion.');
+      controls();
+      return;
+    }
+    if (!inviteID || msg.id !== inviteID) return;
+    if (msg.type === 'remove') {
+      resetPartner('The AI has left. Your call is still connected.');
+      if (host) send({type:'removed',id:msg.id});
+      return;
+    }
+    if (msg.type === 'allow' && host && stage === 'pending') return void admit(inviteID);
+    if (msg.type === 'joined' && !host && stage === 'starting') return joined();
+    if (stage !== 'joined') return;
+    if (typeof msg.turn !== 'string' || !/^[0-9a-f-]{36}$/.test(msg.turn)) return;
+    if (host && msg.type === 'ask') {
+      const text = clean(msg.text);
+      // A guest may submit one question, never start a draft or speech, or
+      // overwrite an answer the host is preparing independently.
+      if (turn || activeJob || el('Reply').value.trim() || !text || text.length > 1600) {
+        send({type:'declined',id:inviteID,turn:msg.turn});
+        return;
+      }
+      question(other, text, msg.turn);
+      send({type:'busy',id:inviteID,turn});
+      return;
+    }
+    if (host) return;
+    if (msg.type === 'busy' && msg.turn !== turn) {
+      if (lastQuestion) el('Question').value = lastQuestion;
+      lastQuestion = null;
+      turn = msg.turn;
+      show('Exchange',false);
+      say('The host is preparing a response.');
+      controls();
+    }
+    if (turn !== msg.turn) return;
+    if (msg.type === 'declined') {
+      if (lastQuestion) el('Question').value = lastQuestion;
+      finishTurn(true);
+      say('The host is busy. Send your question again when ready.');
+    } else if (msg.type === 'answer' && clean(msg.text)) caption(clean(msg.text).slice(0,1200));
+    else if (msg.type === 'quiet' || msg.type === 'skip') finishTurn(msg.type === 'skip');
+  }
+  el('AskForm').onsubmit = e => {
+    e.preventDefault();
+    const text = clean(el('Question').value);
+    if (!text || stage !== 'joined' || el('Ask').disabled) return;
+    el('Question').value = '';
+    question(me,text,crypto.randomUUID());
+    // A host question stays private. Only a guest submits text over the wire.
+    send(host ? {type:'busy',id:inviteID,turn} : {type:'ask',id:inviteID,turn,text});
+  };
+  el('Add').onclick = () => {
+    const task = el('Tasks').value;
+    if (!task) return;
+    const field = el('Context');
+    const updated = [field.value,task].filter(Boolean).join('\n');
+    if (updated.length > field.maxLength) return fail('Shorten the context before adding this item.');
+    field.value = updated;
+    el('Tasks').selectedIndex = 0;
+  };
+  el('Reply').oninput = controls;
+  function startJob(kind) {
+    fail('');
+    activeJob = {kind, controller:new AbortController()};
+    controls();
+    return activeJob;
+  }
+  el('Draft').onclick = async () => {
+    if (!host || stage !== 'joined' || !lastQuestion || activeJob) return;
+    const job = startJob('draft');
+    el('Draft').textContent = 'Drafting on this device…';
+    try {
+      const answer = await partner.draft(lastQuestion,el('Context').value,job.controller.signal);
+      if (activeJob !== job) return;
+      el('Reply').value = answer;
+      el('Notes').open = false;
+      say('Review the details. Nothing has been spoken yet.');
+    } catch (e) { if (activeJob === job) fail(e.message); }
+    finally { if (activeJob === job) cancelJob(); }
+  };
+  el('Speak').onclick = async () => {
+    const text = el('Reply').value.trim();
+    if (!host || stage !== 'joined' || !text || activeJob) return;
+    if (text.length > el('Reply').maxLength) return fail('Shorten the reply before speaking.');
+    if (!turn) {
+      turn = crypto.randomUUID();
+      if (!send({type:'busy',id:inviteID,turn})) return;
+    }
+    const job = startJob('speech');
+    say('Preparing the approved answer…');
+    try {
+      job.output = ctx.createGain();
+      job.output.connect(mix);
+      await partner.speak({ctx,mix:job.output,avatar,text,signal:job.controller.signal,started:()=>{
+        if (activeJob !== job || job.controller.signal.aborted || stage !== 'joined' ||
+            !send({type:'answer',id:inviteID,turn,text})) throw Error('Call closed.');
+        job.started = true;
+        caption(text);
+      }});
+    } catch (e) { if (activeJob === job && !job.controller.signal.aborted) fail(e.message); }
+    finally {
+      if (activeJob === job) {
+        if (job.started || !lastQuestion) finishTurn(false);
+        else cancelJob();
+      }
+    }
+  };
+  el('Stop').onclick = () => {
+    if (activeJob?.kind !== 'speech') return;
+    if (activeJob.started || !lastQuestion) finishTurn(false);
+    else cancelJob();
+    say('Speech stopped.');
+  };
+  dialog.showModal();
+}

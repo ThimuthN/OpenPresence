@@ -1,4 +1,13 @@
-# Acceptance gates for v0.27.0
+# Acceptance gates for v0.28.0
+
+- [x] Two independent Chromium sessions on one Windows machine established a direct call, declined and then accepted the assistant, displayed the remote character, delivered an approved reply, removed the AI and left. See [direct call setup](docs/DIRECT_CALLS.md).
+- [x] Private Windows Studio build answered a typed question from host-selected Today details via local inference. Guest received the approved text and audible speech. Fixture and delayed-operation tests cover additional failure paths.
+- [x] Preview, keyboard navigation, cancellation, persistence, narrow screens and fallback in the 15-look chooser. Verified outfit changes and a separate professional call look. See [measurements](BENCHMARKS.md).
+- [ ] Verify across two physical machines with separate users and real microphones. Test echo, revocation mid-sentence, disconnects, network isolation, accessibility and guest file delivery. Measure latency and audible interruption with headphones and speakers.
+- [ ] Verify an actual consented external meeting and visible bot on each supported provider. Continue work on natural conversations, high-fidelity faces, gesture variety and timed phonemes in Studio.
+- [ ] Complete security and licensing review, clean-machine tests and signing before public binary distribution. Earlier open items carry forward.
+
+## 0.27.0 history
 
 - [x] Fresh Windows QA library starts with Ink, Heart and Qwen3 4B. Existing saved profiles retain their selections. Source installs, lighter Starter and system voices remain supported.
 - [x] Local rendering and inference on RTX 3060 Ti, actual Studio synthesis in four voices, Windows SAPI timing with native assertions required, and browser/mobile regressions. See [measurements](BENCHMARKS.md).

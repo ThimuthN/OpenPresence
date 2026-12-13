@@ -1,5 +1,16 @@
 # Benchmarks and measurement protocol
 
+## 0.28 on Windows x64
+
+One development PC with GeForce RTX 3060 Ti. All timings below are observations from one local run. Do not infer latency on other systems.
+
+- Regression passed 266 Python tests with one warning and 37 Node tests. The local Python run enabled the staged Studio voices and required Windows native timing. SAPI timing evidence does not establish a Studio phoneme timeline.
+- Browser checks covered offline use, profiles, Today, voice, delegation, presence, camera, Aster, direct transport, direct room, delayed room operations, character selection, custom avatars, Ink and VRM. The renderer sweep checked 63 nonempty, distinct images across face designs, presets and clothing. Ink also ran on NVIDIA Direct3D 11. Pixel differences establish rendering changes, not perceived quality.
+- Synthetic peer tests carried audio tones in both directions and live red/blue video, with hangup and track cleanup. A separate packaged run used an offline guest page, two browser contexts, local Qwen3 4B and Studio speech on the same machine. From the request to draft to the editable reply took 4.44 seconds. The interval between approval and the guest speaking indicator was 3.41 seconds. The guest recording had speech approximately 3.55 seconds after approval. Both microphones were muted. This measures a short prepared question, not a conversational latency target.
+- The private packaged app opened a native window, passed a loopback health check and exited normally when closed. See [direct call verification](docs/DIRECT_CALLS.md) for how to separate the default fixture model from the packaged test.
+
+Pending measurements include separate machines, external conference providers, physical microphone input, room echo, interruption accuracy, cold and warm distributions, and Studio phoneme alignment.
+
 ## 0.27 on Windows x64, 13 December 2026
 
 One development PC with a GeForce RTX 3060 Ti. The checks below cover different paths.

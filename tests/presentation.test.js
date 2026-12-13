@@ -52,3 +52,18 @@ test('3D styles survive presentation with bounded human-only hair controls',()=>
    assert.equal(presentationFrame({character}).character,'nova');
  }
 });
+
+test('outfits preserve face details, existing codes and unsupported art',async()=>{
+ const {wardrobe,dressCharacter}=await import('../web/presentation-channel.js');
+ for(const character of ['ink-02','f1-00110-01','f1-5201010-11','f1-5331002-22','f1-5130002-31']){
+   assert.equal(presentationFrame({character}).character,character);
+   assert.equal(dressCharacter(character,wardrobe(character).outfit),character);
+ }
+ for(const character of ['ink-21','f1-00110-12','f1-5201010-41','f1-5331002-23']){
+   assert.equal(wardrobe(character),null);
+   assert.equal(presentationFrame({character}).character,'nova');
+ }
+ assert.equal(dressCharacter('f1-5122001-11','2'),'f1-5122001-12');
+ assert.equal(dressCharacter('f1-11211-02','0'),'f1-11211');
+ assert.equal(dressCharacter('nova','1'),'nova');
+});

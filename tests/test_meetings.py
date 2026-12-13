@@ -14,7 +14,8 @@ from openpresence.app import app
 ('https://teams.microsoft.com/l/meetup-join/abc','Microsoft Teams')])
 def test_providers(url,expected): assert meeting_provider(url)==expected
 
-@pytest.mark.parametrize('url',['http://meet.google.com/abc-defg-hij','https://meet.google.com.evil.net/abc-defg-hij','https://evil.net/?x=https://zoom.us/j/123','https://user@zoom.us/j/123','https://zoom.us:8000/j/123','https://teams.microsoft.com/other','https://meet.google.com/abc','https://zoom.us/j/123\\evil'])
+@pytest.mark.parametrize('url',['http://meet.google.com/abc-defg-hij','https://meet.google.com.evil.net/abc-defg-hij','https://evil.net/?x=https://zoom.us/j/123','https://user@zoom.us/j/123','https://zoom.us:8000/j/123','https://teams.microsoft.com/other','https://meet.google.com/abc','https://zoom.us/j/123\\evil',
+    'https://@zoom.us/j/123', '\x00https://meet.google.com/abc-defg-hij'])
 def test_rejects(url):
     with pytest.raises(ValueError): meeting_provider(url)
 
@@ -51,10 +52,23 @@ def test_rejected_join():
         s=MeetingSession(lambda name:MockClient(fail=True));await s.start('https://meet.google.com/abc-defg-hij','Nova',True);await s.task;assert s.state=='error';await s.stop()
     asyncio.run(run())
 
+
+@pytest.mark.parametrize('name,consent', [('Nova\x00Guest', True), ('Nova\u202e', True),
+                                           ('Nova', 'false'), ('Nova', 1)])
+def test_ambiguous_ai_label_or_consent_never_starts_engine(name, consent):
+    async def run():
+        client = MockClient()
+        session = MeetingSession(lambda _: client)
+        with pytest.raises(ValueError):
+            await session.start('https://zoom.us/j/123', name, consent)
+        assert session.task is None and not client.calls
+    asyncio.run(run())
+
 def test_http_requires_approval(monkeypatch):
     monkeypatch.setenv('OPENPRESENCE_ALLOW_REMOTE','1')
     with TestClient(app) as c:
         token=c.get('/api/session',headers={'x-op-bootstrap':BOOTSTRAP_TOKEN}).json()['token'];headers={'x-op-token':token}
         assert c.post('/api/meetings/join',json={}).status_code==403
         assert c.post('/api/meetings/join',headers=headers,json={'url':'https://meet.google.com/abc-defg-hij','consent':False}).status_code==400
+        assert c.post('/api/meetings/join',headers=headers,json={'url':'https://meet.google.com/abc-defg-hij','consent':'false'}).status_code==422
         r=c.post('/api/meetings/draft',headers=headers,json={'endpoint':'https://example.org/v1','question':'Q','messages':[{'role':'user','content':'Q'}]});assert r.status_code==409 and 'Explicit approval' in r.json()['detail']

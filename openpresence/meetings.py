@@ -14,7 +14,9 @@ def meeting_provider(url: str) -> str:
     try:
         u = urlsplit(url)
         host = u.hostname or ''
-        if u.scheme != 'https' or u.username or u.password or u.port not in (None,443) or any(c.isspace() for c in url) or '\\' in url:
+        if (u.scheme != 'https' or u.username is not None or u.password is not None
+                or u.port not in (None,443) or not url.isprintable()
+                or any(c.isspace() for c in url) or '\\' in url):
             raise ValueError
         if host == 'meet.google.com' and re.fullmatch(r'/[a-z]{3}-[a-z]{4}-[a-z]{3}/?',u.path):
             return 'Google Meet'
@@ -145,7 +147,10 @@ class MeetingSession:
         name=' '.join(name.split())
         if not name:
             raise ValueError('Enter an agent name.')
-        if not consent:
+        # Controls can truncate or reorder the visible "(AI)" disclosure in a client.
+        if re.search(r'[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]', name):
+            raise ValueError('Remove hidden controls from the agent name before joining.')
+        if consent is not True:
             raise ValueError('Confirm consent before joining.')
         async with self.lock:
             if self.leave_unconfirmed:

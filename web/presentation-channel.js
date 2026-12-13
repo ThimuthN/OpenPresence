@@ -1,6 +1,18 @@
 const allowedCharacters=new Set(['nova','miso','orbit','aster','sage','ink']);
 function validCharacter(name){
-  return allowedCharacters.has(name)||(typeof name==='string'&&/^(?:f1-([0-4][0-4][0-4][0-3][0-2]|5[0-4][0-4][0-3][0-2][0-3][0-2])|p1-[0-4][0-2][0-3][0-3][01][01])$/.test(name));
+  return allowedCharacters.has(name)||(typeof name==='string'&&/^(?:ink-0[0-2]|f1-([0-4][0-4][0-4][0-3][0-2](-0[0-2])?|5[0-4][0-4][0-3][0-2][0-3][0-2](-[0-3][0-2])?)|p1-[0-4][0-2][0-3][0-3][01][01])$/.test(name));
+}
+// Optional suffix -SO describes face style and outfit without changing the base look.
+export function wardrobe(character){
+  if(!validCharacter(character)||!(/^(ink(?:-|$)|f1-)/.test(character)))return null;
+  const variant=character.match(/-([0-3])([0-2])$/);
+  return {base:variant?character.slice(0,-3):character,style:variant?.[1]||'0',outfit:variant?.[2]||'0'};
+}
+export function dressCharacter(character,outfit,style){
+  const look=wardrobe(character);
+  if(!look||!['0','1','2'].includes(outfit))return character;
+  const face=look.base.startsWith('f1-5') && ['0','1','2','3'].includes(style)?style:look.style;
+  return look.base+(face==='0'&&outfit==='0'?'':'-'+face+outfit);
 }
 const allowedStates=new Set(['idle','thinking','speaking','recording','requesting','transcribing','preparing','meeting-speaking']);
 export function presentationFrame({character,name,accent,state,mouth,reduced,pose}){

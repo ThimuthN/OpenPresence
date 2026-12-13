@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import {createMouth} from './mouth.js';
+import {sculptFace} from './human-face.js';
+import {sculptHair} from './human-hair.js';
+import {wardrobe,sleeves} from './wardrobe.js';
 
 // Original articulated character. Each profile stores only bounded palette and shape indices.
 const coats=[0xe67434,0x996245,0xffddbd,0x7283ae,0xc985b2];
@@ -88,9 +91,11 @@ function lockGeometry(points,width,depth){
 
 
 function build(scene,code,atlas){
-  const [kind,fur,cloth,iris,accessory]=[...code.slice(3)].map(Number);
+  const [identity,options='00']=code.slice(3).split('-');
+  const [kind,fur,cloth,iris,accessory]=[...identity].map(Number);
+  const [style,outfit]=[...options].map(Number);
   const coat=coats[fur], fabric=outfits[cloth];
-  const hair=kind===5?[0x25192d,0x603129,0xb55325,0xd69b59][Number(code[8])]:null;
+  const hair=kind===5?[0x24192e,0x512521,0xa44421,0xb97635][Number(code[8])]:null;
   const materials=new Map(),sphere=new THREE.SphereGeometry(1,26,18);
   function group(parent,x=0,y=0,z=0){
     const g=new THREE.Group();g.position.set(x,y,z);parent.add(g);return g;
@@ -124,117 +129,19 @@ function build(scene,code,atlas){
   }
   const root=group(scene,0,-.34),head=group(root,0,.49,.02);
   const ears=[],eyes=[],pupils=[],brows=[],arms=[];
+  const helpers={line,mesh,group,oval,lock};
   if(kind===5){
-    const skin=[0xffd2bb,0xe9a377,0xc47c55,0x93543a,0x63372b][fur];
+    const skin=[0xffd7bb,0xffb788,0xdb8960,0xa36044,0x754638][fur];
 
     const cut=Number(code[9]);
-    const lip=[0xbf5757,0x9d4540,0x903938,0x762932,0x582137][fur];
-    head.position.y=.482;
-    head.scale.setScalar(.918);
-    // Swept locks frame a tapered face. The neck stays anchored to the shoulders.
-    oval(head,hair,0,.47,-.173,.881,1.028,.786);
-    if(cut!==2)oval(head,hair,0,cut===0?-.013:.169,-.514,.92,cut===0?1.47:1.13,.59);
-    // Blend the nose bridge, soft cheeks and chin directly into the face mesh.
-    const face=new THREE.SphereGeometry(1,90,68);
-    const vertices=face.attributes.position,colors=[];
-    for(let i=0;i<vertices.count;i++){
-      const y=vertices.getY(i),x=vertices.getX(i)*(1+.117*y),z=vertices.getZ(i);
-      const gauss=(cx,cy,rx,ry)=>Math.exp(-(((Math.abs(x)-cx)/rx)**2+((y-cy)/ry)**2));
-      const blush=z>0?gauss(.57,-.23,.24,.139):0;
-      const nose=z>0?.11*gauss(0,-.18,.094,.235)+.139*gauss(0,-.302,.129,.082):0;
-      vertices.setXYZ(i,x,y,z+nose+.041*blush);
-      const shadow=z>0?.17*gauss(.424,.076,.246,.086):0;
-      colors.push(1-shadow,1-shadow-.34*blush,1-shadow-.218*blush);
-    }
-    face.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-    face.computeVertexNormals();
-    const cheeks=new THREE.Mesh(face,softlyLit(skin,atlas,'skin',true));
-    cheeks.scale.set(.77,.966,.728);cheeks.position.y=.341;head.add(cheeks);
-    oval(root,skin,0,-.166,0,.234,.463,.236);
-    oval(root,fabric,0,-.831,0,.816,.62,.47,false,tapered(.19));
-    for(const s of [-1,1]){
-      line(root,0xffe4b6,[[s*.347,-.356,.227],[s*.555,-.417,.258],[s*.728,-.542,.228]],.018);
-      line(root,fabric,[[s*.304,-.328,.248],[s*.477,-.495,.39],[s*.602,-.77,.349]],.026);
-    }
-    oval(root,fabric,0,-.408,.01,.357,.175,.344);
-    const collar=mesh(root,new THREE.TorusGeometry(.315,.075,12,46),fabric,0,-.319,0);
-    collar.rotation.x=Math.PI/2;
-    const gold=0xffc375;
-    line(root,gold,[[-.33,-.363,.268],[-.205,-.529,.423],[0,-.661,.456],[.205,-.529,.423],[.33,-.363,.268]],.012);
-    oval(root,gold,0,-.7,.465,.062,.077,.021,true);
-    oval(root,0xffe9ac,0,-.693,.499,.037,.047,.014);
-    for(const s of [-1,1]){
-      oval(head,skin,s*.72,.166,.017,.144,.211,.133);
-      oval(head,0xffbe5d,s*.752,.014,.211,.049,.061,.059,true);
-      oval(head,0xffe3c0,s*.752,-.078,.22,.033,.062,.044,true);
-      const side=oval(head,hair,s*.742,.696,.055,.131,.454,.313);
-      side.rotation.z=s*.13;
-      if(cut!==2){
-        const lock=oval(head,hair,s*.784,cut===0?-.025:.168,-.065,.182,cut===0?.91:.65,.327);
-        lock.rotation.z=s*.064;
-      }
-      const eye=group(head,s*.317,.323,.672);eyes.push(eye);
-      oval(eye,0xfff6ed,0,0,0,.17,.127,.069);
-      const pupil=group(eye,0,0,0);pupils.push(pupil);
-      oval(pupil,ink,0,.008,.035,.107,.125,.054);
-      oval(pupil,irises[iris],0,.006,.053,.098,.112,.047);
-      oval(pupil,0x130f1e,0,.017,.085,.07,.086,.034,true);
-      oval(pupil,0xffffff,-.032,.068,.12,.029,.029,.011);
-      oval(pupil,0xffffff,.037,-.022,.12,.011,.011,.006);
-      line(eye,ink,[[-s*.163,.017,0],[-s*.08,.113,.041],[s*.03,.132,.045],[s*.141,.079,.033],[s*.19,.039,.012]],.016);
-      const brow=group(head,s*.324,.57,.643);brows.push(brow);
-      lock(brow,hair,[[-s*.152,-.021,.074],[s*.016,.022,.023],[s*.167,-.016,-.063]],.033,.024);
-      for(const [u,v] of [[.318,.108],[.378,.126],[.437,.111],[.478,.147]]){
-        const z=.728*Math.sqrt(1-((v-.341)/.966)**2-(u/.75)**2);
-        oval(head,lip,s*u,v,z+.022,.010,.009,.013);
-      }
-      if(accessory===1){
-        mesh(head,new THREE.TorusGeometry(.247,.021,10,48),0x332334,s*.318,.297,.822);
-        line(head,ink,[[s*.56,.3,.82],[s*.68,.318,.6],[s*.762,.32,.106]],.014);
-      }
-      // Shoulder, sleeve, flexing elbow and a palm with four fingers and thumb.
-      const shoulder=group(root,s*.625,-.568,.03);
-      oval(shoulder,fabric,0,-.219,0,.234,.435,.259);
-      const elbow=group(shoulder,0,-.495,.075);
-      oval(elbow,fabric,0,.249,0,.158,.347,.179);
-      const cuff=mesh(elbow,new THREE.TorusGeometry(.13,.036,8,28),fabric,0,.468,0);
-      cuff.rotation.x=Math.PI/2;
-      const trim=mesh(elbow,new THREE.TorusGeometry(.13,.014,8,28),0xffdda2,0,.434,0);
-      trim.rotation.x=Math.PI/2;
-      const hand=group(elbow,0,.64,0);
-      oval(hand,skin,0,0,0,.148,.182,.071);
-      for(let j=0;j<4;j++){
-        const finger=oval(hand,skin,(j-1.5)*.077,.174,0,.039,[.126,.143,.131,.098][j],.043);
-        finger.rotation.z=(1.5-j)*.14;
-      }
-      oval(hand,skin,-s*.148,.026,0,.053,.128,.055).rotation.z=s*.61;
-      arms.push({shoulder,elbow,hand});
-    }
-    if(accessory===1)line(head,ink,[[-.072,.324,.822],[0,.341,.837],[.072,.324,.822]],.019);
-    if(accessory===2){
-      oval(head,hair,0,1.388,-.207,.412,.362,.429);
-      oval(head,fabric,0,1.301,-.033,.368,.091,.36);
-    }
-    if(cut!==2){
-      for(const side of [-1,1]){
-        const end=cut===0?-.923:-.328;
-        lock(head,hair,[[side*.14,1.25,.36],[side*.714,1.019,.366],[side*.839,.54,.223],
-          [side*.812,.03,.197],[side*.906,end*.72,.275],[side*.623,end,.378]],.164,.193);
-        lock(head,hair,[[side*.43,1.249,.237],[side*.831,.938,.133],[side*.961,.412,.053],
-          [side*.926,.067,.123],[side*1.012,end*.88,.015]],.107,.124);
-      }
-      lock(head,hair,[[.188,1.205,.35],[-.053,1.286,.49],[-.476,1.114,.563],[-.743,.835,.368],[-.706,.294,.321]],.237,.189);
-      lock(head,hair,[[.173,1.325,.309],[.397,1.17,.471],[.704,.917,.414],[.788,.496,.327],[.712,.229,.286]],.208,.153);
-      lock(head,hair,[[.24,1.309,.352],[-.093,1.401,.35],[-.612,1.246,.308],[-.962,.583,.135]],.173,.16);
-      lock(head,hair,[[.129,1.335,.416],[-.113,1.055,.586],[-.543,.893,.563],[-.734,.588,.37]],.085,.062);
-      lock(head,hair,[[.345,1.403,.208],[.712,1.168,.247],[.963,.63,.097]],.144,.138);
-    }
-    if(cut===2){
-      for(let i=0;i<6;i++)oval(head,hair,(i-2.5)*.212,1.163-.02*(i-2.5)**2,.393,.245,.237,.27);
-    }
-
-    const shapeMouth=createMouth(head,true,lip);
-    return {root,head,eyes,pupils,brows,arms,shapeMouth,kind};
+    head.position.y=.476;
+    head.scale.setScalar(.948);
+    const face=sculptFace(head,helpers,skin,hair,irises[iris],accessory,style,outfit);
+    sculptHair(head,lockGeometry,hair,cut,accessory,style);
+    oval(root,skin,0,-.063,-.036,.259,.512,.242);
+    const jacket=wardrobe(root,helpers,fabric,outfit,true);
+    const hem=sleeves(root,helpers,jacket,skin,arms);
+    return {root,head,arms,kind,hem,...face};
   }
 
   // Seated silhouette, layered knit collar and folded scarf.
@@ -252,11 +159,7 @@ function build(scene,code,atlas){
     oval(paw,0xcb796b,0,.019,.203,.103,.076,.022);
     for(const j of [-1,0,1])oval(paw,0xd98b7a,j*.091,-.095+Math.abs(j)*.025,.181,.037,.04,.023);
   }
-  oval(root,fabric,.29,-.45,.576,.153,.39,.07).rotation.z=.34;
-  oval(root,fabric,0,-.125,.08,.748,.265,.635).rotation.z=-.08;
-  oval(root,fabric,0,-.03,.067,.762,.2,.65).rotation.z=.09;
-  oval(root,0xffbc41,.135,-.235,.711,.104,.104,.055,true);
-  oval(root,0xffe3a0,.135,-.235,.756,.061,.061,.018);
+  wardrobe(root,helpers,fabric,outfit,false);
   const skull=tapered(.113);
   oval(head,coat,0,.316,0,1.025,.895,.824,false,skull);
   const earShape=tapered([.55,.02,.12,.45,.52][kind]);
@@ -290,9 +193,6 @@ function build(scene,code,atlas){
     for(const s of [-1,1])oval(bow,fabric,s*.147,0,0,.148,.161,.081).rotation.z=-s*.45;
     oval(bow,0xffbd4b,0,0,.07,.083,.096,.068,true);
   }
-  // Gold edging and enamel clasp.
-  line(root,0xffcc7c,[[-.61,-.188,.423],[-.398,-.225,.638],[0,-.246,.709],[.41,-.261,.636],[.623,-.198,.434]],.012);
-  oval(root,0x48d2cb,.135,-.235,.778,.048,.048,.019,true);
   for(const s of [-1,1]){
     const tuft=tapered(.47);
     if(kind===0||kind===3){
@@ -369,6 +269,7 @@ export function createFriend(mount,initial){
     const light=new THREE.DirectionalLight(color,power);light.position.set(x,y,z);scene.add(light);
   }
   const renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true});
+  renderer.localClippingEnabled=true;
   const atlas=surfaceAtlas();
   const canvas=renderer.domElement;
   canvas.setAttribute('role','img');canvas.style.cssText='width:100%;height:100%;display:block';
@@ -378,7 +279,7 @@ export function createFriend(mount,initial){
   let accentAt=-Infinity,nextAccent=0,accentSide=0,width=1,teeth=0;
   function configure(value){
     if(disposed)throw Error('The character has been closed.');
-    if(typeof value!=='string'||!/^f1-([0-4][0-4][0-4][0-3][0-2]|5[0-4][0-4][0-3][0-2][0-3][0-2])$/.test(value))throw Error('Invalid 3D style.');
+    if(typeof value!=='string'||!/^f1-([0-4][0-4][0-4][0-3][0-2](?:-0[0-2])?|5[0-4][0-4][0-3][0-2][0-3][0-2](?:-[0-3][0-2])?)$/.test(value))throw Error('Invalid 3D style.');
     if(code===value)return;
     const next=build(scene,value,atlas);
     if(rig)release(rig.root);
@@ -388,7 +289,7 @@ export function createFriend(mount,initial){
   function resize(){
     const w=mount.clientWidth,h=mount.clientHeight;
     if(!w||!h)return;
-    const d=Math.min(devicePixelRatio||1,1.5,720/Math.max(w,h));
+    const d=Math.min(devicePixelRatio||1,1.5,1024/Math.max(w,h));
     renderer.setSize(Math.round(w*d),Math.round(h*d),false);
     const extent=Math.max(2.035,1.68*h/w);
     camera.top=extent;camera.bottom=-extent;camera.left=-extent*w/h;camera.right=-camera.left;
@@ -440,8 +341,9 @@ export function createFriend(mount,initial){
     joy=approach(joy,Number(happy));
     surprised=approach(surprised,Number(surprise));
     attention=approach(attention,Number(listening));
-    head.rotation.set(pitch,yaw,roll);
+    head.rotation.set(pitch,yaw+(human?.074:0),roll+(human?.025:0));
     root.position.y=-.34+.021*Math.sin(t*2.12);
+    if(human)rig.hem.constant=1.39-root.position.y;
     gesture=reduced?0:Math.max(0,gesture-dt*.79);
     const wave=Math.sin(Math.PI*gesture)**2;
 
@@ -449,9 +351,17 @@ export function createFriend(mount,initial){
       const s=i*2-1;
       const emphasis=i===accentSide?beat:0;
       if(!human)ears[i].rotation.z=-s*([.395,.51,.185,1.35,.31][kind]+.065*joy+(reduced?0:.036*Math.sin(t*1.87+i))+.22*wave);
-      eyes[i].scale.y=Math.max(.046,(1-blink)*(1-.18*joy+.1*surprised));
-      eyes[i].rotation.y=s*.27;
-      pupils[i].position.set(eyeX*(human?.024:.015),-eyeY*.01,0);
+      if(human){
+        const eye=eyes[i];
+        eye.lid.value=blink;
+        eye.joy.value=joy;
+        eye.surprise.value=surprised;
+        eye.gaze.value.set(.141*eyeX-s*.055,-eyeY*.105);
+      }else{
+        eyes[i].scale.y=Math.max(.046,(1-blink)*(1-.18*joy+.1*surprised));
+        eyes[i].rotation.y=s*.27;
+        pupils[i].position.set(eyeX*.015,-eyeY*.01,0);
+      }
       brows[i].position.y=(human?.57:.72)+.072*surprised+.041*joy+.035*nod+(i===1?.063*attention:0);
       brows[i].rotation.z=s*(.08-.25*joy-.12*emphasis);
       if(kind===3){
@@ -461,10 +371,10 @@ export function createFriend(mount,initial){
       if(human){
         const {shoulder,elbow,hand}=arms[i];
         const lift=i===1?wave:0;
-        shoulder.rotation.z=s*(.12+.92*lift+.11*emphasis);
+        shoulder.rotation.z=s*(-.039+.896*lift+.034*emphasis);
         elbow.rotation.order='ZXY';
-        elbow.rotation.z=s*(1.51-2.62*lift-.39*emphasis);
-        elbow.rotation.x=.795-.425*lift-.18*emphasis;
+        elbow.rotation.z=s*(-3.10+1.95*lift+.142*emphasis);
+        elbow.rotation.x=.219+.245*lift+.1*emphasis;
         hand.rotation.z=s*(lift*.37*Math.sin(gesture*18)-.14*(1-lift));
         continue;
       }

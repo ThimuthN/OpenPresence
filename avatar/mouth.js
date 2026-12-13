@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // Keep the lips, teeth and tongue on one curved surface. Each strip shares
 // both corners so a consonant closes the lips without swapping meshes.
-export function createMouth(head, human, lip = 0x4e2633) {
+export function createMouth(head, human, lip = 0x4e2633, depth) {
   const segments = 24;
   const colors = [lip, 0xffe6d9, 0x451826, 0xef787d, lip];
   const geometry = new THREE.BufferGeometry();
@@ -33,12 +33,12 @@ export function createMouth(head, human, lip = 0x4e2633) {
     const lift = (.057 + joy * .028) * (1 - open * .78);
     for (let j = 0; j <= segments; j++) {
       const u = 2 * j / segments - 1;
-      const x = u * (human ? .195 : .16) * width * (1 + .17 * joy);
+      const x = u * (human ? .205 : .16) * width * (1 + .17 * joy);
       const taper = (1 - u * u) ** .66;
       const seam = (human ? -.188 : -.081) + lift * u * u;
-      const edge = (human ? .017 : .012) * taper;
+      const edge = (human ? .023 : .012) * taper;
       rows[1] = seam + (.004 + .29 * aperture) * taper;
-      rows[0] = rows[1] + edge;
+      rows[0] = rows[1] + edge * (human ? .87 + .28 * Math.sin(5 * Math.abs(u)) : 1);
       rows[4] = seam - (.004 + .71 * aperture) * taper;
       rows[5] = rows[4] - edge;
       rows[2] = rows[1] - (human ? Math.min(.032, aperture * (.34 + teeth * .5)) * taper : 0);
@@ -47,7 +47,7 @@ export function createMouth(head, human, lip = 0x4e2633) {
         const index = 2 * (band * (segments + 1) + j);
         for (let side = 0; side < 2; side++) {
           const y = rows[band + side];
-          const z = human ? .648 + .49 * (y + .17) - .87 * x * x
+          const z = human ? depth(x,y) + .009
                           : .936 + .16 * (y + .08) - .55 * x * x;
           position.setXYZ(index + side, x, y, z);
         }

@@ -1,12 +1,12 @@
 # Product acceptance roadmap
 
-## 0.27 release hold
+## 0.28 release hold
 
 1. Measure time to the first audible word across machines, repeated turns, cold loads and interruption. Evaluate a resident local engine with bounded lifetime and explicit unloading. Reopening the model each turn costs time.
 2. Compare natural answers and pronunciations in blind listening sessions. Track wrong perspectives, invented details, spelling fallback and unsupported languages. Verify phoneme timing separately from volume.
 3. Validate a redistributable recognition stack and collect notices, then test physical headphones, speakers, echo, room noise and a hardware microphone. Preserve local stop and the option to disable the mic.
 4. Extend the visual quality bar beyond Ink. Commission or clear original rigged human and mythical characters with facial blend shapes, hand animation and documented redistribution rights.
-5. Verify a live call with consenting participants, visible identity, approval, revocation and leave controls. Complete clean-machine testing, accessibility checks, installer signing and independent security review.
+5. Validate direct calls between two physical computers. Verify each external provider in a live call with consenting participants, visible identity, approval, revocation and leave controls. Complete clean-machine testing, accessibility checks, installer signing and independent security review.
 
 
 The original master specification is the minimum target. OpenPresence remains a developer preview. See ACCEPTANCE.md for evidence and the exact release gates, not percentage-complete estimates.

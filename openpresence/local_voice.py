@@ -133,6 +133,47 @@ def _plural(base):
     return base + ('s' if base[-1] in 'ptkfθ' else 'z')
 
 
+# A limited phonetic fallback for unfamiliar capitalized names. Prefer the
+# accent's dictionary. Keep acronyms, codes and ambiguous punctuation spelled.
+_NAME_UNITS = {
+    'ch': 'ʧ', 'sh': 'ʃ', 'ph': 'f', 'th': 'θ', 'kh': 'k', 'gh': 'ɡ',
+    'ng': 'ŋ', 'qu': 'kw', 'ck': 'k', 'zh': 'ʒ', 'dh': 'd',
+    'ee': 'i', 'oo': 'u', 'ie': 'i', 'ai': 'aɪ', 'ay': 'eɪ', 'au': 'ɔ',
+    'ou': 'u', 'oa': 'oʊ', 'ei': 'eɪ',
+    'a': 'ɑ', 'e': 'ɛ', 'i': 'i', 'o': 'oʊ', 'u': 'u',
+    'b': 'b', 'c': 'k', 'd': 'd', 'f': 'f', 'g': 'ɡ', 'h': 'h', 'j': 'ʤ',
+    'k': 'k', 'l': 'l', 'm': 'm', 'n': 'n', 'p': 'p', 'q': 'k', 'r': 'ɹ',
+    's': 's', 't': 't', 'v': 'v', 'w': 'w', 'x': 'ks', 'y': 'j', 'z': 'z',
+}
+
+
+def _name_phones(word):
+    if not re.fullmatch(r"[A-Z][a-z]{2,27}", word):
+        return ''
+    rest = word.lower()
+    if not re.search('[aeiou]', rest) or re.search('[^aeiouy]{5}', rest):
+        return ''
+    stressed = False
+    result = ''
+    while rest:
+        unit = rest[:2] if rest[:2] in _NAME_UNITS else rest[0]
+        phones = _NAME_UNITS[unit]
+        if rest == 'a' and stressed:
+            phones = 'ə'
+        elif rest == 'y':
+            phones = 'i'
+        elif rest.startswith('c') and rest[1:2] in ('e','i','y'):
+            phones = 's'
+        elif unit[0] in 'aeiou' and not stressed:
+            phones = 'ˈ' + phones
+            stressed = True
+        result += phones
+        rest = rest[len(unit):]
+        if len(unit) == 1 and unit not in 'aeiou' and rest.startswith(unit):
+            rest = rest[1:]
+    return result
+
+
 def _pronounce(word, entries):
     lower = word.lower()
     if lower == 'the':
@@ -164,8 +205,9 @@ def _pronounce(word, entries):
             if ending == 'ing':
                 return base + 'ɪŋ'
             return base + ('ɪd' if base[-1] in 'td' else 't' if base[-1] in 'pkfsʃʧθ' else 'd')
-    # Spell unknown names and initialisms instead of passing untrusted
-    # graphemes through as if they were phonemes.
+    guessed = _name_phones(word.removesuffix("'s"))
+    if guessed:
+        return _plural(guessed) if word.endswith("'s") else guessed
     return ' '.join(entries[c] for c in word.upper() if c.isalpha())
 
 

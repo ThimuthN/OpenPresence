@@ -7,12 +7,12 @@ const labels={idle:'At rest',thinking:'Thinking',speaking:'Speaking',recording:'
 let latest=null,last=0,selected=null,avatar=null,revision=0,channel=null;
 async function choose(name){
   selected=name;$('stage').dataset.character=name;const run=++revision;avatar?.dispose();avatar=null;$('character').removeAttribute('hidden');$('character').innerHTML=characters.resolve(name);
-  if(name==='ink'||name.startsWith('f1-')){
+  if(name==='ink'||name.startsWith('ink-')||name.startsWith('f1-')){
     $('character').innerHTML=characters.miso;
     try{
       const mod=await import('/assets/vendor/vrm.js');
       if(run!==revision)return;
-      avatar=name==='ink'?mod.createInk($('avatarMount')):mod.createFriend($('avatarMount'),name);
+      avatar=name.startsWith('ink')?mod.createInk($('avatarMount'),name):mod.createFriend($('avatarMount'),name);
       $('character').setAttribute('hidden','');
     }catch{if(run===revision)$('presenceState').textContent='3D unavailable. Showing Miso.'}
   }

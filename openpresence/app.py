@@ -441,12 +441,13 @@ app.mount('/assets', StaticFiles(directory=ROOT / 'web'), name='assets')
 
 # Meeting control is intentionally separate from general tool access and speech.
 from .meetings import MeetingSession
+from . import partner_answer
 meeting = MeetingSession()
 
 class MeetingJoin(BaseModel):
     url: str = Field(min_length=1,max_length=4000)
     name: str = Field(default='Nova',min_length=1,max_length=60)
-    consent: bool = False
+    consent: bool = Field(default=False, strict=True)
     passcode: str | None = Field(default=None,max_length=128)
 
 @app.get('/api/meetings/status', dependencies=[Depends(authorized)])
@@ -540,6 +541,11 @@ async def meeting_chat(data: Speech):
     try:return await meeting.command('chat',data.text)
     except (ValueError,RuntimeError) as e:raise HTTPException(409,str(e)) from None
     except TimeoutError:raise HTTPException(504,'Meeting chat command timed out.') from None
+
+@app.post('/api/meetings/partner-answer', dependencies=[Depends(authorized)])
+async def meeting_partner_answer(data: partner_answer.PartnerAnswer):
+    return await partner_answer.draft(data, meeting, stream_answer)
+
 
 class MeetingDraft(Chat):
     question: str = Field(min_length=1,max_length=2000)

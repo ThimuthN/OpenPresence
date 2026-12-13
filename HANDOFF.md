@@ -1,4 +1,15 @@
-# OpenPresence 0.27.0 developer handoff
+# OpenPresence 0.28.0 developer handoff
+
+Based on `bdfcc73`. Start with [direct calls](docs/DIRECT_CALLS.md). Test both the ordinary build and a separately staged Windows Studio build. See [benchmarks](BENCHMARKS.md) and [acceptance gates](ACCEPTANCE.md) before making distribution claims.
+
+- The host and guest negotiate WebRTC using short-lived codes. Keep those codes private. The offline guest runs without the host token. The host initiates the invitation and the guest must approve before the AI appears. The model sees submitted questions, selected facts and a limited set of tone choices. No open microphone goes to the model. Every answer needs host approval. Removing the AI invalidates pending work and clears the room's draft and context.
+- The separate external meeting path still requires a configured connector and consent. Keep the visible AI identity and manual speech approval. No provider call was made for this change.
+- **Change look** previews 15 choices. The original vector options remain available without WebGL. Wardrobe changes on Ink and the customizable 3D avatars travel with the selected character. The optional call outfit is a per-profile browser preference. Keep the saved everyday appearance intact. The new character designs are stylized.
+- Recheck startup, camera streaming, two-way removal, interruption and microphone cleanup before distribution. Run the three direct browser scripts listed in the guide and the renderer workflow. `OP_MEETING_PACKAGE` switches the direct room test to the private Windows executable and requires a real local answer and guest audio.
+
+The Studio QA directory includes files under redistribution review. Keep the signing, codec and vendor notices, security review, deliberate multi-device trials and real microphone tests open. Never commit model files, personal databases or raw call invitations.
+
+## 0.27.0 history
 
 Started at `7a81c1f`. The [implementation](https://github.com/ThimuthN/OpenPresence/commit/8c9cba0573dacca72fedc1c99597cc7921982f6e) passed [Windows installer and portable](https://github.com/ThimuthN/OpenPresence/actions/runs/49141152573), [renderer](https://github.com/ThimuthN/OpenPresence/actions/runs/49141152565) and [neural runtime](https://github.com/ThimuthN/OpenPresence/actions/runs/49141152563) checks. Linux caught a stale module import in the browser fixtures after adding the hands-free stop command. [The test-only fix](https://github.com/ThimuthN/OpenPresence/commit/ac30c321e76504dcfd7ffea1e30be023cd3e49dc) passed [Linux and Windows regression](https://github.com/ThimuthN/OpenPresence/actions/runs/49141626265).
 

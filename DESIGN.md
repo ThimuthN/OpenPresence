@@ -6,6 +6,12 @@ OpenPresence is a companion, not a monitoring dashboard. The primary job is to s
 
 Open on one expressive character and a plain question. Keep the controls for speech, interruption and starting a task near the conversation. Use local Newsreader for the greeting and wordmark, DM Sans for controls, warm paper and ink in daylight, and respect the saved theme. Show only capabilities present in this installation. Verify existing profiles as well as first run. Film real conversations and identify shortened waits.
 
+## Calls and appearance
+
+Keep the agent's identity separate from its wardrobe. A saved outfit applies to everyday use. Offer a separate per-profile outfit for direct calls. Show the actual rig in the preview and keep the active character untouched until save succeeds.
+
+A direct call starts with the two people. The host invites the AI by name. Make the guest's decision visible before showing the character. Keep the host's context and draft off the guest's screen. Label the speaking character as AI and keep removal and leave controls accessible.
+
 ## Visual rules
 - Neutral deep slate in dark mode; soft near-white in light mode. A configurable character accent is used for selection, mouth/eyes and purposeful focus, not indiscriminately for body text.
 - On desktop the top bar holds navigation, the character sits beside the composer, and the library pairs import with browsing. On small screens the layout stacks and navigation remains visible.

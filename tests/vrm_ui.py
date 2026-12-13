@@ -86,6 +86,31 @@ with sync_playwright() as p:
     assert before==after and before!=moving,(before,moving,after)
     assert len(fingerprints)==7
     assert page.evaluate("""()=>{try{friend.configure('f1-<svg>');return false}catch{return true}}""")
+    # Palette variations with the same short haircut must retain each face family.
+    result=page.evaluate("""()=>{
+      const heads=['00010','11211','22422','33110','42200','5201010','5130002','5331002','5122001'];
+      const styles=new Set();
+      let count=0
+      for(const code of heads){
+        for(const style of code.startsWith('5')?[0,1,2,3]:[0]){
+          for(const look of [0,1,2]){
+            friend.configure('f1-'+code+'-'+style+look)
+            friend.update('idle',0,true)
+            const {nonzero,hash}=capture()
+            if(nonzero<5000)throw Error('Empty '+code)
+            styles.add(hash)
+            count++
+          }
+        }
+      }
+      for(const invalid of ['f1-00010-11','f1-5331002-40','f1-5130002-13','f1-5130002-00-10']){
+        let denied=false
+        try{friend.configure(invalid)}catch{denied=true}
+        if(!denied)throw Error('Accepted invalid '+invalid)
+      }
+      return {unique:styles.size,count}
+    }""")
+    assert result['count']==result['unique'],result
     page.evaluate('friend.dispose()')
     assert page.locator('canvas').count()==0
     # Failure must not leave a new GPU canvas mounted or trigger a network fetch.

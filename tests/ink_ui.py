@@ -62,6 +62,17 @@ def run(d3d11=False):
           mount.style.width='272px';
           await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
           const resized=canvas.width;
+          const outfits=['ink','ink-01','ink-02','ink-00'].map(code=>{
+            ink.configure(code);
+            ink.update('idle',0,true);
+            const pixels=new Uint8Array(canvas.width*canvas.height*4);
+            gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+            return pixels.reduce((hash,x)=>Math.imul(hash^x,16777619)>>>0,2166136261);
+          });
+          if(new Set(outfits).size!==3 || outfits[0]!==outfits[3])throw Error('Incorrect Ink outfit');
+          let invalid=false;
+          try{ink.configure('ink-10')}catch{invalid=true}
+          if(!invalid)throw Error('Accepted an invalid Ink outfit');
           ink.dispose();
           ink.dispose();
           return {renderer,visible,border,rest,gaze,poses,listening,happy,interrupted,mouth,resized};

@@ -57,6 +57,18 @@ def test_conversational_normalization_and_inflections():
     assert local_voice._pronounce('running', entries) == 'ɹʌnɪŋ'
 
 
+def test_english_voice_attempts_unfamiliar_names_but_preserves_dictionary_and_initialisms():
+    entries = {'A':'eɪ', 'I':'aɪ', 'Lina':'lˈinə'}
+    assert local_voice._pronounce('Priya',entries) == 'pɹˈijə'
+    assert local_voice._pronounce('Miya',entries) == 'mˈijə'
+    assert local_voice._pronounce("Riya's",entries) == 'ɹˈijəz'
+    assert local_voice._pronounce('Shafi',entries) == 'ʃˈɑfi'
+    assert local_voice._pronounce('Lina',entries) == entries['Lina']
+    assert local_voice._pronounce('AI',entries) == 'eɪ aɪ'
+    assert local_voice._name_phones('A'*60) == ''
+    assert local_voice._name_phones('TTS') == ''
+
+
 def test_bounded_segments_keep_word_order():
     chunks = list(local_voice._segments('dog cat. ' * 250, {'dog': 'dɔɡ', 'cat': 'kæt'}))
     assert all(0 < len(chunk) <= 240 for chunk in chunks)
@@ -80,6 +92,8 @@ def test_offline_studio_voices(monkeypatch):
     monkeypatch.setattr(socket, 'create_connection', lambda *a, **k: pytest.fail('Network access'))
     assert local_voice.available()
     assert local_voice.warmup()
+    _, vocab = local_voice._engine(local_voice._root())
+    assert set(''.join(local_voice._NAME_UNITS.values())) <= vocab.keys()
     voices = set()
     for name in local_voice.VOICES:
         audio, poses = voice.synthesize_timed('Your meeting starts in ten minutes.', 165, 'studio', name)

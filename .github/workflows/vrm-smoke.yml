@@ -12,6 +12,8 @@ on:
       - 'tests/vrm_ui.py'
       - 'tests/friend_ui.py'
       - 'tests/ink_ui.py'
+      - 'tests/avatar_chooser_ui.py'
+      - 'web/avatar-chooser.*'
       - 'web/characters/**'
 permissions:
   contents: read
@@ -48,6 +50,8 @@ jobs:
         run: PYTHONPATH=. python tests/friend_ui.py
       - name: Verify the Ink renderer
         run: PYTHONPATH=. python tests/ink_ui.py
+      - name: Verify avatar previews and wardrobe changes
+        run: PYTHONPATH=. python tests/avatar_chooser_ui.py
       - uses: actions/upload-artifact@v4
         with:
           name: OpenPresence-VRM-renderer-evidence

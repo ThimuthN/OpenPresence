@@ -48,3 +48,6 @@ jobs:
           python tests/delegation_ui.py
           python tests/presence_ui.py
           python tests/camera_ui.py
+          python tests/direct_peer_ui.py
+          python tests/direct_room_races.py
+          python tests/direct_room_ui.py

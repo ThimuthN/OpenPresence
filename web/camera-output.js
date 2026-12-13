@@ -8,16 +8,17 @@ export class CameraRenderer {
     if(!this.ctx)throw Error('Avatar camera rendering is unavailable.');
     this.mount=null;this.aster=null;this.closed=false;
   }
-  async ensure3D(name){
+  async ensure3D(name,highResolution){
     if(this.aster&&this.model===name)return;
     if(this.aster){this.aster.dispose();this.mount.remove();this.aster=null}
     this.model=name;
-    const mount=document.createElement('div');mount.style.cssText='position:fixed;left:-10000px;top:0;width:420px;height:320px;pointer-events:none';mount.setAttribute('aria-hidden','true');document.body.append(mount);this.mount=mount;
+    const mount=document.createElement('div');mount.style.cssText='position:fixed;left:-10000px;top:0;width:420px;height:320px;pointer-events:none';if(highResolution){mount.style.width='714px';mount.style.height='544px';}
+    mount.setAttribute('aria-hidden','true');document.body.append(mount);this.mount=mount;
     try{
-      if(name==='ink'||name.startsWith('f1-')){
+      if(name==='ink'||name.startsWith('ink-')||name.startsWith('f1-')){
         const mod=await import('/assets/vendor/vrm.js');
         if(this.closed)throw Error('Camera closed.');
-        this.aster=name==='ink'?mod.createInk(mount):mod.createFriend(mount,name);
+        this.aster=name.startsWith('ink')?mod.createInk(mount,name):mod.createFriend(mount,name);
         return;
       }
       const r=await fetch('/assets/characters/aster.vrm');if(!r.ok)throw Error('Bundled Aster asset unavailable.');
@@ -44,12 +45,12 @@ export class CameraRenderer {
       const img=new Image();await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error('Could not draw the bundled character.'));img.src=url;});return img;
     }finally{URL.revokeObjectURL(url);}
   }
-  async render(frame){
+  async render(frame,readPixels=true){
     if(this.closed)throw Error('Camera closed.');
     const {ctx,canvas}=this,w=canvas.width,h=canvas.height;
     let image,draw;
-    if(frame.character==='aster'||frame.character==='ink'||frame.character.startsWith('f1-')){
-      await this.ensure3D(frame.character);this.aster.update(frame.state,frame.mouth,frame.reduced,"neutral",frame.pose);
+    if(frame.character==='aster'||frame.character==='ink'||frame.character.startsWith('ink-')||frame.character.startsWith('f1-')){
+      await this.ensure3D(frame.character,!readPixels);this.aster.update(frame.state,frame.mouth,frame.reduced,"neutral",frame.pose);
       const source=this.mount.querySelector('canvas');if(!source?.width||!source?.height)throw Error('3D camera renderer is not ready.');
       image=source;draw=[(w-420)/2,0,420,320];
     }else{
@@ -58,6 +59,14 @@ export class CameraRenderer {
     }
     if(this.closed)throw Error('Camera closed.');
     // Paint synchronously only after the new asset is ready; never expose a blank in-progress frame.
+    if(!readPixels){
+      // Direct calls label the AI in the call layout and never need RGB readback.
+      ctx.fillStyle='#eae9e0';ctx.fillRect(0,0,w,h);
+      const ratio=this.aster?420/320:310/301;
+      const size=this.aster?h:h*.89;
+      ctx.drawImage(image,(w-size*ratio)/2,0,size*ratio,size);
+      return;
+    }
     ctx.fillStyle='#182629';ctx.fillRect(0,0,w,h);
     const glow=ctx.createRadialGradient(w*.5,h*.43,15,w*.5,h*.43,w*.43);glow.addColorStop(0,'#35494a');glow.addColorStop(1,'#182629');ctx.fillStyle=glow;ctx.fillRect(0,0,w,h);
     ctx.drawImage(image,...draw);

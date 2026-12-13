@@ -4,7 +4,7 @@ import {characters} from './characters.js';
 import {loadAster} from './aster.js';
 import {SpeechQueue} from './speech-segments.js';
 import {VoiceTurn,SpeechInterrupt,isVoiceStop} from './voice-turn.js';
-import {presentationFrame,parseVisemes,visemeAt,mouthPath} from './presentation-channel.js';
+import {presentationFrame,parseVisemes,visemeAt,mouthPath,wardrobe,dressCharacter} from './presentation-channel.js';
 const $=id=>document.getElementById(id);
 const fields=['name','personality','accent','reduceMotion','provider','endpoint','model','speak','speechRate','voiceProvider','neuralVoice','knowledgeMode'];
 let config={}, hadLegacyConfig=false;try{const raw=localStorage.getItem('op.config');hadLegacyConfig=!!raw;config=JSON.parse(raw||'{}')}catch{}
@@ -218,7 +218,7 @@ function microphoneActive(){return handsFree||['requesting','recording','transcr
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&microphoneActive())stop()});
 window.addEventListener('pagehide',()=>{if(state!=='idle'||handsFree)stop()});
 for(const b of document.querySelectorAll('[data-page]'))b.addEventListener('click',()=>{if(microphoneActive()&&b.dataset.page!=='companion')stop()});
-document.addEventListener('keydown',e=>{if(e.defaultPrevented||e.isComposing)return;if(e.key==='Escape'&&(state!=='idle'||handsFree)){e.preventDefault();stop();return;}
+document.addEventListener('keydown',e=>{if(e.defaultPrevented||e.isComposing||$('directRoom')?.open)return;if(e.key==='Escape'&&(state!=='idle'||handsFree)){e.preventDefault();stop();return;}
   if(!e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.repeat)return;
   // App-local shortcuts only; no microphone or external actions on a key press.
   const key=e.key.toLowerCase();if(key==='m'){e.preventDefault();document.querySelector('[data-page=companion]').click();$('prompt').focus();}
@@ -343,7 +343,9 @@ window.addEventListener('pagehide',()=>void stopAvatarCamera());
 const friendOptions=[...$('friendOptions').querySelectorAll('select')];
 function applyFriend(){
   const human=friendOptions[0].value==='5';
-  chooseCharacter('f1-'+friendOptions.slice(0,human?7:5).map(option=>option.value).join(''));
+  const base='f1-'+friendOptions.slice(0,human?7:5).map(option=>option.value).join('');
+  const existing=wardrobe(config.character);
+  chooseCharacter(existing?dressCharacter(base,existing.outfit,existing.style):base);
 }
 $('makeFriend').addEventListener('click',applyFriend);
 $('hearFriend').addEventListener('click',previewVoice);
@@ -376,7 +378,7 @@ async function selectFriend(name){
   }
   friendOptions.forEach((option,i)=>{
     option.parentElement.hidden=i===0||(i>=5&&!human);
-    if(name[i+3]!==undefined)option.value=name[i+3];
+    if(i<5||human)option.value=name[i+3];
   });
   friendOptions[1].parentElement.firstChild.textContent=human?'Skin tone':'Coat';
   const colors=human?['Porcelain','Honey','Amber','Chestnut','Espresso']:['Cinnamon','Cocoa','Vanilla','Storm','Blossom'];
@@ -417,16 +419,16 @@ function applyPortrait(){
 $('makePortrait').addEventListener('click',applyPortrait);
 for(const option of portraitOptions)option.addEventListener('change',applyPortrait);
 let inkRenderer=null;
-async function selectInk(){
+async function selectInk(name='ink'){
   const revision=++avatarEpoch;
   importedAvatar=false;
   showPortraitControls(false);
-  $('stage').dataset.character=config.character='ink';
+  $('stage').dataset.character=config.character=name;
   $('vrmFile').value='';
   $('asterAvatar').setAttribute('aria-pressed','false');
   for(const b of document.querySelectorAll('[data-avatar]'))b.setAttribute('aria-pressed',String(b.dataset.avatar==='ink'));
   save();
-  if(vrm&&vrm===inkRenderer)return;
+  if(vrm&&vrm===inkRenderer){vrm.configure(name);return;}
   vrm?.dispose();
   inkRenderer=vrm=null;
   $('character').setAttribute('hidden','');
@@ -435,7 +437,7 @@ async function selectInk(){
   try{
     const mod=await import('/assets/vendor/vrm.js');
     if(revision!==avatarEpoch)return;
-    inkRenderer=vrm=mod.createInk($('avatarMount'));
+    inkRenderer=vrm=mod.createInk($('avatarMount'),name);
     $('vrmStatus').textContent='Ink is ready.';
   }catch{
     if(revision!==avatarEpoch)return;
@@ -447,16 +449,51 @@ async function selectInk(){
   }
 }
 function chooseCharacter(name){
-  if(name==='ink'){selectInk();return}
+  if(name==='ink'||name.startsWith('ink-'))return selectInk(name);
   if(inkRenderer){if(vrm===inkRenderer){vrm.dispose();vrm=null;}inkRenderer=null;}
-  if(name==='aster'){selectAster();return}
-  if(name.startsWith('f1-')){selectFriend(name);return}
+  if(name==='aster')return selectAster();
+  if(name.startsWith('f1-'))return selectFriend(name);
   const human=name.startsWith('p1-');
   showPortraitControls(human);
   if(human)portraitOptions.forEach((option,index)=>option.value=name[index+3]);
   avatarEpoch++;importedAvatar=false;$('asterAvatar').setAttribute('aria-pressed','false');vrm?.dispose();vrm=null;$('character').removeAttribute('hidden');$('character').innerHTML=characters.resolve(name);$('stage').dataset.character=name;config.character=name;$('vrmFile').value='';$('vrmStatus').textContent='Bundled character active.';for(const b of document.querySelectorAll('[data-avatar]'))b.setAttribute('aria-pressed',String(b.dataset.avatar===name));save()}
 for(const b of document.querySelectorAll('[data-avatar]'))b.addEventListener('click',()=>chooseCharacter(b.dataset.avatar));
 $('resetAvatar').addEventListener('click',()=>chooseCharacter(config.character||'nova'));chooseCharacter(presentationFrame({character:config.character}).character);
+// Draft previews live in the dialog. Only an acknowledged profile update
+// changes the assistant used by Companion, Character view and the camera.
+let avatarChooser;
+async function openAvatarChooser(){
+  const triggers=[$('openAvatarChooser'),$('studioAvatarChooser')];
+  if(triggers.some(b=>b.disabled)||$('avatarChooser').open)return;
+  try{
+    const {setupAvatarChooser}=await import('./avatar-chooser.js');
+    avatarChooser??=setupAvatarChooser({
+      reduced:()=>motionPreference.matches||$('reduceMotion').checked,
+      onSave:saveAvatarChoice
+    });
+    if(!$('avatarChooser').open)avatarChooser.open(activeAgent,config.character,importedAvatar);
+  }catch{error('Could not open the character chooser. Reload and try again.')}
+}
+for(const id of ['openAvatarChooser','studioAvatarChooser'])$(id).addEventListener('click',openAvatarChooser);
+
+async function saveAvatarChoice(agent,avatar){
+  if(!token||profileBusy||documentBusy||memoryBusy||privacyBusy||agent!==activeAgent)
+    throw Error('The profile is busy. Close the chooser and try again.');
+  if(!canChangeModel())throw Error('Finish the conversation, meeting or model setup before saving.');
+  profileBusy=true;
+  try{
+    // The profile endpoint takes the entire identity. Use the latest saved
+    // values so a look change does not commit pending edits in Studio.
+    const stored=(await libraryRequest('')).find(p=>p.id===agent);
+    if(!stored||agent!==activeAgent)throw Error('Profile changed. Reopen the chooser.');
+    const {name,personality,accent}=stored;
+    const saved=await libraryRequest('/'+agent,'PUT',{name,personality,accent,avatar});
+    profiles=profiles.map(p=>p.id===agent?saved:p);
+    if(agent!==activeAgent)return;
+    await chooseCharacter(saved.avatar);
+    profileMessage('Character saved. Other profile edits stay in Studio.');
+  }finally{profileBusy=false}
+}
 // Prevent the first profile response from overwriting a portrait edited during startup.
 $('chooseInk').disabled=$('makePortrait').disabled=$('makeFriend').disabled=true;
 for(const option of [...portraitOptions,...friendOptions])option.disabled=true;
@@ -489,6 +526,7 @@ init().then(()=>{
   refreshMeeting();
   meetingPoll=setInterval(refreshMeeting,2500);
   profileReady.finally(()=>{
+    $('openAvatarChooser').disabled=$('studioAvatarChooser').disabled=false;
     $('chooseInk').disabled=$('makePortrait').disabled=$('makeFriend').disabled=false;
     for(const option of [...portraitOptions,...friendOptions])option.disabled=false;
   });
@@ -510,14 +548,14 @@ async function pollAssist(){if(!$('meetingAssist').checked||assistBusy||meetingB
 
 async function requestMeeting(path,method='GET',body){const r=await fetch('/api/meetings/'+path,{method,headers:headers(),...(body?{body:JSON.stringify(body)}:{})});const data=await r.json();if(!r.ok)throw Error(typeof data.detail==='string'?data.detail:'Meeting request failed.');return data}
 function meetingError(message){$('meetingError').textContent=message||'';$('meetingError').hidden=!message}
-function meetingControls(){const active=['connected','speaking'].includes(meetingState)&&$('meetingConsent').checked;for(const id of ['meetingUrl','meetingPasscode'])$(id).disabled=!['idle','error'].includes(meetingState)||meetingBusy;$('meetingPreflight').disabled=!token||meetingBusy||leaveUnconfirmed||!['idle','error'].includes(meetingState);$('joinMeeting').disabled=benchmarkBusy||modelPullController!==null||meetingBusy||leaveUnconfirmed||!token||!['idle','error'].includes(meetingState)||!$('meetingConsent').checked||!$('meetingUrl').value.trim();$('leaveMeeting').disabled=!token||['idle','error'].includes(meetingState);for(const id of ['draftMeeting','speakMeeting','readTranscript','readParticipants','muteMeeting','sendMeetingChat'])$(id).disabled=!active||meetingBusy;$('speakMeeting').disabled=!active||meetingBusy||meetingMuted;$('generateBrief').disabled=!active||meetingState!=='connected'||meetingBusy;$('downloadBrief').disabled=!active||$('briefResult').hidden||!$('briefText').value.trim();$('meetingAssist').disabled=!active;$('liveTranscript').disabled=!active;$('downloadTranscript').disabled=!active||!transcriptExcerpt;$('delegatePair').disabled=!active||meetingState!=='connected'||delegateBusy;$('delegateRevoke').disabled=!active||delegateBusy||!delegatePaired;$('muteMeeting').setAttribute('aria-pressed',String(meetingMuted));$('muteMeeting').textContent=meetingMuted?'Unmute agent':'Mute agent';}
+function meetingControls(){const active=['connected','speaking'].includes(meetingState)&&$('meetingConsent').checked;for(const id of ['meetingUrl','meetingPasscode'])$(id).disabled=!['idle','error'].includes(meetingState)||meetingBusy;$('meetingPreflight').disabled=!token||meetingBusy||leaveUnconfirmed||!['idle','error'].includes(meetingState);$('joinMeeting').disabled=benchmarkBusy||modelPullController!==null||meetingBusy||leaveUnconfirmed||!token||!['idle','error'].includes(meetingState)||!$('meetingConsent').checked||!$('meetingUrl').value.trim();$('leaveMeeting').disabled=!token||['idle','error'].includes(meetingState);for(const id of ['partnerDraft','draftMeeting','speakMeeting','readTranscript','readParticipants','muteMeeting','sendMeetingChat'])$(id).disabled=!active||meetingBusy;$('speakMeeting').disabled=!active||meetingBusy||meetingMuted;$('generateBrief').disabled=!active||meetingState!=='connected'||meetingBusy;$('downloadBrief').disabled=!active||$('briefResult').hidden||!$('briefText').value.trim();$('meetingAssist').disabled=!active;$('liveTranscript').disabled=!active;$('downloadTranscript').disabled=!active||!transcriptExcerpt;$('delegatePair').disabled=!active||meetingState!=='connected'||delegateBusy;$('delegateRevoke').disabled=!active||delegateBusy||!delegatePaired;$('muteMeeting').setAttribute('aria-pressed',String(meetingMuted));$('muteMeeting').textContent=meetingMuted?'Unmute agent':'Mute agent';}
 async function refreshMeeting(){if(!token)return;const revision=++meetingRefresh, run=meetingEpoch;try{const m=await requestMeeting('status');if(revision!==meetingRefresh||run!==meetingEpoch)return;if(['idle','error'].includes(m.state)&&meetingState!==m.state){
   $('meetingConsent').checked=false;
   if(!['idle','error'].includes(meetingState)){
     clearBrief();resetAssist();$('meetingReply').value='';$('meetingSources').textContent='';
     $('meetingActionStatus').textContent='';$('meetingPasscode').value='';
   }
-}meetingState=m.state;meetingMuted=!!m.muted;leaveUnconfirmed=!!m.leave_unconfirmed;$('meetingStatus').textContent=m.error||`${m.client_mode==='builtin-http'?'Built-in meeting client':m.client_installed?'Meeting client ready':'Meeting client unavailable'} · ${m.provider?m.provider+' · ':''}${m.state==='connected'?'engine reports joined':m.state}`;meetingControls();if(m.state==='connected'){void pollTranscript();if(!transcriptBusy)void pollAssist();}if(['connected','speaking'].includes(m.state))void refreshDelegation();else{clearDelegationView();if(['idle','error'].includes(m.state))clearTranscript();}}catch(e){meetingError(e.message)}}
+}if(meetingState!==m.state&&['idle','error'].includes(m.state))$('partnerFacts').value='';meetingState=m.state;meetingMuted=!!m.muted;leaveUnconfirmed=!!m.leave_unconfirmed;$('meetingStatus').textContent=m.error||`${m.client_mode==='builtin-http'?'Built-in meeting client':m.client_installed?'Meeting client ready':'Meeting client unavailable'} · ${m.provider?m.provider+' · ':''}${m.state==='connected'?'engine reports joined':m.state}`;meetingControls();if(m.state==='connected'){void pollTranscript();if(!transcriptBusy)void pollAssist();}if(['connected','speaking'].includes(m.state))void refreshDelegation();else{clearDelegationView();if(['idle','error'].includes(m.state))clearTranscript();}}catch(e){meetingError(e.message)}}
 async function meetingAction(fn){if(meetingBusy||privacyBusy)return;const run=meetingEpoch;meetingBusy=true;meetingControls();meetingError('');try{await fn(()=>run===meetingEpoch)}catch(e){if(run===meetingEpoch)meetingError(e.message)}finally{meetingBusy=false;await refreshMeeting();meetingControls()}}
 $('meetingUrl').addEventListener('input',()=>{$('meetingConsent').checked=false;meetingControls()});
 $('meetingConsent').addEventListener('change',()=>{
@@ -525,7 +563,7 @@ $('meetingConsent').addEventListener('change',()=>{
   if(!$('meetingConsent').checked&&!['idle','error'].includes(meetingState))void leaveMeeting();
 });
 $('joinMeeting').addEventListener('click',()=>meetingAction(async current=>{if(benchmarkBusy||modelPullController)throw Error('Finish the local model test or download first.');if(state!=='idle'||handsFree)stop();meetingState='connecting';meetingControls();meetingJoinPending=requestMeeting('join','POST',{url:$('meetingUrl').value.trim(),name:$('name').value||'Nova',consent:$('meetingConsent').checked,passcode:$('meetingPasscode').value||null});try{await meetingJoinPending}finally{meetingJoinPending=null}if(!current())return;resetAssist();$('meetingPasscode').value='';$('meetingActionStatus').textContent='';$('meetingReply').value='';$('meetingSources').textContent='';clearTranscript();clearDelegationView()}));
-async function leaveMeeting(){meetingEpoch++;clearBrief();resetAssist();$('meetingConsent').checked=false;meetingState='disconnecting';meetingControls();try{if(meetingJoinPending)await meetingJoinPending.catch(()=>{});await requestMeeting('leave','POST');clearTranscript();$('meetingReply').value='';$('meetingSources').textContent='';$('meetingActionStatus').textContent='';$('meetingPasscode').value='';clearDelegationView()}catch(e){meetingError(e.message)}finally{await refreshMeeting()}}
+async function leaveMeeting(){$('partnerFacts').value='';meetingEpoch++;clearBrief();resetAssist();$('meetingConsent').checked=false;meetingState='disconnecting';meetingControls();try{if(meetingJoinPending)await meetingJoinPending.catch(()=>{});await requestMeeting('leave','POST');clearTranscript();$('meetingReply').value='';$('meetingSources').textContent='';$('meetingActionStatus').textContent='';$('meetingPasscode').value='';clearDelegationView()}catch(e){meetingError(e.message)}finally{await refreshMeeting()}}
 $('leaveMeeting').addEventListener('click',leaveMeeting);
 $('readTranscript').addEventListener('click',()=>meetingAction(async current=>{const revision=++transcriptRevision;const d=await requestMeeting('transcript');if(current()&&revision===transcriptRevision)showTranscript(d.text)}));
 $('readParticipants').addEventListener('click',()=>meetingAction(async current=>{const d=await requestMeeting('participants');if(!current())return;if(!Array.isArray(d.names)||d.names.some(name=>typeof name!=='string'))throw Error('Unexpected participant list.');const list=$('participantsList');list.replaceChildren(...d.names.map(name=>{const li=document.createElement('li');li.textContent=name;return li}));list.hidden=!d.names.length;$('participantsStatus').textContent=d.names.length?`${d.names.length} reported participants. Refresh for current information.`:'The engine reported no participants.';}));
@@ -878,3 +916,71 @@ $('delegateRevoke').addEventListener('click',()=>delegateAction(async current=>{
 $('delegateCopy').addEventListener('click',async()=>{const field=$('delegateToken');if(!field.value)return;try{await navigator.clipboard.writeText(field.value);$('delegateStatus').textContent='Pairing token copied.'}catch{field.focus();field.select();$('delegateStatus').textContent='Token selected. Press Ctrl+C to copy.'}});
 function reviewProposal(accept){return delegateAction(async current=>{const proposal=delegateProposal;if(!proposal)return;if(accept&&$('meetingReply').value.trim()&&!confirm('Replace the current review draft?'))return;await delegateRequest('resolve','POST',{id:proposal.id});if(!current())return;if(accept){$('meetingReply').value=proposal.text;$('meetingSources').textContent='External agent draft. Verify every claim before sharing.';$('meetingReply').focus()}})}
 $('delegateAccept').addEventListener('click',()=>reviewProposal(true));$('delegateReject').addEventListener('click',()=>reviewProposal(false));
+
+
+// Direct calls exchange media with one consenting peer. Model inputs stay on this PC.
+async function privatePartnerDraft(input,signal) {
+  const response=await fetch('/api/meetings/partner-answer',{
+    method:'POST',headers:headers(),signal,body:JSON.stringify({...input,consent:true})
+  });
+  const answer=await response.json();
+  if(!response.ok)throw Error(typeof answer.detail==='string'?answer.detail:'Check the local model and question.');
+  if(!answer.text?.trim() || answer.agent_id!==input.agent_id)throw Error('Profile changed. Draft discarded.');
+  return answer.text;
+}
+function partnerSettings(){
+  const {provider,endpoint,model}=engineFields();
+  return {provider,endpoint,model,agent_id:activeAgent};
+}
+$('partnerDraft').onclick=()=>meetingAction(async current=>{
+  const question=$('meetingQuestion').value.trim();
+  if(!question || !$('meetingConsent').checked || meetingState!=='connected')throw Error('Confirm consent, join the meeting and enter a question.');
+  const settings=partnerSettings();
+  const answer=await privatePartnerDraft({...settings,question,context:$('partnerFacts').value,include_transcript:true});
+  if(!current()||activeAgent!==settings.agent_id||!$('meetingConsent').checked||meetingState!=='connected')return;
+  $('meetingReply').value=answer;
+  $('meetingSources').textContent='Private draft from this call and the context you supplied. Review before sharing.';
+});
+let openingDirect=false;
+async function startCall(host){
+  if(openingDirect || $('directRoom'))return;
+  openingDirect=true;
+  meetingError('');
+  try{
+    const agent=activeAgent;
+    function checkRoomReady(){
+      if(activeAgent!==agent||document.body.dataset.view!=='meetings')throw Error('Call setup canceled. Start again from the selected profile.');
+      if(!token||privacyBusy||profileBusy||!canChangeModel())throw Error('Finish the current conversation or meeting first.');
+    }
+    checkRoomReady();
+    const module=await import('./partner.js');
+    checkRoomReady();
+    const settings=partnerSettings();
+    const profile=profiles.find(p=>p.id===activeAgent);
+    if(host && !profile)throw Error('Wait for the active profile to load.');
+    await module.openRoom(host ? {
+      name:profile.name, headers, voice:voiceOptions(),
+      frame:{accent:$('accent').value,name:profile.name,character:dressCharacter(config.character,$('callOutfit').value),reduced:$('reduceMotion').checked||matchMedia('(prefers-reduced-motion: reduce)').matches},
+      tasks:async()=> (await libraryRequest('/'+settings.agent_id+'/tasks')).filter(item=>!item.done).map(item=>item.title),
+      draft:(question,context,signal)=>privatePartnerDraft({...settings,question,context,include_transcript:false},signal)
+    }:null,checkRoomReady);
+  }catch(e){meetingError(e.message);}
+  finally{openingDirect=false;}
+}
+function syncCallOutfit(){
+  const field=$('callOutfit');
+  field.parentElement.hidden=!wardrobe(config.character);
+  field.value='';
+  try{field.value=localStorage.getItem('op.callOutfit.'+activeAgent)||'';}catch{}
+}
+$('callOutfit').onchange=()=>{
+  try{localStorage.setItem('op.callOutfit.'+activeAgent,$('callOutfit').value);}catch{}
+};
+document.querySelector('[data-page=meetings]').addEventListener('click',syncCallOutfit);
+$('newDirect').onclick=()=>void startCall(true);
+$('joinDirect').onclick=()=>void startCall(false);
+$('exportGuest').onclick=async()=>{
+  meetingError('');
+  try{await (await import('./partner.js')).exportGuest();}
+  catch(e){meetingError(e.message);}
+};

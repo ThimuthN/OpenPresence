@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {loft,makeCoat,coatMaterial} from './ink-coat.js';
 import {makeEye} from './ink-eyes.js';
+import {makeWardrobe} from './ink-wardrobe.js';
 
 const clamp=x=>Math.max(0,Math.min(1,x));
 const V=THREE.Vector3;
@@ -170,7 +171,13 @@ function sculpt(scene){
   return {head,ears,eyes,tail,body,mouth,chin};
 }
 
-export function createInk(mount){
+function releaseMeshes(root){
+  const resources=new Set();
+  root.traverse(node=>{if(node.isMesh){resources.add(node.geometry);resources.add(node.material)}});
+  resources.forEach(resource=>resource.dispose());
+}
+
+export function createInk(mount,code='ink'){
   const scene=new THREE.Scene(),camera=new THREE.OrthographicCamera(-2,2,2,-2,.1,20);
   const renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true});
   camera.position.set(0,2.028,7);
@@ -258,24 +265,34 @@ export function createInk(mount){
     canvas.dataset.state=state;canvas.dataset.mouth=aperture.toFixed(2);
   }
   const observer=new ResizeObserver(resize);
+  let wardrobe;
+  function configure(value){
+    if(disposed)throw Error('The character has been closed.');
+    if(!['ink','ink-00','ink-01','ink-02'].includes(value))throw Error('Invalid Ink style.');
+    const style=value==='ink'?'ink-00':value;
+    if(canvas.dataset.style===style)return;
+    const next=makeWardrobe(style);
+    if(wardrobe){body.remove(wardrobe);releaseMeshes(wardrobe);}
+    wardrobe=next;
+    if(wardrobe)body.add(wardrobe);
+    canvas.dataset.style=style;
+    canvas.setAttribute('aria-label','Ink, a long-haired black cat'+
+      (style==='ink-01'?' in a tuxedo':style==='ink-02'?' in a moonlit cloak':''));
+    if(lastState)renderer.render(scene,camera);
+  }
   function dispose(){
     if(disposed)return;
     disposed=true;observer.disconnect();
-    const resources=new Set();
-    scene.traverse(node=>{if(node.isMesh){resources.add(node.geometry);resources.add(node.material)}});
-    resources.forEach(resource=>resource.dispose());
+    releaseMeshes(scene);
     renderer.dispose();renderer.forceContextLoss();canvas.remove();
   }
   try{
     ({head,ears,eyes,tail,body,mouth,chin}=sculpt(scene));
+    configure(code);
     mount.append(canvas);
     observer.observe(mount);resize();update('idle',0,true);
     return {
-      update,dispose,
-      configure(value){
-        if(disposed)throw Error('The character has been closed.');
-        if(value!=='ink')throw Error('Invalid Ink style.');
-      },
+      update,dispose,configure,
       wave(){if(!lastReduced)waveAt=phase}
     };
   }catch(error){dispose();throw error}
