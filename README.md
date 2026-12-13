@@ -1,4 +1,4 @@
-# OpenPresence · 0.17.0 developer preview
+# OpenPresence · 0.17.1 developer preview
 
 A local-first animated personal AI companion. Real streaming provider adapters, OS speech, optional local neural voice and microphone transcription, original characters, agent-scoped knowledge, saved conversation snapshots, local hands-free voice turns, character-only presentation and experimental meeting assistance. No mandatory paid AI API or account. This is a developer preview, not a certified production release.
 

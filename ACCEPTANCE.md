@@ -1,4 +1,4 @@
-# Acceptance gates — v0.17.0
+# Acceptance gates — v0.17.1
 
 ## Verified with real code or controlled fixtures
 - [x] Core loopback HTTP and local-only security checks.
@@ -63,6 +63,9 @@
 - [x] Actual Kokoro and Faster Whisper CPU round trip, native audio codec and duration guards; run 49102240582.
 - [x] v0.16 Windows installer and cross-platform regression passed (49102240541, 49102240590).
 - [x] Windows SAPI viseme metadata parser and isolated worker contract; native window cancellation and threaded callback regressions. Actual Windows timed speech and GUI require separate verification.
+
+- [x] v0.17 actual neural-runtime CI passed (49102964830).
+- [ ] v0.17.1 Windows timing repair and installed-executable speech check: verify fresh Windows CI. v0.17 native timing failed; do not claim success.
 
 ## Open release gates
 - [ ] Real GPU/CPU model inference benchmark, memory/latency and OOM recovery on target hardware.

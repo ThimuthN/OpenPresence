@@ -34,30 +34,21 @@ public static class OpenPresenceSapi {
         var events = new List<string>();
         var gate = new object();
         bool overflow = false;
-        Exception failure = null;
-        using (var completed = new ManualResetEvent(false))
         using (var synth = new SpeechSynthesizer()) {
             synth.Rate = Math.Max(-10, Math.Min(10, (int)Math.Round((rate - 165) / 15.0)));
             bool english = synth.Voice.Culture.TwoLetterISOLanguageName == "en";
+            File.WriteAllText(posePath + ".culture", synth.Voice.Culture.Name);
             if (english) synth.VisemeReached += delegate(object sender, VisemeReachedEventArgs e) {
                 lock (gate) {
                     if (events.Count >= 4096) { overflow = true; return; }
-                    events.Add(((long)Math.Round(e.AudioPosition.TotalMilliseconds)).ToString(CultureInfo.InvariantCulture)
+                    events.Add(((long)Math.Floor(e.AudioPosition.TotalMilliseconds)).ToString(CultureInfo.InvariantCulture)
                         + "," + e.Viseme.ToString(CultureInfo.InvariantCulture));
                 }
             };
-            synth.SpeakCompleted += delegate(object sender, SpeakCompletedEventArgs e) {
-                failure = e.Error;
-                if (e.Cancelled && failure == null) failure = new InvalidOperationException("Synthesis cancelled");
-                completed.Set();
-            };
+            // Synchronous Speak drains the managed speech event queue before
+            // returning. The parent process enforces the hard timeout.
             synth.SetOutputToWaveFile(wavPath);
-            synth.SpeakAsync(File.ReadAllText(textPath));
-            if (!completed.WaitOne(45000)) {
-                synth.SpeakAsyncCancelAll();
-                throw new TimeoutException("SAPI synthesis timed out");
-            }
-            if (failure != null) throw failure;
+            synth.Speak(File.ReadAllText(textPath));
             synth.SetOutputToNull();
             lock (gate) File.WriteAllLines(posePath, overflow ? new string[0] : events.ToArray());
         }
@@ -99,7 +90,7 @@ def parse_poses(raw, duration_ms):
     return result if len(json.dumps(result, separators=(',', ':'))) <= MAX_HEADER else []
 
 
-def synthesize_sapi_timed(text, rate):
+def synthesize_sapi_timed(text, rate, *, diagnostics=None):
     if not 100 <= rate <= 300:
         raise ValueError('Speech rate must be between 100 and 300.')
     with tempfile.TemporaryDirectory(prefix='op-sapi-') as folder:
@@ -120,4 +111,19 @@ def synthesize_sapi_timed(text, rate):
             raw = poses.read_text(encoding='utf-8-sig') if poses.stat().st_size <= 65536 else ''
         except (OSError, UnicodeError):
             raw = ''
-        return audio, parse_poses(raw, duration_ms)
+        timeline = parse_poses(raw, duration_ms)
+        if diagnostics is not None:
+            culture = Path(str(poses) + '.culture')
+            try:
+                voice_culture = culture.read_text(encoding='utf-8-sig')[:32] if culture.stat().st_size <= 128 else ''
+            except (OSError, UnicodeError):
+                voice_culture = ''
+            diagnostics.update(culture=voice_culture, duration_ms=duration_ms,
+                               event_count=len(raw.splitlines()), pose_count=len(timeline))
+            try:
+                times = [int(row.split(',')[0]) for row in raw.splitlines()]
+                diagnostics.update(first_ms=min(times), last_ms=max(times),
+                                   ordered=times == sorted(times))
+            except (ValueError, IndexError):
+                pass
+        return audio, timeline

@@ -1,0 +1,7 @@
+# Verification — 0.17.1
+
+- v0.17 neural-runtime job passed (49102964830). Windows regression and packaging failed (49102964772, 49102964826) because the native SAPI WAV returned zero usable poses. Do not distribute that build as verified.
+- SAPI worker now uses synchronous System.Speech Speak (the documented event-producing synchronous path) rather than a completion-event wait, floors event milliseconds consistently with audio duration, and supports metadata-only diagnostics for the native test. Source checked against Microsoft Speak documentation and dotnet/runtime VoiceSynthesis event-queue implementation. The exact Windows failure mechanism remains unconfirmed until fresh CI. The strict timing assertion remains in place.
+- New installed executable smoke test exercises the actual loopback session bootstrap, version, speech capability, real WAV and validated timing metadata using synthetic text. Windows packaging invokes it before uninstall. No secrets printed; no external network or personal data.
+- Local `python -m pytest -q`: 158 passed, 5 skipped (Windows SAPI and optional PyAV codecs). `node --test tests/*.test.js`: 20 passed. Actual loopback source-server smoke: version 0.17.1, 3338 ms audio, 29 eSpeak timing events. Not a packaged Windows test.
+- Native Windows verification, physical target GPU/microphone, premium avatar assets, real live meeting admission and bot video remain open.

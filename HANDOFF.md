@@ -1,6 +1,10 @@
-# OpenPresence 0.17.0 — development evidence and continuation
+# OpenPresence 0.17.1 — development evidence and continuation
 
 ## Current checkpoint (supersedes historical notes below)
+
+v0.17.1: v0.17 Windows SAPI test failed (49102964772, 49102964826): WAV returned with zero usable poses. Retry with synchronous documented synthesis event dispatch and floor timestamps, metadata-only diagnostics, and strict installed executable speech check. Actual Windows outcome pending. v0.17 neural job passed (49102964830).
+
+## Historical v0.17 checkpoint
 
 v0.17: Windows English SAPI timed speech via System.Speech audio-position events, bounded metadata and ordinary system voice fallback. Native companion windows no longer hold a state lock across blocking GUI calls; generation-scoped close and shutdown discard stale windows. Real v0.16 Kokoro/Whisper synthetic CPU round trip and codec tests passed (49102240582); installer and regression passed (49102240541, 49102240590). New Windows timing test must pass remotely; GUI lifecycle is fixture-tested. See `docs/VERIFICATION-0.17.md`.
 

@@ -36,10 +36,28 @@ def test_worker_passes_text_only_as_file(monkeypatch):
 
 @pytest.mark.skipif(os.name!='nt' or not voice_available(),reason='Requires actual Windows SAPI')
 def test_native_windows_sapi_timing():
-    audio,poses=synthesize_sapi_timed('Mom, we see you. Hello from OpenPresence.',165)
+    diagnostics={}
+    audio,poses=synthesize_sapi_timed('Mom, we see you. Hello from OpenPresence.',165,diagnostics=diagnostics)
     with wave.open(io.BytesIO(audio)) as wav:
         end=wav.getnframes()*1000//wav.getframerate()
     # The GitHub Windows runner uses an English voice. Other languages may
     # produce no timing; never claim actual timing from that fallback.
-    assert len(poses)>5 and poses[-1]==[end,'closed']
+    assert len(poses)>5 and poses[-1]==[end,'closed'], diagnostics
     assert {p for _,p in poses}>={'closed','round','wide'}
+
+
+def test_worker_uses_synchronous_event_queue_and_reports_only_metadata(monkeypatch):
+    from openpresence import sapi_timing
+    def run(command, *, env, **kwargs):
+        assert 'synth.Speak(File.ReadAllText(textPath))' in command[-1]
+        assert 'SpeakAsync(' not in command[-1]
+        with wave.open(env['OP_WAV'],'wb') as out:
+            out.setnchannels(1);out.setsampwidth(2);out.setframerate(16000);out.writeframes(b'\0'*6400)
+        Path(env['OP_POSES']).write_text('0,21\n50,6\n100,7',encoding='utf-8')
+        Path(env['OP_POSES']+'.culture').write_text('en-US',encoding='utf-8')
+    monkeypatch.setattr(sapi_timing.subprocess,'run',run)
+    diagnostics={}
+    _, poses=synthesize_sapi_timed('Private test text',165,diagnostics=diagnostics)
+    assert diagnostics=={'culture':'en-US','duration_ms':200,'event_count':3,'pose_count':4,
+                         'first_ms':0,'last_ms':100,'ordered':True}
+    assert poses[-1]==[200,'closed']
