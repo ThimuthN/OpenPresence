@@ -3,32 +3,36 @@ import {sculptLips} from './human-lips.js';
 
 // The face and the overlays use the same surface coordinates. Keep the
 // lashes, glasses and lips seated on the cheeks at oblique viewing angles.
-function faceSurface(anime,masculine){
-  const width=y=>.81*(1+.12*y-(masculine?-.115:anime?.17:.032)*Math.min(y,0)**2);
-  const offset=y=>.27*Math.max(-y,0)**3;
+function faceSurface(style){
+  const anime=style===1,masculine=style===3;
+  const height=anime?.915:masculine?.989:.956;
+  const jaw=masculine?-.167:anime?.19:style===2?.068:.089;
+  const width=v=>.802*(1+.122*v-jaw*Math.min(v,0)**2);
+  const offset=v=>.295*Math.max(-v,0)**3;
   const bell=(x,y)=>Math.exp(-x*x-y*y);
   function relief(x,y){
     const a=Math.abs(x);
-    const socket=bell((a-.341)/.229,(y-.283)/.174);
-    const cheek=bell((a-.441)/.213,(y-.064)/.151);
-    const brow=bell((a-.332)/.206,(y-.462)/.068);
-    const chin=bell(a/.186,(y+.35)/.099);
-    const philtrum=bell(a/.042,(y+.105)/.06);
-    const bridge=bell(a/.087,(y-.19)/.228);
-    const tip=bell(a/.107,(y-.029)/.087);
-    const wing=bell((a-.085)/.044,(y-.008)/.038);
-    return -.058*socket+.06*cheek+.027*bell(a/.275,(y+.19)/.136)
-      +.022*brow+.041*chin-.007*philtrum
-      +(anime?.47:1)*(.068*bridge+.102*tip+.03*wing);
+    const socket=bell((a-.321)/.214,(y-.273)/.153);
+    const cheek=bell((a-.43)/.254,(y-.037)/.197);
+    const brow=bell((a-.321)/.218,(y-.45)/.103);
+    const chin=bell(a/(masculine?.25:.197),(y+.407)/.121);
+    const philtrum=bell(a/.056,(y+.156)/.067);
+    const bridge=bell(a/.095,(y-.145)/.247);
+    const tip=bell(a/.115,(y+.012)/.089);
+    const wing=bell((a-.092)/.049,(y+.041)/.043);
+    const dimple=bell((a-.225)/.045,(y+.18)/.045);
+    return -.043*socket+.053*cheek+.032*bell(a/.267,(y+.219)/.143)
+      +.026*brow+.053*chin-.008*philtrum-.012*dimple
+      +(anime?.53:masculine?1.175:1)*(.088*bridge+.114*tip+.038*wing);
   }
   const depth=(x,y)=>{
-    const v=(y-.41)/.907;
+    const v=(y-.41)/height;
     return offset(v)+.774*Math.sqrt(Math.max(0,1-v*v-(x/width(v))**2))+relief(x,y);
   };
   const geometry=new THREE.SphereGeometry(1,160,126);
   const p=geometry.attributes.position;
   for(let i=0;i<p.count;i++){
-    const v=p.getY(i),x=p.getX(i)*width(v),y=.41+v*.907,z=p.getZ(i);
+    const v=p.getY(i),x=p.getX(i)*width(v),y=.41+v*height,z=p.getZ(i);
     p.setXYZ(i,x,y,.774*z+offset(v)+(z>0?relief(x,y):0));
   }
   geometry.computeVertexNormals();
@@ -53,7 +57,11 @@ const vertex=`
 
 function skinMaterial(skin,style,outfit,cut){
   return new THREE.ShaderMaterial({
-    uniforms:{jaw:{value:0},smile:{value:0},cut:{value:cut},base:{value:new THREE.Color(skin).convertLinearToSRGB()},style:{value:style},flushScale:{value:style===3?.28:outfit===1?.36:.58}},
+    uniforms:{
+      jaw:{value:0},smile:{value:0},cut:{value:cut},style:{value:style},
+      base:{value:new THREE.Color(skin).convertLinearToSRGB()},
+      flushScale:{value:style===3?.26:outfit===1?.344:.531}
+    },
     vertexShader:vertex,
     fragmentShader:`
       varying vec3 point;
@@ -64,49 +72,66 @@ function skinMaterial(skin,style,outfit,cut){
         vec2 d=(p-center)/size;
         return exp(-dot(d,d));
       }
+      // Surface-space freckles vary with side and fade into the cheeks.
+      // The paint moves with the mesh and never needs separate dot meshes.
+      float freckles(vec2 p){
+        vec2 grid=p*18.;
+        vec2 cell=floor(grid);
+        vec2 seed=fract(sin(vec2(dot(cell,vec2(71.3,37.1)),dot(cell,vec2(19.7,86.9))))*546.31);
+        float r=length(fract(grid)-.19-.62*seed);
+        return (1.-smoothstep(.014,.081+seed.x*.124,r))*smoothstep(.24,.73,seed.y);
+      }
       void main(){
         vec3 n=normalize(facing);
         vec2 p=vec2(abs(point.x),point.y);
         float front=smoothstep(.0,.38,point.z);
-        float key=dot(n,normalize(vec3(-.59,.79,.77)));
+        float key=dot(n,normalize(vec3(-.68,.73,.852)));
         float wrap=clamp(.54+.46*key,0.,1.);
-        float rim=pow(1.-clamp(n.z,0.,1.),2.44);
-        float light=style==1.?mix(.798,1.,smoothstep(.399,.655,wrap)):.424+.699*wrap;
-        vec3 color=base*light;
-        color*=vec3(1.,.83+.17*wrap,.78+.22*wrap);
-        float flush=(flushScale+.11*smile)*bell(p,vec2(.438,.067),vec2(.198,.131));
-        float nose=bell(p,vec2(.012,.035),vec2(.108,.095));
-        float lids=bell(p,vec2(.337,.335),vec2(.249,.129));
-        float lip=bell(p,vec2(.012,-.22),vec2(.159,.061));
-        float under=bell(p,vec2(.073,-.012),vec2(.035,.014));
-        float fringe=style==1.&&cut<2.? .59 : .93;
-        float hair=smoothstep(fringe-.21,fringe+.18,p.y+.34*p.x);
-        hair+=smoothstep(.565,.823,p.x)*(cut<2.?.84:.29);
-        float shade=bell(p,vec2(.347,.46),vec2(.24,.107));
-        float bounce=bell(p,vec2(.379,.106),vec2(.265,.068));
-        color*=1.-.175*hair-.21*lids-.16*lip-.098*shade;
-        color+=vec3(.046,.028,.03)*bounce;
-        color+=vec3(.045,.042,.068)*smoothstep(.141,.852,n.x);
+        float rim=pow(1.-clamp(n.z,0.,1.),2.64);
+        float light=.46+.685*wrap;
+        if(style==1.)light=mix(light,.828+.176*smoothstep(.388,.72,wrap),.69);
+        vec3 color=base*light*vec3(1.,.788+.212*wrap,.757+.243*wrap);
+        float flush=(flushScale+.185*smile)*bell(p,vec2(.43,.033),vec2(.211,.155));
+        float nose=bell(p,vec2(.01,-.018),vec2(.117,.092));
+        float lids=bell(p,vec2(.319,.347),vec2(.254,.118));
+        float lip=bell(p,vec2(.024,-.281),vec2(.147,.05));
+        float under=bell(p,vec2(.076,-.071+.14*p.x),vec2(.034,.013));
+        float fringe=style==1.&&cut<2.? .628 : .94;
+        float hair=smoothstep(fringe-.184,fringe+.166,p.y+.328*p.x);
+        hair+=smoothstep(.519,.814,p.x)*(cut<2.?.939:.306);
+        float shade=bell(p,vec2(.331,.44),vec2(.256,.138));
+        float bounce=bell(p,vec2(.413,.079),vec2(.228,.086));
+        color*=1.-.188*hair-.144*lids-.127*lip-.073*shade;
+        color+=vec3(.055,.042,.029)*bounce;
+        color+=vec3(.052,.068,.108)*smoothstep(.195,.941,n.x);
         float grain=fract(sin(dot(point.xy,vec2(97.329,188.379)))*11594.9);
-        color+=(grain-.5)*.019;
-        color+=vec3(.092,-.109,-.069)*front*(flush+.61*nose+.42*lids);
-        color*=1.-.342*under-.143*bell(p,vec2(.013,-.037),vec2(.117,.029));
-        float crease=bell(p,vec2(.209,-.133),vec2(.032,.027));
-        color*=1.-crease*(.078+.153*smile);
-        vec3 h=normalize(vec3(-.26,.41,1.));
-        float sheen=pow(max(dot(n,h),0.),34.);
-        color+=vec3(1.,.84,.72)*sheen*(.046+.12*nose+.049*flush);
+        color+=(grain-.5)*.023;
+        color+=vec3(.098,-.128,-.058)*front*(flush+.628*nose+.334*lids);
+        color*=1.-.46*under-.15*bell(p,vec2(.01,-.076),vec2(.119,.031));
+        float crease=bell(p,vec2(.226,-.178),vec2(.047,.042));
+        color*=1.-crease*(.096+.136*smile);
+        vec3 h=normalize(vec3(-.291,.388,1.));
+        float sheen=pow(max(dot(n,h),0.),31.);
+        color+=vec3(1.,.84,.72)*sheen*(.034+.077*nose+.052*flush);
+        if(style<2.){
+          float spread=bell(p,vec2(.405,.064),vec2(.232,.073));
+          color*=1.-front*spread*freckles(point.xy)*.338;
+        }
         if(style==2.){
-          float panel=smoothstep(.624,.63,p.x+.38*max(-p.y,0.));
-          color=mix(color,vec3(.14,.18,.22)*light+.24*sheen,panel);
-          color+=vec3(.16,.83,.72)*(1.-smoothstep(.002,.008,abs(p.x+.38*max(-p.y,0.)-.599)));
-          color+=vec3(.12,.17,.2)*sheen;
+          float cheek=clamp(.138-p.y,0.,1.);
+          float seam=p.x+.724*cheek*cheek+.076*pow(abs(p.y-.18),2.);
+          float panel=smoothstep(.625,.683,seam);
+          color=mix(color,vec3(.174,.189,.231)*light+.159*sheen,panel);
+          float circuit=1.-smoothstep(.003,.011,abs(seam-.611));
+          color+=vec3(.09,.463,.443)*circuit*smoothstep(-.244,-.091,p.y);
+          color+=vec3(.12,.146,.198)*sheen;
         }
         if(style==3.){
-          float beard=smoothstep(.218,.398,-p.y+.26*p.x);
-          color=mix(color,color*vec3(.779,.846,.925),beard*(.737+.37*grain));
+          float beard=smoothstep(.241,.438,-p.y+.32*p.x);
+          float stubble=.691+.413*grain;
+          color=mix(color,color*vec3(.716,.783,.862),beard*stubble);
         }
-        color+=rim*mix(vec3(.45,.42,.67),vec3(.99,.69,.42),clamp(n.x+.5,0.,1.))*.47;
+        color+=rim*mix(vec3(.45,.42,.67),vec3(.99,.69,.42),clamp(n.x+.5,0.,1.))*.36;
         gl_FragColor=vec4(color,1.);
       }
     `
@@ -115,14 +140,14 @@ function skinMaterial(skin,style,outfit,cut){
 
 function humanEye(head,side,depth,iris,style){
   const anime=style===1;
-  const eyeCenter=anime?.351:.324;
+  const eyeCenter=anime?.339:style===3?.315:.319;
   const geometry=new THREE.PlaneGeometry(2.61,2.87,32,26);
   const points=geometry.attributes.position;
   for(let i=0;i<points.count;i++){
     const u=points.getX(i),v=points.getY(i);
-    const x=eyeCenter*side+u*(anime?.233:style===3?.198:.22);
-    const y=.267+v*(anime?.185:style===3?.142:.151)+u*.023*side+side*.004;
-    const z=depth(x,y)+.013+.063*Math.max(0,1-u*u-v*v);
+    const x=eyeCenter*side+u*(anime?.231:style===3?.187:.205);
+    const y=.268+v*(anime?.172:style===3?.123:.134)+u*.018*side+side*.003;
+    const z=depth(x,y)+.012+.046*Math.max(0,1-u*u-v*v);
     points.setXYZ(i,x,y,z);
   }
   const uniforms={
@@ -149,67 +174,74 @@ function humanEye(head,side,depth,iris,style){
         float outer=uv.x*side;
         // The upper lid travels farther than the lower lid. At full
         // closure both curves converge on the same swept lash line.
-        float curve=pow(max(0.,1.-uv.x*uv.x),anime?.56:.711);
-        float up=(.88+.142*surprise-.092*joy+.044*outer)*curve;
-        float down=(-.721+.308*joy-.06*surprise-.065*outer)*curve;
+        float curve=pow(max(0.,1.-uv.x*uv.x),anime?.604:.847);
+        float rest=anime?.88:style==3.?.668:.74;
+        float up=(rest+.232*surprise-.044*joy-.131*outer+.091*gaze.y+.021*side)*curve;
+        float down=(-.658+.162*joy-.095*surprise-.156*outer+.041*gaze.y)*curve;
         float upper=mix(up,-.193*curve,lid);
         float lower=mix(down,-.193*curve,lid);
         float edge=max(uv.y-upper,lower-uv.y);
         float wing=smoothstep(.325,.954,outer);
-        vec3 ink=vec3(.087,.049,.072);
-        float lash=(.058+.067*wing)*smoothstep(-1.,-.74,outer);
+        vec3 ink=vec3(.115,.059,.079);
+        float lash=(.079+.087*wing)*smoothstep(-1.,-.681,outer);
+        if(style==3.)lash*=.676;
         if(abs(uv.x)>1.){
-          float lift=(outer-1.)*.983;
-          if(style==3.||outer<1.||outer>1.19||uv.y<lift||uv.y>lift+.14*(1.19-outer)/.19)discard;
-          gl_FragColor=vec4(ink,1.);
+          float lift=(outer-1.)*(.692+.4*(outer-1.));
+          if(style==3.||outer<1.||outer>1.161)discard;
+          float tip=.175*(1.161-outer)/.161;
+          float alpha=smoothstep(-.042,.01,uv.y-lift)*(1.-smoothstep(tip-.024,tip+.031,uv.y-lift));
+          gl_FragColor=vec4(ink,alpha);
           return;
         }
         if(edge>.0){
           float extent=1.-smoothstep(.78,1.,abs(uv.x));
           if(uv.y>=upper){
             float seam=uv.y-upper;
-            float arc=abs(seam-.211*curve-.04-.086*lid);
-            float crease=(1.-smoothstep(.012,.054,arc))*.28*extent;
-            float shadow=(1.-smoothstep(lash,lash+.28,seam))*.27*extent;
+            float arc=abs(seam-.236*curve-.092-.283*lid);
+            float crease=(1.-smoothstep(.015,.086,arc))*.394*extent;
+            float shadow=(1.-smoothstep(lash,lash+.295,seam))*.385*extent;
             float fringe=1.-smoothstep(lash-.018,lash+.019,seam);
             gl_FragColor=vec4(mix(vec3(.264,.105,.101),ink,fringe),max(fringe,crease+shadow));
           }else{
             float seam=lower-uv.y;
-            float wet=(1.-smoothstep(.0,.087,seam))*.44*extent;
-            float line=(1.-smoothstep(.0,.049,seam))*(.34+.45*wing);
+            float wet=(1.-smoothstep(.0,.119,seam))*.59*extent;
+            float line=(1.-smoothstep(.0,.058,seam))*(.37+.398*wing);
             gl_FragColor=vec4(mix(vec3(1.,.822,.73),vec3(.216,.071,.079),line),max(wet,line));
           }
           return;
         }
+        // Keep a soft limbal ring and a single directional window
+        // reflection. Upper lid shade travels with the lid during a blink.
         vec2 p=uv-gaze;
-        p.y+=uv.x*.144*side-.078;
-        p.x*=anime?1.274:style==3.?1.404:1.446;
-        float radius=length(p)/((anime?1.054:.97)+.034*joy);
+        p.y+=outer*.123-.064;
+        p.x*=anime?1.362:1.512;
+        float radius=length(p)/((anime?1.019:.898)+.027*joy);
         float theta=atan(p.y,p.x);
-        float ray=.055*sin(theta*68.+sin(theta*21.+radius*4.))+.083*sin(theta*107.-radius*2.);
-        ray+=.083*sin(53.*theta+cos(3.*theta+radius*4.));
-        vec3 color=iris*(.964-.59*p.y+ray);
-        color+=vec3(.224,.164,.058)*smoothstep(.463,.62,radius)*(1.-smoothstep(.62,.891,radius));
+        float ray=.059*sin(theta*29.+sin(theta*16.+radius*4.))+.068*sin(53.*theta-2.*radius);
+        vec3 color=iris*(.758-.483*p.y+ray);
+        float amber=smoothstep(.439,.561,radius)*(1.-smoothstep(.556,.859,radius));
+        color+=vec3(.241,.151,.046)*amber;
         if(style==2.){
-          color+=vec3(.08,.76,.77)*(1.-smoothstep(.012,.067,abs(radius-.737)));
-          color+=vec3(.08,.36,.28)*smoothstep(.83,1.,sin(theta*32.))*smoothstep(.72,.83,radius);
+          color+=vec3(.092,.627,.635)*(1.-smoothstep(.013,.066,abs(radius-.733)));
+          color+=vec3(.07,.289,.278)*smoothstep(.83,1.,sin(theta*26.))*smoothstep(.691,.798,radius);
         }
-        color=mix(color,ink,smoothstep(.769,.972,radius));
-        color=mix(vec3(.021,.015,.033),color,smoothstep(.513,.597,radius));
-        vec3 white=mix(vec3(.82,.69,.651),vec3(.986,.961,.932),curve);
-        color=mix(color,white,smoothstep(.955,1.003,radius));
-        color*=.42+.58*smoothstep(.0,.705,upper-uv.y);
-        vec2 panel=p+gaze*.43-vec2(-.324,.31);
-        color+=vec3(.173,.191,.263)*exp(-dot(panel,panel)*3.7);
-        panel.x-=panel.y*.269;
-        color+=vec3(1.,.992,.951)*(1.-smoothstep(.126,.194,length(panel*vec2(.869,1.071))));
-        color+=vec3(.82,.842,.93)*(1.-smoothstep(.035,.079,length(p-vec2(-.543,.099))));
-        color+=vec3(.798,.835,1.)*(1.-smoothstep(.044,.081,length(p-vec2(.441,-.374))));
-        if(anime)color+=vec3(.87,.94,.98)*(1.-smoothstep(.052,.106,length(p-vec2(-.532,.228))));
-        float rim=(radius-.791)*13.;
-        color+=vec3(.099,.142,.173)*exp(-rim*rim)*smoothstep(.071,.645,-p.y);
-        color=mix(color,ink,smoothstep(-.062,.001,uv.y-upper));
-        color=mix(color,vec3(.41,.189,.138),.75*smoothstep(-.057,.001,lower-uv.y));
+        color=mix(color,ink*.71,smoothstep(.775,.953,radius));
+        color=mix(vec3(.034,.021,.035),color,smoothstep(.42,.511,radius));
+        vec3 white=mix(vec3(.759,.564,.516),vec3(.959,.925,.908),pow(curve,.605));
+        color=mix(color,white,smoothstep(.923,1.035,radius));
+        color*=.49+.51*smoothstep(.0,.612,upper-uv.y);
+        vec2 panel=p+gaze*.278-vec2(-.303,.247);
+        color+=vec3(.145,.168,.185)*exp(-dot(panel,panel)*3.97);
+        panel.x+=panel.y*.239;
+        vec2 window=abs(panel*vec2(.76,1.19));
+        float glint=length(max(window-.027,0.));
+        color+=vec3(1.,.982,.923)*(1.-smoothstep(.049,anime?.137:.112,glint));
+        color+=vec3(.51,.63,.75)*(1.-smoothstep(.016,.076,length(p-vec2(.358,-.409))));
+        if(anime)color+=vec3(.87,.94,.98)*(1.-smoothstep(.044,.098,length(p-vec2(-.51,.128))));
+        float rim=(radius-.716)*11.;
+        color+=vec3(.117,.142,.181)*exp(-rim*rim)*smoothstep(.065,.545,-p.y);
+        color=mix(color,ink,smoothstep(-.073,.001,uv.y-upper));
+        color=mix(color,vec3(.43,.207,.167),.684*smoothstep(-.066,.001,lower-uv.y));
         gl_FragColor=vec4(color,1.);
       }`
   });
@@ -218,18 +250,18 @@ function humanEye(head,side,depth,iris,style){
 }
 
 export function sculptFace(head,{oval,line,lock,group},skin,hair,iris,accessory,style,outfit,cut){
-  const {geometry,depth}=faceSurface(style===1,style===3);
+  const {geometry,depth}=faceSurface(style);
   const skinShader=skinMaterial(skin,style,outfit,cut);
   head.add(new THREE.Mesh(geometry,skinShader));
   const eyes=[],brows=[];
   for(const s of [-1,1]){
     eyes.push(humanEye(head,s,depth,iris,style));
-    const brow=group(head,s*.345,.57,0);
-    const browColor=style===2?0x1f2334:hair;
+    const brow=group(head,s*.345,.501,0);
+    const browColor=new THREE.Color(hair).lerp(new THREE.Color(0x342021),style===2?.2:.462).getHex();
     const curve=style===3?
-      [[.118,-.049],[.205,-.033],[.354,-.006],[.446,-.014],[.563,-.071]]:
-      [[.12,-.034],[.209,-.011],[.375,.021],[.464,.002],[.554,-.066]];
-    lock(brow,browColor,curve.map(([x,y])=>[s*(x-.345),y,depth(x,y+.57)+.026]),style===1?.019:style===3?.039:.026,.014);
+      [[.12,-.034],[.229,-.016],[.372,.009],[.45,.007],[.557,-.037]]:
+      [[.127,-.028],[.213,-.005],[.374,.035],[.458,.026],[.551,-.027]];
+    lock(brow,browColor,curve.map(([x,y])=>[s*(x-.345),y,depth(x,y+.501)+.026]),style===1?.016:style===3?.034:.023,.014);
     brows.push(brow);
     const ear=group(head,s*.743,.132,-.017);
     ear.rotation.z=-s*.287;
@@ -241,13 +273,9 @@ export function sculptFace(head,{oval,line,lock,group},skin,hair,iris,accessory,
     const jewel=style===2?0x65efea:0xf7ca8a;
     if(style!==3)oval(head,jewel,s*.748,-.002,.118,.037,.042,.028,true);
     if(style===2){
-      const seam=[[.552,.018],[.471,-.035],[.447,-.105],[.419,-.13]];
-      line(head,0x392f3d,seam.map(([x,y])=>[s*x,y,depth(x,y)+.006]),.007);
-      oval(head,jewel,s*.419,-.13,depth(.419,-.13)+.012,.018,.018,.012,true);
-    }else if(style!==3){
-      for(const [x,y,r] of [[.343,.093,.008],[.408,.076,.012],[.467,.114,.009],[.524,.093,.008],[.439,.128,.007]]){
-        oval(head,0xa15b46,x*s,y,depth(x,y)+.003,r,r*.864,.006);
-      }
+      const seam=[[.626,.051],[.534,.016],[.469,-.019],[.447,-.093]];
+      line(head,0x4f363f,seam.map(([x,y])=>[s*x,y,depth(x,y)+.006]),.006);
+      oval(head,jewel,s*.447,-.093,depth(.447,-.093)+.012,.019,.019,.012,true);
     }
     if(accessory===1){
       const rim=[];

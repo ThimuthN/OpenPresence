@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from .characters import character_key
 from . import library, starter
 from .model_admission import ModelBusy
 from .providers import validate_endpoint
@@ -46,12 +47,15 @@ def local_endpoint(data):
 def profile(agent_id):
     # Free-form personalities may contain private notes. Send only known style words.
     with library.db() as db:
-        row = db.execute('SELECT name,personality FROM agents WHERE id=?', (agent_id,)).fetchone()
+        row = db.execute(library._AGENT_QUERY + ' WHERE agents.id=?', (agent_id,)).fetchone()
     if row is None:
         raise HTTPException(404, 'Agent not found.')
     traits = ('warm', 'direct', 'friendly', 'calm', 'concise', 'thoughtful', 'formal',
               'analytical', 'practical', 'empathetic', 'playful', 'professional', 'casual')
-    words = set(re.findall(r'\w+', row['personality'].casefold()))
+    agent = library.agent_record(row)
+    look = agent.get('character_settings', {}).get(character_key(agent['avatar']), {})
+    personality = look.get('personality') or agent['personality']
+    words = set(re.findall(r'\w+', personality.casefold()))
     tone = ', '.join(word for word in traits if word in words) or 'clear and conversational'
     return row['name'], tone
 

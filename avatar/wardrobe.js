@@ -89,7 +89,8 @@ export function wardrobe(root,helpers,fabric,outfit,human){
     if(!human)suit.scale.set(.967,.795,1);
     const cotton=0xf2e6d5;
     if(human){
-      lapel(suit,mesh,1,0xc4b6a7,.511,[[-.241,-.124],[0,-.161],[.241,-.124],[.125,-.4],[-.125,-.4]]);
+      lapel(suit,mesh,1,0xe1d1c3,.511,[[-.241,-.124],[-.137,-.137],[0,-.146],
+        [.137,-.137],[.241,-.124],[.125,-.4],[-.125,-.4]]);
       line(suit,0xc4b6a7,[[.041,-.307,.521],[.041,-.538,.521],[.041,-.816,.521]],.005);
     }
     lapel(suit,mesh,1,cotton,.514,[[-.242,-.17],[-.135,-.618],[0,-1.036],

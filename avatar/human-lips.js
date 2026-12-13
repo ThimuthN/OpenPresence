@@ -4,9 +4,9 @@ import * as THREE from 'three';
 // Rows collapse to the lip seam on closure so no teeth survive a stop.
 export function sculptLips(head,style,skin,depth){
   const pigment=new THREE.Color(skin);
-  const lip=pigment.clone().lerp(new THREE.Color(0x9d3444),style===3?.34:.69);
+  const lip=pigment.clone().lerp(new THREE.Color(0x9d3f47),style===3?.381:.639);
   const lower=lip.clone().lerp(pigment,.28);
-  const crease=new THREE.Color(0x591e28);
+  const crease=new THREE.Color(0x66242b);
   const enamel=new THREE.Color(0xfff2e4);
   const rows=[lip.clone().lerp(pigment,.32),lip,crease,crease,enamel,enamel,
     new THREE.Color(0x321627),new THREE.Color(0x501426),new THREE.Color(0xad424b),
@@ -30,19 +30,20 @@ export function sculptLips(head,style,skin,depth){
   mouth.frustumCulled=false;
   head.add(mouth);
   return (open,width,joy,teeth)=>{
-    const fullness=(style===3?.79:style===1?.53:1)*(1-.17*joy);
+    const fullness=(style===3?.815:style===1?.626:1.087)*(1-.17*joy);
     for(let i=0;i<=segments;i++){
       const u=2*i/segments-1,round=Math.pow(1-u*u,.67);
-      const x=u*(style===3?.216:.204)*width*(1+.171*joy);
-      const seam=-.187+u*u*(.044+.043*joy-.029*open)+u*.008;
+      const x=u*(style===3?.235:style===1?.183:.224)*width*(1+.114*joy);
+      const seam=(style===1?-.192:-.215)+u*u*(.052+.027*joy-.03*open)
+        +u*(.004+.005*joy)+.003*Math.cos(2*Math.PI*u)*round;
       const gap=round*open*(.153-.093*teeth);
       const top=seam+.247*gap;
       const bottom=seam-.753*gap;
-      const cupid=round*fullness*(.041-.014*Math.exp(-54*u*u));
-      const edge=.007*round;
-      const bite=top-gap*(.169+.073*joy+.526*teeth)*round;
+      const cupid=round*fullness*(.043-.011*Math.exp(-43*u*u));
+      const edge=.005*round;
+      const bite=top-gap*(.229+.129*joy+.406*teeth)*round;
       const tongue=bottom+gap*.24*round*(1-teeth);
-      const lip=round*fullness*.042;
+      const lip=round*fullness*.049;
       const levels=[top+cupid+edge,top+cupid*.52+edge,top+edge,top,top,bite,
         bite,tongue,tongue,bottom,bottom-edge,bottom-edge-lip*.42,bottom-edge-lip*.7,bottom-edge-lip];
       for(let j=0;j<levels.length;j++){

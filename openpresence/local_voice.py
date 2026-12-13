@@ -17,7 +17,6 @@ import unicodedata
 import wave
 
 
-VOICES = ('af_heart', 'am_michael', 'bf_emma', 'bm_george')
 SAMPLE_RATE = 24000
 MAX_SAMPLES = 180 * SAMPLE_RATE
 _lock = threading.Lock()
@@ -28,14 +27,27 @@ ASSETS = {
     'model_quantized.onnx': (92361116, 'fbae9257e1e05ffc727e951ef9b9c98418e6d79f1c9b6b13bd59f5c9028a1478'),
     'tokenizer.json': (3497, '77a02c8e164413299b4b4c403b14f8e0e1c1b727db4d46a09d6327b861060a34'),
     'af_heart.bin': (522240, 'd583ccff3cdca2f7fae535cb998ac07e9fcb90f09737b9a41fa2734ec44a8f0b'),
+    'af_bella.bin': (522240, 'f69d836209b78eb8c66e75e3cda491e26ea838a3674257e9d4e5703cbaf55c8b'),
+    'af_nicole.bin': (522240, 'cd2191ab31b914ed7b318416b0e4440fdf392ddad9106a060819aa600a64f59a'),
+    'af_sarah.bin': (522240, '4409fbc125afabacc615d94db5398d847006a737b0247d6892b7a9a0007a2f0a'),
     'am_michael.bin': (522240, '1d1f21dd8da39c30705cd4c75d039d265e9bc4a2a93ed09bc9e1b1225eb95ba1'),
+    'am_fenrir.bin': (522240, 'c27989f741f7ee34d273a39d8a595cc0837d35f5ced9a29b7cc162614616df43'),
+    'am_puck.bin': (522240, 'fcf73c989033e9233e0b98713eca600c8c74dcc1614b37009d5450ff4a2274a0'),
+    'am_echo.bin': (522240, '3968b92c3c4cd1c4416dbded36c13eaa388a90d5788d02a13e4d781f5f8cf3c3'),
     'bf_emma.bin': (522240, '669fe0647f9dd04fcab92f1439a40eeb4c8b4ab1f82e4996fe3d918ce4a63b73'),
+    'bf_alice.bin': (522240, '08afa6ba24da61ea5e8efa139e5aadc938d83f0a6da5a900adaf763ac1da5573'),
+    'bf_isabella.bin': (522240, '3754352c4aaa46d17f27654ab7518d65b62ad6163a0f55a5f4330c2da2c4e94f'),
+    'bf_lily.bin': (522240, '5e0ee32ebe64a467124976b14e69590746f1c4ce41a12b587a50c862edfea335'),
     'bm_george.bin': (522240, 'c4b235a4c1f2cd3b939fed08b899ce9385638b763f7b73a59616c4fc9bd6c9bc'),
+    'bm_daniel.bin': (522240, '6b3194bbceffb746733cbc22c8f593dd44e401a71d53895a2dca891bc595a1e8'),
+    'bm_fable.bin': (522240, 'f889083196807b4adb15e9204252165f503b8d33d3982e681c52443c49d798f1'),
+    'bm_lewis.bin': (522240, 'b8f671cef828c30e66fdf0b0756a76bba58f6bb3398cbbf27058642acbcedb97'),
     'us_gold.json': (3000469, 'dc414872a49a28ae6c141463d502fd945f3b2fde040484fdc47d00cc4612686f'),
     'us_silver.json': (3099517, 'de8f67be911bb6c659187b4a65fd966b6a30e56350e0f790d763210b053ac475'),
     'gb_gold.json': (2838552, '29e62f4b60261c88f7f3c2c7811ca3825978948090b72d2b27d565b729282f71'),
     'gb_silver.json': (3663898, '48131e2d92ccc41655f4543e87e0f938e71463eb5a54be7f0693bb712ebb6bce'),
 }
+VOICES = tuple(name[:-4] for name in ASSETS if name.endswith('.bin'))
 
 
 def _root():
@@ -44,19 +56,39 @@ def _root():
     return Path(__file__).resolve().parents[1] / 'studio_voice'
 
 
-def available():
-    """Cheap capability check for the session endpoint. Loading verifies hashes."""
+def _ready(root):
     try:
-        root = _root()
-        return (all((root / name).stat().st_size == size for name, (size, _) in ASSETS.items())
-                and all(importlib.util.find_spec(m) is not None for m in ('numpy', 'onnxruntime')))
+        return (all(importlib.util.find_spec(m) is not None for m in ('numpy', 'onnxruntime'))
+                and all(not (root / name).is_symlink() and (root / name).stat().st_size == size
+                        for name, (size, _) in ASSETS.items() if not name.endswith('.bin')))
     except (OSError, ValueError, ImportError):
         return False
 
 
+def available_voices():
+    """Check each small vector separately so legacy and partial packs still work."""
+    root = _root()
+    voices = []
+    if _ready(root):
+        for voice in VOICES:
+            try:
+                _read(root, voice + '.bin')
+            except (OSError, RuntimeError):
+                continue
+            voices.append(voice)
+    return voices
+
+
+def available():
+    return bool(available_voices())
+
+
 def _read(root, name):
     size, digest = ASSETS[name]
-    with (root / name).open('rb') as f:
+    path = root / name
+    if path.is_symlink() or not path.is_file():
+        raise RuntimeError('Studio voice asset unavailable.')
+    with path.open('rb') as f:
         data = f.read(size + 1)
     if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
         raise RuntimeError('Studio voice files failed verification. Reinstall the voice package.')
@@ -76,7 +108,7 @@ def _engine(root):
     return model, json.loads(_read(root, 'tokenizer.json'))['model']['vocab']
 
 
-@lru_cache(maxsize=1)
+@lru_cache(maxsize=2)
 def _lexicon(root, accent):
     entries = json.loads(_read(root, accent + '_silver.json'))
     entries.update(json.loads(_read(root, accent + '_gold.json')))
@@ -108,8 +140,9 @@ def _number(digits):
 
 
 def _words(text):
-    text = unicodedata.normalize('NFKD', text.replace('’', "'").replace('–', ',').replace('—', ','))
+    text = unicodedata.normalize('NFKD', text.translate(str.maketrans("’‘ʼ–—", "''',,")))
     text = ''.join(c for c in text if not unicodedata.combining(c))
+    text = re.sub(r'(?<=\w)[ \t]*[\r\n]+(?=[ \t]*\w)', ', ', text)
     text = re.sub(r'(?i)\bopenpresence\b', 'Open Presence', text)
     text = re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', text)
     text = re.sub(r'(?<=[0-9]),(?=[0-9]{3}\b)', '', text)
@@ -183,6 +216,13 @@ def _pronounce(word, entries):
     value = _lookup(word, entries)
     if value:
         return value
+    # Some common contractions (that'll, would've) have no dictionary entry.
+    stem, _, suffix = lower.rpartition("'")
+    if stem and (base := _lookup(stem, entries)):
+        if suffix in ('ll', 've', 'd'):
+            return base + {'ll':'əl', 've':'əv', 'd':'d'}[suffix]
+        if suffix == 're' and (are := _lookup('are', entries)):
+            return base + ' ' + are
     # Most regular inflections are deliberately absent from the lexicons.
     if lower.endswith('s'):
         stem = word[:-2] if lower.endswith("'s") else word[:-1]
@@ -252,19 +292,31 @@ def warmup():
     return True
 
 
-def synthesize(text, rate=165, voice='af_heart'):
+def validate_mix(voice, mix_voice, mix_percent):
+    if type(mix_percent) is not int or not 0 <= mix_percent <= 100:
+        raise ValueError('Choose a blend between 0 and 100 percent.')
+    if mix_voice is None:
+        if mix_percent:
+            raise ValueError('Choose a second voice to blend.')
+    elif mix_voice not in VOICES or voice not in VOICES or voice[0] != mix_voice[0]:
+        raise ValueError('Choose two Studio voices with the same accent.')
+
+
+def synthesize(text, rate=165, voice='af_heart', mix_voice=None, mix_percent=0):
     if voice not in VOICES or not 100 <= rate <= 300:
         raise ValueError('Choose a supported Studio voice and rate.')
+    validate_mix(voice, mix_voice, mix_percent)
     if not isinstance(text, str) or not 1 <= len(text) <= 3000:
         raise ValueError('Studio speech requires 1 to 3,000 characters.')
-    if not available():
+    root = _root()
+    if not _ready(root):
         raise RuntimeError('The offline Studio voice package is unavailable.')
     import numpy as np
     with _lock:
-        root = _root()
+        styles = _styles(root, voice)
+        second = _styles(root, mix_voice) if mix_percent and mix_voice != voice else None
         model, vocab = _engine(root)
         entries = _lexicon(root, 'gb' if voice.startswith('b') else 'us')
-        styles = _styles(root, voice)
         speed = np.array([rate / 165], dtype=np.float32)
         buf = io.BytesIO()
         samples = 0
@@ -274,9 +326,16 @@ def synthesize(text, rate=165, voice='af_heart'):
                 tokens = [vocab[c] for c in phones]
                 if not 1 <= len(tokens) < len(styles):
                     raise ValueError('Unsupported Studio speech segment.')
+                # Blend one length-matched style vector before inference. The
+                # model produces a single waveform and keeps its normal timing.
+                style = styles[len(tokens)]
+                if second is not None:
+                    other = second[len(tokens)]
+                    ratio = mix_percent / 100
+                    style = other if mix_percent == 100 else style * (1 - ratio) + other * ratio
                 pcm = model.run(['waveform'], {
                     'input_ids': np.array([[0, *tokens, 0]], dtype=np.int64),
-                    'style': styles[len(tokens)], 'speed': speed,
+                    'style': style, 'speed': speed,
                 })[0].reshape(-1)
                 samples += pcm.size
                 if not pcm.size or samples > MAX_SAMPLES or not np.isfinite(pcm).all():

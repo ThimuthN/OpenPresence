@@ -5,15 +5,35 @@ import {loadAster} from './aster.js';
 import {SpeechQueue} from './speech-segments.js';
 import {VoiceTurn,SpeechInterrupt,isVoiceStop} from './voice-turn.js';
 import {presentationFrame,parseVisemes,visemeAt,mouthPath,wardrobe,dressCharacter} from './presentation-channel.js';
+import {characterKey,availableEngines,voiceLabel,helloSample,setupCharacterVoice,spokenSettings,voiceName} from './character-voice.js';
+import {fetchMeetingSpeech} from './meeting-speech.js';
 const $=id=>document.getElementById(id);
+let activeAgent='default', profiles=[], profileBusy=false, documentBusy=false;
 const fields=['name','personality','accent','reduceMotion','provider','endpoint','model','speak','speechRate','voiceProvider','neuralVoice','knowledgeMode'];
 let config={}, hadLegacyConfig=false;try{const raw=localStorage.getItem('op.config');hadLegacyConfig=!!raw;config=JSON.parse(raw||'{}')}catch{}
 for(const id of fields){const el=$(id);if(id in config){if(el.type==='checkbox')el.checked=!!config[id];else el.value=config[id]}el.addEventListener('change',save)}
 const hadStarter=config.provider==='bundled';
 const preferredVoice=config.voiceProvider;
-function voiceReady(provider){
-  if(provider==='studio')return !!session?.studio_voice;
-  return provider==='kokoro'?!!session?.neural_speech_installed:!!session?.speech;
+const preferredId=config.neuralVoice;
+function defaultVoiceList(id){
+  const provider=$('voiceProvider').value;
+  const list=$('neuralVoice');
+  const voices=availableEngines(session)[provider];
+  if(provider==='system'||!voices?.length){
+    if(!list.value||list.value.startsWith('kt_')){
+      list.replaceChildren(new Option('Heart · US','af_heart'));
+    }
+    return;
+  }
+  list.replaceChildren(...voices.map(v=>new Option(voiceLabel(v),v)));
+  if(voices.includes(id))list.value=id;
+}
+$('voiceProvider').addEventListener('change',()=>{defaultVoiceList($('neuralVoice').value);save()});
+function voiceReady(voice){
+  const ids=availableEngines(session)[voice.voice_provider];
+  if(!ids)return false;
+  if(voice.voice_provider==='system')return true;
+  return ids.includes(voice.voice)&&(!voice.mix_percent||ids.includes(voice.mix_voice));
 }
 const bundledEngine={provider:'bundled',endpoint:'http://127.0.0.1',model:'Qwen3 0.6B',knowledge_mode:'keyword'};
 let keyDestination=null;
@@ -28,7 +48,9 @@ function save(){clearMismatchedKey();for(const id of fields){const el=$(id);conf
   if($('openSetup'))$('openSetup').hidden=bundled;
   $('engineBadge').textContent=bundled?'On device · '+bundledEngine.model:$('provider').value==='ollama'?'Ollama selected':'API endpoint selected';
   $('speechRateValue').textContent=$('speechRate').value;$('neuralVoiceLabel').hidden=$('voiceProvider').value==='system';
-  $('voiceName').textContent=$('voiceProvider').value==='system'?'Voice':$('neuralVoice').selectedOptions[0]?.textContent.split(' · ')[0]||'Voice'}save();
+  const v=voiceOptions();
+  $('voiceName').textContent=v.voice_provider==='system'?'Voice':voiceName(v.voice);
+}save();
 for(const id of ['provider','endpoint','model','speak','voiceProvider'])$(id).addEventListener('change',()=>{if(handsFree)stop()});
 $('provider').addEventListener('change',()=>{
   if($('provider').value==='bundled'){setEngine(bundledEngine);return;}
@@ -75,21 +97,37 @@ $('speak').addEventListener('change',()=>{
   }
 });
 $('stop').addEventListener('click',stop);$('clear').addEventListener('click',()=>{stop();history=[];resetContextNotice();restoredHistory=false;$('messages').replaceChildren();addMessage('assistant','Conversation cleared. What would you like to talk about?');error('')});
-function voiceOptions(){return {rate:Number($('speechRate').value),voice_provider:$('voiceProvider').value,voice:$('neuralVoice').value}}
+function activeCharacter(){
+  const profile=profiles.find(p=>p.id===activeAgent);
+  return profile?.character_settings?.[characterKey(config.character)];
+}
+function voiceOptions(){
+  const voice=activeCharacter()?.voice;
+  return voice?spokenSettings(voice):defaultVoice();
+}
+function defaultVoice(){
+  const selected={rate:Number($('speechRate').value),voice_provider:$('voiceProvider').value,voice:$('neuralVoice').value};
+  const saved=profiles.find(p=>p.id===activeAgent)?.voice_settings;
+  if(saved?.mix_voice&&saved.voice_provider===selected.voice_provider&&saved.voice===selected.voice){
+    selected.mix_voice=saved.mix_voice;
+    selected.mix_percent=saved.mix_percent;
+  }
+  return selected;
+}
 async function prepareSpeech(text,run,options){
   if(run!==epoch)return;
   const signal=controller?.signal;
-  if(!voiceReady(options.voice_provider))throw Error('Selected voice engine is not installed. See AI engine settings.');
+  if(!voiceReady(options))throw Error('This voice is unavailable. Choose an installed voice in Voice & personality.');
   if(!source)setState('preparing');
-  const r=await fetch('/api/speech',{method:'POST',headers:headers(),body:JSON.stringify({text:text.slice(0,3000),...options,timing:true}),signal});
+  const r=await fetchMeetingSpeech({text:text.slice(0,3000),voice:options,headers,signal});
   if(!r.ok){const d=await r.json().catch(()=>null);throw Error(typeof d?.detail==='string'?d.detail:'Speech synthesis failed. Check your local voice engine.');}
   const buffer=await r.arrayBuffer();if(run!==epoch||signal?.aborted)return;
   const ctx=ensureAudio();await ctx.resume();if(run!==epoch||signal?.aborted)return;
   const decoded=await ctx.decodeAudioData(buffer);if(run!==epoch||signal?.aborted)return;
   return {ctx,decoded,timeline:parseVisemes(r.headers.get('X-OP-Visemes'),decoded.duration)};
 }
-async function say(text,run){
-  const prepared=await prepareSpeech(text,run,voiceOptions());
+async function say(text,run,options){
+  const prepared=await prepareSpeech(text,run,options||voiceOptions());
   await playSpeech(prepared,run,false);
 }
 async function playSpeech(prepared,run,duringResponse){
@@ -102,15 +140,24 @@ async function playSpeech(prepared,run,duringResponse){
   finally{try{player.disconnect()}catch{}try{meter.disconnect()}catch{}if(source===player){source=null;timedSpeech=null;mouthPose=null;}if(analyser===meter)analyser=null;}
   if(run===epoch&&!signal?.aborted)setState(duringResponse?'thinking':'idle');
 }
-async function submit(text){if(benchmarkBusy||modelPullController){error('Wait for the local model test or download to finish.');return}if(state!=='idle'||profileBusy||memoryBusy||privacyBusy||!text.trim())return;if(!token){error('Service not ready. Reload the page.');return}if(Array.from(text).length>12000){error('Enter a message of up to 12,000 characters.');return}const destination=$('endpoint').value.trim()+'|'+$('provider').value;if(lastDestination!==null&&lastDestination!==destination&&history.length){if(!confirm('Inference destination changed. Clear conversation before continuing to prevent sending previous messages to the new provider?'))return;history=[];resetContextNotice();restoredHistory=false;$('messages').replaceChildren();}lastDestination=destination;if(restoredHistory&&history.length){let external;try{external=!['localhost','127.0.0.1','[::1]'].includes(new URL($('endpoint').value).hostname)}catch{error('Enter a valid inference endpoint.');return}if(external&&!confirm('Send this restored private conversation to the selected external model?'))return;}const useKnowledge=$('useKnowledge').checked;let allowExternal=false;if(useKnowledge){try{allowExternal=!['localhost','127.0.0.1','[::1]'].includes(new URL($('endpoint').value).hostname)}catch{error('Enter a valid inference endpoint.');return}if(allowExternal&&!confirm('Send relevant private knowledge excerpts to this external model for this question?'))return;}restoredHistory=false;if($('speak').checked)ensureAudio();error('');const run=++epoch;controller=new AbortController();const oldHistory=history.slice();pendingHistory=oldHistory;history.push({role:'user',content:text});addMessage('user',text);$('prompt').value='';const answer=addMessage('assistant','');pendingAnswer=answer;setState('thinking');if(handsFree&&$('headphoneInterrupt').checked)void startInterruptMonitor(run);let result='';const voiceSettings=voiceOptions();const queue=$('speak').checked?new SpeechQueue(audio=>playSpeech(audio,run,true),()=>run===epoch&&!controller?.signal.aborted,text=>prepareSpeech(text,run,voiceSettings)):null;speechQueue=queue;try{const r=await fetch('/api/chat',{method:'POST',headers:headers(),signal:controller.signal,body:JSON.stringify({provider:$('provider').value,endpoint:$('endpoint').value,model:$('model').value,name:$('name').value,personality:$('personality').value,key:credential(),messages:recentContext(history,true).messages,agent_id:activeAgent,use_knowledge:useKnowledge,knowledge_mode:$('knowledgeMode').value,allow_external_knowledge:allowExternal})});if(!r.ok){const d=await r.json();throw Error(typeof d.detail==='string'?d.detail:`Request failed (${r.status}).`)}let reader=r.body.getReader(),decoder=new TextDecoder(),pending='',doneEvent=false;while(true){const {value,done}=await reader.read();if(run!==epoch)return;if(done)break;pending+=decoder.decode(value,{stream:true});const lines=pending.split('\n');pending=lines.pop();for(const line of lines){if(!line.trim())continue;const e=JSON.parse(line);if(e.error)throw Error(e.error);if(e.sources)renderSources(answer,e.sources);if(e.done)doneEvent=true;if(e.delta){result+=e.delta;answer.textContent=result;queue?.push(e.delta);scroll()}}}if(!doneEvent||!result.trim())throw Error('Model returned an incomplete or empty answer.');daily?.attachTaskAction(answer);scroll();history.push({role:'assistant',content:result});const retained=recentContext(history);history=retained.messages;if(retained.omitted)noteContextTrim();pendingHistory=null;pendingAnswer=null;if(queue)await queue.finish()}catch(e){if(run===epoch&&e.name!=='AbortError'){queue?.cancel();controller?.abort();haltAudio();if(pendingHistory){history=oldHistory;pendingHistory=null;answer.textContent=result?result+' [Incomplete response]':'No response received.'}error(e.message)}}finally{if(run===epoch){stopInterruptMonitor();pendingAnswer=null;speechQueue=null;controller=null;setState('idle')}}}
+async function submit(text){if(benchmarkBusy||modelPullController){error('Wait for the local model test or download to finish.');return}if(state!=='idle'||profileBusy||memoryBusy||privacyBusy||!text.trim())return;if(!token){error('Service not ready. Reload the page.');return}if(Array.from(text).length>12000){error('Enter a message of up to 12,000 characters.');return}const destination=$('endpoint').value.trim()+'|'+$('provider').value;if(lastDestination!==null&&lastDestination!==destination&&history.length){if(!confirm('Inference destination changed. Clear conversation before continuing to prevent sending previous messages to the new provider?'))return;history=[];resetContextNotice();restoredHistory=false;$('messages').replaceChildren();}lastDestination=destination;if(restoredHistory&&history.length){let external;try{external=!['localhost','127.0.0.1','[::1]'].includes(new URL($('endpoint').value).hostname)}catch{error('Enter a valid inference endpoint.');return}if(external&&!confirm('Send this restored private conversation to the selected external model?'))return;}const useKnowledge=$('useKnowledge').checked;let allowExternal=false;if(useKnowledge){try{allowExternal=!['localhost','127.0.0.1','[::1]'].includes(new URL($('endpoint').value).hostname)}catch{error('Enter a valid inference endpoint.');return}if(allowExternal&&!confirm('Send relevant private knowledge excerpts to this external model for this question?'))return;}restoredHistory=false;if($('speak').checked)ensureAudio();error('');const run=++epoch;controller=new AbortController();const oldHistory=history.slice();pendingHistory=oldHistory;history.push({role:'user',content:text});addMessage('user',text);$('prompt').value='';const answer=addMessage('assistant','');pendingAnswer=answer;setState('thinking');if(handsFree&&$('headphoneInterrupt').checked)void startInterruptMonitor(run);let result='';
+const character=activeCharacter();
+const opening=!oldHistory.length ? character?.greeting?.trim() : '';
+const voiceSettings=voiceOptions();const queue=$('speak').checked?new SpeechQueue(audio=>playSpeech(audio,run,true),()=>run===epoch&&!controller?.signal.aborted,text=>prepareSpeech(text,run,voiceSettings)):null;speechQueue=queue;try{const r=await fetch('/api/chat',{method:'POST',headers:headers(),signal:controller.signal,body:JSON.stringify({provider:$('provider').value,endpoint:$('endpoint').value,model:$('model').value,name:$('name').value,personality:character?.personality||$('personality').value,key:credential(),messages:recentContext(history,true).messages,agent_id:activeAgent,use_knowledge:useKnowledge,knowledge_mode:$('knowledgeMode').value,allow_external_knowledge:allowExternal})});if(!r.ok){const d=await r.json();throw Error(typeof d.detail==='string'?d.detail:`Request failed (${r.status}).`)}let reader=r.body.getReader(),decoder=new TextDecoder(),pending='',doneEvent=false;while(true){const {value,done}=await reader.read();if(run!==epoch)return;if(done)break;pending+=decoder.decode(value,{stream:true});const lines=pending.split('\n');pending=lines.pop();for(const line of lines){if(!line.trim())continue;const e=JSON.parse(line);if(e.error)throw Error(e.error);if(e.sources)renderSources(answer,e.sources);if(e.done)doneEvent=true;if(e.delta){
+  const chunk=(!result&&opening?opening+' ':'')+e.delta;
+  result+=chunk;answer.textContent=result;queue?.push(chunk);scroll()
+}}}if(!doneEvent||!result.trim())throw Error('Model returned an incomplete or empty answer.');daily?.attachTaskAction(answer);scroll();history.push({role:'assistant',content:result});const retained=recentContext(history);history=retained.messages;if(retained.omitted)noteContextTrim();pendingHistory=null;pendingAnswer=null;if(queue)await queue.finish()}catch(e){if(run===epoch&&e.name!=='AbortError'){queue?.cancel();controller?.abort();haltAudio();if(pendingHistory){history=oldHistory;pendingHistory=null;answer.textContent=result?result+' [Incomplete response]':'No response received.'}error(e.message)}}finally{if(run===epoch){stopInterruptMonitor();pendingAnswer=null;speechQueue=null;controller=null;setState('idle')}}}
 $('composer').addEventListener('submit',e=>{e.preventDefault();submit($('prompt').value)});$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit($('prompt').value)}});
 for(const b of document.querySelectorAll('[data-prompt]'))b.addEventListener('click',()=>submit(b.dataset.prompt));
-function previewVoice(){return speakPreview("Hey, I'm "+($('name').value||'Nova')+". What's on your mind?")}
-async function speakPreview(text){if(state!=='idle'||privacyBusy)return;clearExpression();$('studioFeedback').textContent='';ensureAudio();error('');const run=++epoch;controller=new AbortController();try{await say(text,run)}catch(e){if(run===epoch){error(e.message);if($('voiceChooser').open)$('voiceChoiceStatus').textContent=e.message;$('studioFeedback').textContent=e.message}}finally{if(run===epoch){setState('idle');controller=null}}}
+function previewVoice(){
+  const key=characterKey(config.character), custom=activeCharacter();
+  return speakPreview(helloSample(key,$('name').value||'Nova',custom?.greeting??(key==='ink'?'Meow!':''),custom?.personality));
+}
+async function speakPreview(text,options){if(state!=='idle'||privacyBusy)return;clearExpression();$('studioFeedback').textContent='';ensureAudio();error('');const run=++epoch;controller=new AbortController();try{await say(text,run,options)}catch(e){if(run===epoch){error(e.message);if($('voiceChooser').open)$('voiceChoiceStatus').textContent=e.message;$('studioFeedback').textContent=e.message}}finally{if(run===epoch){setState('idle');controller=null}}}
 $('voicePreview').addEventListener('click',previewVoice);$('studioVoice').addEventListener('click',previewVoice);
 for(const b of document.querySelectorAll('[data-expression]'))b.addEventListener('click',()=>{if(state!=='idle')return;clearExpression();previewExpression=b.dataset.expression;$('stage').dataset.preview=previewExpression;$('stage').dataset.state=['listening','thinking'].includes(previewExpression)?previewExpression:'idle';$('stageStatus').textContent=previewExpression==='neutral'?'At rest':`Preview: ${b.textContent}`;for(const option of document.querySelectorAll('[data-expression]'))option.setAttribute('aria-pressed',String(option===b))});
 function localVoiceDestination(){try{return ['localhost','127.0.0.1','[::1]'].includes(new URL($('endpoint').value).hostname)}catch{return false}}
-function voiceModeAllowed(){return !benchmarkBusy&&!modelPullController&&localVoiceDestination()&&$('speak').checked&&voiceReady($('voiceProvider').value)&&!document.hidden&&meetingState==='idle'}
+function voiceModeAllowed(){return !benchmarkBusy&&!modelPullController&&localVoiceDestination()&&$('speak').checked&&voiceReady(voiceOptions())&&!document.hidden&&meetingState==='idle'}
 async function refreshMicrophones(){const field=$('micDevice'),status=$('micDeviceStatus'),previous=field.value,b=$('refreshMics');b.disabled=true;try{if(!navigator.mediaDevices?.enumerateDevices)throw Error('Microphone selection is unavailable in this window. Use the browser launcher.');const devices=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'&&d.deviceId&&d.deviceId!=='default');field.replaceChildren(new Option('System default',''));for(const [i,d] of devices.entries())field.add(new Option(d.label||`Microphone ${i+1}`,d.deviceId));if(previous&&devices.some(d=>d.deviceId===previous))field.value=previous;else if(previous){field.add(new Option('Previously selected — unavailable',previous));field.value=previous;}status.textContent=devices.length?`${devices.length} input${devices.length===1?'':'s'} found. Device labels may require microphone access.`:'No named inputs found. Allow microphone access or use the system default.';}catch(e){status.textContent=e.message;}finally{b.disabled=false;}}
 $('refreshMics').addEventListener('click',refreshMicrophones);$('micDevice').addEventListener('change',()=>{if(handsFree||['recording','requesting','transcribing'].includes(state))stop()});
 function microphoneConstraints(){const selected=$('micDevice').value;return {audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,...(selected?{deviceId:{exact:selected}}:{})}};}
@@ -517,10 +564,15 @@ init().then(()=>{
     $('mic').hidden=$('voiceMode').hidden=true;
 
   }
+  if(session?.kitten_voices?.length){
+    $('voiceProvider').add(new Option('Kitten Nano · on this device','kitten'));
+    if(preferredVoice==='kitten')$('voiceProvider').value='kitten';
+  }
+  defaultVoiceList(preferredId);
   const profileReady=loadProfiles();
   if(session?.daily)Promise.all([profileReady, import('./daily.js')]).then(([,module])=>{
     daily=module.setupDay({request:libraryRequest, speak:speakPreview, ready:()=>state==='idle'&&!handsFree&&!privacyBusy,
-      voice:()=>voiceReady($('voiceProvider').value)});
+      voice:()=>voiceReady(voiceOptions())});
     daily.switchTo(activeAgent);
   }).catch(()=>error('Could not load the task list. Reload the app to retry.'));
   refreshMeeting();
@@ -652,41 +704,31 @@ function renderSetup(d){
   $('setupActionStatus').textContent='';
   const list=$('availableModels');list.replaceChildren(new Option('Choose an installed Ollama model',''));for(const m of d.models)if(typeof m==='string')list.append(new Option(m,m));list.hidden=!d.models.length;
 }
-$('voiceClose').onclick=()=>$('voiceChooser').close();
-$('voiceSetup').addEventListener('click',()=>{
-  const providers=['studio','kokoro'].filter(voiceReady);
-  const list=$('voiceChoices');
-  list.replaceChildren();
-  $('voiceChoiceStatus').textContent=providers.length?'Pick a voice to hear a sample. You can save it in Settings.':'Only the system voice is available. Studio voices are included in the enhanced build.';
-  function addVoice(provider,voice,label){
-    const b=document.createElement('button');
-    b.type='button';
-    b.className='quiet';
-    b.textContent=label;
-    b.setAttribute('aria-pressed',String($('voiceProvider').value===provider&&(provider==='system'||$('neuralVoice').value===voice)));
-    b.onclick=()=>{
-      if(handsFree||state!=='idle')stop();
-      $('voiceProvider').value=provider;
-      $('neuralVoice').value=voice;
-      $('voiceProvider').dispatchEvent(new Event('change'));
-      for(const other of list.children)other.setAttribute('aria-pressed',String(other===b));
-      void previewVoice();
-    };
-    list.append(b);
-  }
-  for(const provider of providers){
-    for(const option of $('neuralVoice').options){
-      addVoice(provider,option.value,option.textContent+(providers.length>1?(provider==='studio'?' · Studio':' · Kokoro'):''));
+setupCharacterVoice({
+  current:()=>{
+    const agent=profiles.find(p=>p.id===activeAgent);
+    if(!agent||profileBusy||!token||state!=='idle'||handsFree||privacyBusy||importedAvatar){
+      const message=importedAvatar?'Choose a bundled character to edit its personality.':'Finish the current task before editing a character.';
+      error(message);$('studioFeedback').textContent=message;
+      return null;
     }
+    return {agent:activeAgent,key:characterKey(config.character),name:$('name').value||agent.name,
+            voice:defaultVoice(),custom:activeCharacter(),session};
+  },
+  preview:speakPreview,stop,
+  restoreStage:()=>moveCharacterStage(document.body.dataset.view),
+  commit:async({agent,key},data)=>{
+    if(agent!==activeAgent||characterKey(config.character)!==key||profileBusy||privacyBusy||!canChangeModel()){
+      throw Error('Finish other tasks, then reopen this character to save.');
+    }
+    profileBusy=true;
+    try{
+      const settings=await libraryRequest('/'+agent+'/characters/'+key,data?'PUT':'DELETE',data);
+      profiles=profiles.map(p=>p.id===agent?{...p,character_settings:settings}:p);
+      save();
+      profileMessage(data?'Character voice and personality saved.':'Character uses agent defaults.');
+    }finally{profileBusy=false}
   }
-  if(session?.speech)addVoice('system',$('neuralVoice').value,'System voice');
-  $('voiceChooser').showModal();
-});
-$('voiceChooser').addEventListener('close',()=>{if(controller&&state!=='idle')stop()});
-$('voiceSettings').addEventListener('click',()=>{
-  $('voiceChooser').close();
-  document.querySelector('[data-page=engine]').click();
-  $('voiceProvider').focus();
 });
 $('openSetup').addEventListener('click',()=>{document.querySelector('[data-page=engine]').click();$('diagnose').focus();$('diagnose').click();});
 $('diagnose').addEventListener('click',async()=>{const el=$('diagnose');if(!token)return;el.disabled=true;lastSetup=null;$('setupReport').hidden=true;$('availableModels').hidden=true;$('diagnosticText').textContent='Checking local hardware and runtimes…';try{const r=await fetch('/api/diagnostics',{headers:headers()});if(!r.ok)throw Error('Could not check local capabilities');const d=await r.json();renderSetup(d);$('diagnosticText').textContent=`${d.os} · Optional VRM ${d.vrm_renderer?'installed':'not installed'} · Meeting client ${d.meeting_client_mode||'available'}. ${d.model_work?.busy?'AI engine is busy with another request.':'AI engine is available for app requests.'} No external services contacted.`;}catch(e){lastSetup=null;$('setupReport').hidden=true;$('diagnosticText').textContent=e.message}finally{el.disabled=false}});
@@ -751,7 +793,6 @@ $('cancelPull').addEventListener('click',()=>{
 
 
 // Local profiles and per-agent knowledge. No credentials or transcripts are stored here.
-let activeAgent='default', profiles=[], profileBusy=false, documentBusy=false;
 async function libraryRequest(path,method='GET',body){const r=await fetch('/api/agents'+path,{method,headers:headers(),...(body?{body:JSON.stringify(body)}:{})});const data=await r.json();if(!r.ok)throw Error(typeof data.detail==='string'?data.detail:'Library request failed.');return data}
 function profileFields(){return {name:$('name').value.trim()||'Nova',personality:$('personality').value,avatar:presentationFrame({character:config.character}).character,accent:$('accent').value}}
 function profileMessage(t){$('profileStatus').textContent=t}
@@ -820,11 +861,19 @@ function renderProfiles(){const select=$('profileSelect');select.replaceChildren
 async function loadProfiles(){if(!token)return;try{const data=await libraryRequest('');if(!Array.isArray(data))throw Error('Local profiles unavailable.');profiles=data;let remembered=null;try{remembered=localStorage.getItem('op.agent')}catch{}activeAgent=profiles.some(p=>p.id===remembered)?remembered:'default';if(!remembered&&hadLegacyConfig){const current=profileFields();if(profiles.length===1&&profiles[0].name==='Nova')profiles[0]=await libraryRequest('/default','PUT',current)}renderProfiles();const p=profiles.find(p=>p.id===activeAgent);if(p)applyProfile(p,false);profileMessage('Saved locally on this computer.');await loadDocuments()}catch(e){profileMessage(e.message)}}
 function applyAgentVoice(p,reset){
   // Preserve an older installation's active default voice once, until explicitly saved.
-  const v=p.voice_settings||((!reset&&p.id==='default')?{...voiceOptions(),speak:$('speak').checked}:{voice_provider:session?.studio_voice?'studio':'system',voice:'af_heart',rate:165,speak:true});
+  const v=p.voice_settings||((!reset&&p.id==='default')?{...defaultVoice(),speak:$('speak').checked}:{voice_provider:session?.studio_voice?'studio':'system',voice:'af_heart',rate:165,speak:true});
   if(v.voice_provider==='studio'&&!session?.studio_voice&&!$('voiceProvider').querySelector('[value=studio]')){
     $('voiceProvider').add(new Option('Studio · unavailable in this build','studio'));
   }
-  $('voiceProvider').value=v.voice_provider;$('neuralVoice').value=v.voice;$('speechRate').value=String(v.rate);$('speak').checked=v.speak;
+  if(v.voice_provider==='kitten'&&!$('voiceProvider').querySelector('[value=kitten]')){
+    $('voiceProvider').add(new Option('Kitten Nano · unavailable in this build','kitten'));
+  }
+  $('voiceProvider').value=v.voice_provider;
+  defaultVoiceList(v.voice);
+  if(![...$('neuralVoice').options].some(o=>o.value===v.voice)){
+    $('neuralVoice').add(new Option(voiceName(v.voice)+' · unavailable',v.voice));
+  }
+  $('neuralVoice').value=v.voice;$('speechRate').value=String(v.rate);$('speak').checked=v.speak;
   $('agentVoiceStatus').textContent=p.voice_settings?`Saved voice for ${p.name}.`:'Voice not saved to this agent. Save to keep these choices.';
 }
 // Connection presets belong to one profile. External connections are never
@@ -876,7 +925,7 @@ $('profileSelect').addEventListener('change',()=>{const target=$('profileSelect'
 $('saveAgentVoice').addEventListener('click',()=>profileAction(async()=>{
   const agent=activeAgent;
   $('saveAgentVoice').disabled=true;
-  try{const voice=await libraryRequest('/'+agent+'/voice','PUT',{...voiceOptions(),speak:$('speak').checked});profiles=profiles.map(p=>p.id===agent?{...p,voice_settings:voice}:p);$('agentVoiceStatus').textContent=`Saved voice for ${profiles.find(p=>p.id===agent)?.name||'this agent'}.`;}
+  try{const voice=await libraryRequest('/'+agent+'/voice','PUT',{...defaultVoice(),speak:$('speak').checked});profiles=profiles.map(p=>p.id===agent?{...p,voice_settings:voice}:p);$('agentVoiceStatus').textContent=`Saved voice for ${profiles.find(p=>p.id===agent)?.name||'this agent'}.`;}
   catch(e){$('agentVoiceStatus').textContent=e.message;}
   finally{$('saveAgentVoice').disabled=false;}
 }));
@@ -990,6 +1039,10 @@ $('partnerDraft').onclick=()=>meetingAction(async current=>{
 });
 let openingDirect=false;
 function callProfile(profile,settings){
+  const saved=characterKey(profile.avatar);
+  if(saved!==characterKey(config.character)&&(activeCharacter()?.personality||profile.character_settings?.[saved]?.personality)){
+    throw Error('Save your selected character in Studio before using its personality in a call.');
+  }
   return {
     name:profile.name, headers, voice:voiceOptions(),
     transcription:!!session?.transcription_installed, constraints:microphoneConstraints,

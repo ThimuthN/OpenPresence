@@ -13,7 +13,7 @@ from urllib.request import urlopen
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from openpresence.local_voice import ASSETS
+from openpresence.local_voice import ASSETS, VOICES
 
 
 REPO = 'https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX'
@@ -42,7 +42,8 @@ def notices(license_text):
     parts = [
         'OpenPresence Studio voice components',
         f'Kokoro 82M v1.0 by hexgrad, Apache License 2.0. ONNX Community conversion, '
-        f'quantized ONNX graph, tokenizer and unmodified English voice vectors.\n{REPO}/tree/{REVISION}',
+        f'quantized ONNX graph, tokenizer and unmodified English voice vectors.\n{REPO}/tree/{REVISION}\n'
+        f'Voice IDs: {", ".join(VOICES)}',
         'Misaki 0.9.4 by hexgrad, Apache License 2.0. Unmodified US and UK English gold '
         'and silver pronunciation lexicons only.\nhttps://pypi.org/project/misaki/0.9.4/',
         license_text,
@@ -81,8 +82,11 @@ def stage(root, wheel=None):
                 folder = 'voices/' if name.endswith('.bin') else 'onnx/' if name.endswith('.onnx') else ''
                 data = download(f'{REPO}/resolve/{REVISION}/{folder}{name}?download=true', expected)
             target.write_bytes(data)
-    (root / 'THIRD_PARTY_VOICE.txt').write_text(notices(license_text), encoding='utf-8')
-    print(f'Verified {len(ASSETS)} Studio assets and assembled runtime notices in {root}.')
+    notice = root / 'THIRD_PARTY_VOICE.txt'
+    if notice.is_symlink():
+        raise ValueError('Refusing to overwrite a linked voice notice.')
+    notice.write_text(notices(license_text), encoding='utf-8')
+    print(f'Verified {len(ASSETS)} Studio assets including {len(VOICES)} voices and assembled runtime notices in {root}.')
 
 
 if __name__ == '__main__':

@@ -32,6 +32,11 @@ if /i "%~1"=="studio" (
  .venv\Scripts\python.exe scripts\stage_voice.py
  if errorlevel 1 goto failed
  set STUDIO_BUNDLE=--collect-binaries onnxruntime --add-data "build/studio_voice;studio_voice"
+ if /i "%~2"=="kitten" (
+  .venv\Scripts\python.exe scripts\stage_kitten.py build\kitten_voice
+  if errorlevel 1 goto failed
+  set STUDIO_BUNDLE=--collect-binaries onnxruntime --add-data "build/studio_voice;studio_voice" --add-data "build/kitten_voice;kitten_voice"
+ )
 )
 set "SAPI_BUNDLE="
 call scripts\build_sapi.cmd

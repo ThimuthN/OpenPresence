@@ -1,0 +1,62 @@
+#voiceChooser {
+  color:var(--text);background:var(--panel);width:min(948px,95vw);max-width:none;
+  max-height:94dvh;padding:0;border:1px solid var(--line);border-radius:27px;
+  box-shadow:0 18px 100px #0002;overflow:auto;overscroll-behavior:contain;
+}
+#voiceChooser::backdrop {background:#111b174d;backdrop-filter:blur(9px)}
+#voiceForm {display:grid;grid-template-columns:43% minmax(0,1fr);margin:0}
+.voice-scene {background:var(--bg);display:flex;flex-direction:column;min-width:0;justify-content:center;padding:16px 15px 38px}
+:root[data-theme=light] .voice-scene {background:#eceee6}
+#voiceStage #stage {display:block;position:relative;width:100%;height:clamp(260px,43vh,402px);min-height:0;padding:0;overflow:hidden}
+#voiceStage #stage .avatar-mount {position:absolute;inset:1% 0 2%;height:auto;max-height:none;filter:none}
+#voiceStage #stage :is(.stage-top,.stage-bottom) {display:none}
+.voice-audition {text-align:center;padding:0 14px}
+#voiceSample {font:460 clamp(24px,2.3vw,31px)/1.14 Newsreader,serif;letter-spacing:-.026em;overflow-wrap:anywhere;text-wrap:balance;margin:15px 0 22px}
+#voiceChooser button {font:540 14px 'DM Sans',sans-serif;letter-spacing:-.015em;min-height:40px;border-radius:30px;padding:9px 17px}
+#voiceChooser .primary:hover {filter:brightness(1.14)}
+#voiceChooser button:disabled {opacity:.52}
+#voiceChooser .voice-editor {display:grid;gap:15px;align-content:center;min-width:0;padding:32px 36px 28px}
+#voiceChooser .voice-head,.voice-foot {display:flex;align-items:center;justify-content:space-between;gap:10px}
+#voiceChooser h2 {font:470 36px/1.08 Newsreader,serif;letter-spacing:-.04em;margin:0}
+#voiceChooser #voiceClose {font:400 25px/1 'DM Sans',sans-serif;min-height:36px;width:36px;padding:0;background:none;border:0;color:var(--muted)}
+#voiceChooser :is(#voiceClose,#voiceReset):hover {background:var(--subtle)}
+#voiceChooser .hint {font:430 13px/1.45 'DM Sans',sans-serif;color:var(--muted);margin:0}
+#voiceChooser #voiceFor {margin-top:-12px;overflow-wrap:anywhere}
+.voice-pair {display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:16px;min-width:0}
+#voiceChooser label {color:var(--text);display:block;font-size:13px;font-weight:550;margin:0;min-width:0}
+#voiceChooser :is(select,textarea,input:not([type=range])) {
+  background:var(--input);border:1px solid var(--line);border-radius:12px;
+  width:100%;font:430 15px/1.42 'DM Sans',sans-serif;color:var(--text);padding:9px 11px;
+  min-height:0;display:block;margin:5px 0 0;
+}
+#voiceChooser textarea {resize:vertical;height:78px;max-height:190px}
+#voiceChooser input[type=range] {margin:3px 0 0;padding:0;background:none;box-shadow:none;width:100%;display:block;min-height:22px;height:22px;accent-color:var(--action);cursor:pointer}
+#voiceChooser output {float:right;color:var(--muted);font-variant-numeric:tabular-nums}
+#voiceChooser .voice-moods {display:flex;gap:6px;flex-wrap:wrap}
+#voiceChooser [data-tone] {background:var(--panel);color:var(--text);border:1px solid var(--line);padding:7px 13px;min-height:34px;font-size:13px}
+#voiceChooser [data-tone]:hover {border-color:var(--muted)}
+#voiceChooser [data-tone][aria-pressed=true] {border-color:var(--action);background:var(--action);color:var(--inverse)}
+#voiceChooser #voiceReset {padding:8px 10px;color:var(--muted);border:0;background:none}
+#voiceChooser #voiceChoiceStatus:empty {display:none}
+#voiceChooser .voice-foot {border-top:1px solid var(--line);padding-top:15px;flex-wrap:wrap}
+@media(max-width:800px) {
+  #voiceChooser .voice-editor {padding:26px 22px;gap:12px}
+  #voiceChooser h2 {font-size:30px}
+  #voiceForm {grid-template-columns:38% minmax(0,1fr)}
+}
+@media(max-width:690px) {
+  #voiceForm {display:block}
+  #voiceChooser {border-radius:20px}
+  #voiceChooser .voice-editor {padding:20px 18px}
+  .voice-scene {flex-direction:row;align-items:center;padding:12px 6px;gap:4px}
+  #voiceStage {width:40%;flex:none}
+  #voiceStage #stage {height:148px}
+  .voice-audition {padding:0 7px;min-width:0}
+  #voiceSample {font-size:21px;margin:4px 0 12px}
+  #voiceChooser button {padding:8px 11px;font-size:13px}
+  #voiceChooser [data-tone] {padding:6px 9px}
+  .voice-pair {gap:10px}
+  #voiceChooser #voiceClose {position:absolute;top:8px;right:8px;background:var(--panel)}
+  #voiceChooser #voiceReset {font-size:12px}
+  #voiceForm .voice-scene {padding-top:32px}
+}

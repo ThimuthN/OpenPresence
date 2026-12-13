@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import threading
 from pathlib import Path
+from . import local_voice, kitten_voice
 from .audio_input import decode_recording
 from .neural_timing import segment_poses, finish_poses
 
@@ -20,18 +21,30 @@ _neural_pipelines = {}
 NEURAL_VOICES = {'af_heart':'a','am_michael':'a','bf_emma':'b','bm_george':'b'}
 
 
+def validate_selection(provider, voice, mix_voice, mix_percent):
+    if (provider == 'kitten') != (voice in kitten_voice.VOICES):
+        raise ValueError('Choose a voice for the selected speech engine.')
+    if provider == 'kokoro' and voice not in NEURAL_VOICES:
+        raise ValueError('Choose a voice supported by the optional Kokoro engine.')
+    if provider != 'studio' and (mix_voice is not None or mix_percent):
+        raise ValueError('Voice blending requires Studio.')
+    local_voice.validate_mix(voice, mix_voice, mix_percent)
+
+
 def voice_available():
     return os.name == 'nt' and bool(shutil.which('powershell')) or bool(shutil.which('espeak-ng') or shutil.which('espeak'))
 
 
-def synthesize(text, rate=165, provider='system', voice='af_heart'):
+def synthesize(text, rate=165, provider='system', voice='af_heart', mix_voice=None, mix_percent=0):
+    validate_selection(provider, voice, mix_voice, mix_percent)
     if not 100 <= rate <= 300:
         raise ValueError('Speech rate must be between 100 and 300.')
     if provider == 'kokoro':
         return synthesize_neural(text, rate, voice)
     if provider == 'studio':
-        from . import local_voice
-        return local_voice.synthesize(text, rate, voice)
+        return local_voice.synthesize(text, rate, voice, mix_voice, mix_percent)
+    if provider == 'kitten':
+        return kitten_voice.synthesize(text, rate, voice)
     if provider != 'system':
         raise ValueError('Unsupported speech engine.')
     if not voice_available():
@@ -131,13 +144,14 @@ def transcribe(audio: bytes):
         return ' '.join(parts)
 
 
-def synthesize_timed(text, rate=165, provider='system', voice='af_heart'):
+def synthesize_timed(text, rate=165, provider='system', voice='af_heart', mix_voice=None, mix_percent=0):
     """Return WAV and optional phoneme-derived visual timing from the same audio.
 
     Native eSpeak worker crashes/timeouts cannot take the server down. Kokoro
     uses model-predicted durations where validated; Windows SAPI uses audio-position
     events for English voices. Missing timing uses RMS.
     """
+    validate_selection(provider, voice, mix_voice, mix_percent)
     if provider=='kokoro':
         return _synthesize_neural(text,rate,voice,timing=True)
     if provider=='system' and os.name=='nt':
@@ -160,4 +174,4 @@ def synthesize_timed(text, rate=165, provider='system', voice='af_heart'):
             return wav,timeline if size<=5500 else []
         except (OSError,subprocess.SubprocessError,ValueError,struct.error):
             pass
-    return synthesize(text,rate,provider,voice),[]
+    return synthesize(text,rate,provider,voice,mix_voice,mix_percent),[]

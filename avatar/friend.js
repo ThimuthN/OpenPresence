@@ -94,7 +94,7 @@ function build(scene,code,atlas){
   const [kind,fur,cloth,iris,accessory]=[...identity].map(Number);
   const [style,outfit]=[...options].map(Number);
   const coat=coats[fur], fabric=outfits[cloth];
-  const hair=kind===5?[0x24192e,0x512521,0xa44421,0xb97635][Number(code[8])]:null;
+  const hair=kind===5?[0x231d2e,0x4f2822,0x943e28,0xa76f3b][Number(code[8])]:null;
   const materials=new Map(),sphere=new THREE.SphereGeometry(1,26,18);
   function group(parent,x=0,y=0,z=0){
     const g=new THREE.Group();g.position.set(x,y,z);parent.add(g);return g;
@@ -113,7 +113,7 @@ function build(scene,code,atlas){
   }
   function line(parent,color,coords,r){
     const curve=new THREE.CatmullRomCurve3(coords.map(v=>new THREE.Vector3(...v)));
-    return mesh(parent,new THREE.TubeGeometry(curve,16,r,8,false),color,0,0,0);
+    return mesh(parent,new THREE.TubeGeometry(curve,Math.max(16,coords.length*2),r,8,false),color,0,0,0);
   }
   function tapered(strength){
     const g=sphere.clone(),p=g.attributes.position;
@@ -339,7 +339,10 @@ export function createFriend(mount,initial){
       glanceAt=t+1+Math.random()*2;
       lookX=Math.random()*2-1;lookY=Math.random()*1.4-.7;
     }
-    const drift=listening?.2:speaking?.55:1;
+    // Eyes find a target first. The head follows with smaller travel,
+    // letting each spontaneous glance settle back into eye contact.
+    const settle=human?clamp((glanceAt-t)*1.28):1;
+    const drift=(listening?.2:speaking?.55:1)*settle;
     const focusX=lookingAway?.89:gazeX/6+drift*lookX*.4;
     const focusY=lookingAway?-.94:gazeY/4+drift*lookY*.44;
     eyeX=reduced?0:approach(eyeX,Math.max(-1,Math.min(1,focusX)),32);
@@ -353,8 +356,10 @@ export function createFriend(mount,initial){
     joy=approach(joy,Number(happy));
     surprised=approach(surprised,Number(surprise));
     attention=approach(attention,Number(listening));
-    head.rotation.set(pitch,yaw+(human?.109:0),roll+(human?.025:0));
-    root.position.y=-.34+.021*Math.sin(t*2.12);
+    const breath=Math.sin(t*2.12);
+    const tilt=human&&!reduced?.012*breath-.023*joy+.013*attention:0;
+    head.rotation.set(pitch+tilt,yaw+(human?.098:0),roll+(human?.021:0));
+    root.position.y=-.34+(human?.011:.021)*breath;
     if(human)rig.hem.constant=1.39-root.position.y;
     gesture=reduced?0:Math.max(0,gesture-dt*.79);
     const wave=Math.sin(Math.PI*gesture)**2;
@@ -370,7 +375,7 @@ export function createFriend(mount,initial){
         eye.lid.value=blink(s*.005);
         eye.joy.value=joy;
         eye.surprise.value=surprised;
-        eye.gaze.value.set(.213*eyeX-s*.049,-eyeY*.161);
+        eye.gaze.value.set(.224*eyeX-.36*yaw-s*.054-.029,-eyeY*.139+.164*pitch);
       }else{
         eyes[i].scale.y=Math.max(.046,(1-blink(0))*(1-.18*joy+.1*surprised));
         eyes[i].rotation.y=s*.27;
@@ -378,8 +383,8 @@ export function createFriend(mount,initial){
       }
       if(human){
         const lift=.065*surprised+.028*joy+.028*nod+(i===1?.058*attention:0);
-        brows[i].position.y=.555+lift+s*.009-.013*eyes[i].lid.value-.021*eyeY;
-        brows[i].position.z=-.174*lift;
+        brows[i].position.y=.495+lift+s*.009-.013*eyes[i].lid.value-.021*eyeY;
+        brows[i].position.z=.006-.128*lift;
         brows[i].rotation.z=s*(.043-.129*joy-.107*emphasis-.084*attention);
       }else{
         brows[i].position.y=.72+.072*surprised+.041*joy+.035*nod+(i===1?.063*attention:0);

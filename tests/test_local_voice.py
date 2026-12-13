@@ -1,4 +1,5 @@
 """Studio is optional. The explicit integration gate requires actual staged assets."""
+import hashlib
 import io
 import os
 from pathlib import Path
@@ -32,6 +33,42 @@ def test_equal_length_tampering_rejected_before_model_loading(tmp_path):
         local_voice._read(tmp_path, name)
 
 
+def test_legacy_pack_and_independently_verified_vectors(tmp_path, monkeypatch):
+    monkeypatch.setenv('OPENPRESENCE_STUDIO_DIR', str(tmp_path))
+    monkeypatch.setattr(local_voice, '_ready', lambda root: True)
+    original = ['af_heart', 'am_michael', 'bf_emma', 'bm_george']
+    for name in original + ['am_echo']:
+        data = name.encode()
+        monkeypatch.setitem(local_voice.ASSETS, name + '.bin', (len(data), hashlib.sha256(data).hexdigest()))
+        (tmp_path / (name + '.bin')).write_bytes(data)
+    (tmp_path / 'am_echo.bin').write_bytes(b'X' * len('am_echo'))
+    assert local_voice.available() and local_voice.available_voices() == original
+    (tmp_path / 'am_echo.bin').write_bytes(b'am_echo')
+    assert local_voice.available_voices() == ['af_heart', 'am_michael', 'am_echo', 'bf_emma', 'bm_george']
+
+
+def test_style_interpolation_preserves_inputs_and_exact_endpoints(monkeypatch):
+    np = pytest.importorskip('numpy')
+    observed = []
+    class Model:
+        def run(self, _, inputs):
+            observed.append(inputs['style'].copy())
+            return [np.ones(12000, dtype='float32') * .2]
+    vectors = {'af_heart':np.zeros((510,1,256),dtype='float32'),
+               'am_puck':np.ones((510,1,256),dtype='float32')}
+    monkeypatch.setattr(local_voice, '_ready', lambda root: True)
+    monkeypatch.setattr(local_voice, '_engine', lambda root: (Model(), {'a':1}))
+    monkeypatch.setattr(local_voice, '_lexicon', lambda root, accent: {'test':'a'})
+    monkeypatch.setattr(local_voice, '_styles', lambda root, name: vectors[name])
+    for percent in (0, 34, 100, 0):
+        local_voice.synthesize('test', 165, 'af_heart', 'am_puck', percent)
+    assert len(observed) == 4
+    for style, value in zip(observed, (0, .34, 1, 0)):
+        assert style.shape == (1,256) and style.dtype == np.float32
+        assert np.allclose(style, value)
+    assert not vectors['af_heart'].any() and np.all(vectors['am_puck'] == 1)
+
+
 @pytest.mark.parametrize('text,rate,name', [
     ('hello', 165, '../am_michael'), ('', 165, 'af_heart'),
     ('x' * 3001, 165, 'af_heart'), ('hello', 301, 'af_heart'),
@@ -42,6 +79,11 @@ def test_invalid_requests_fail_before_loading(text, rate, name):
 
 
 def test_conversational_normalization_and_inflections():
+    assert local_voice._words('Meow! Iʼm Ink\nThat’ll work — I‘ll help…') == [
+        'Meow', '!', "I'm", 'Ink', ',', "That'll", 'work', ',', "I'll", 'help', '.', '.', '.']
+    assert local_voice._pronounce("That'll", {'that':'ðæt'}) == 'ðætəl'
+    assert local_voice._pronounce("would've", {'would':'wʊd'}) == 'wʊdəv'
+    assert local_voice._pronounce("I'll", {"I'll":'ˌIl'}) == 'ˌIl'
     assert local_voice._words('OpenPresence: 3:05 PM, 2,500 and 12.5%.') == [
         'Open', 'Presence', ':', 'three', 'oh', 'five', 'PM', ',', 'two', 'thousand',
         'five', 'hundred', 'and', 'twelve', 'point', 'five', 'percent', '.']
@@ -92,10 +134,13 @@ def test_offline_studio_voices(monkeypatch):
     monkeypatch.setattr(socket, 'create_connection', lambda *a, **k: pytest.fail('Network access'))
     assert local_voice.available()
     assert local_voice.warmup()
+    for accent in ('us','gb'):
+        lexicon = local_voice._lexicon(local_voice._root(), accent)
+        assert local_voice._pronounce('Meow', lexicon) in ('miˈW', 'mɪˈW')
     _, vocab = local_voice._engine(local_voice._root())
     assert set(''.join(local_voice._NAME_UNITS.values())) <= vocab.keys()
     voices = set()
-    for name in local_voice.VOICES:
+    for name in local_voice.available_voices():
         audio, poses = voice.synthesize_timed('Your meeting starts in ten minutes.', 165, 'studio', name)
         assert poses == []  # This graph only produces waveform data.
         with wave.open(io.BytesIO(audio)) as f:
@@ -103,4 +148,4 @@ def test_offline_studio_voices(monkeypatch):
             assert 12000 < f.getnframes() < 240000
             assert any(f.readframes(f.getnframes()))
         voices.add(audio)
-    assert len(voices) == len(local_voice.VOICES) == 4
+    assert len(voices) == len(local_voice.VOICES) == 16

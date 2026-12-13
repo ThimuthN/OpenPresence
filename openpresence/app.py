@@ -26,8 +26,9 @@ camera_output = CameraOutput()
 from .semantic import retrieve as retrieve_knowledge
 from .documents import preview_document, MAX_UPLOAD
 from .request_limits import BoundedRequests
-from . import daily, starter, local_voice, recognition
-from .preferences import Avatar, VoicePreferences, EnginePreferences
+from . import daily, starter, local_voice, kitten_voice, recognition
+from .preferences import Avatar, VoicePreferences, VoiceSelection, EnginePreferences
+from .characters import Character, CharacterSettings
 
 ROOT = Path(__file__).resolve().parent.parent
 TOKEN = secrets.token_urlsafe(32)
@@ -107,11 +108,8 @@ class Chat(BaseModel):
     knowledge_mode: Literal['keyword','semantic'] = 'keyword'
     allow_external_knowledge: bool = False
 
-class Speech(BaseModel):
+class Speech(VoiceSelection):
     text: str = Field(min_length=1, max_length=3000)
-    rate: int = Field(default=165, ge=100, le=300)
-    voice_provider: Literal['system','kokoro','studio'] = 'system'
-    voice: Literal['af_heart','am_michael','bf_emma','bm_george'] = 'af_heart'
     timing: bool = False
 
 @app.get('/')
@@ -125,9 +123,12 @@ async def health():return {'status':'ready'}
 async def session(request:Request):
     if not secrets.compare_digest(request.headers.get('x-op-bootstrap','').encode(),BOOTSTRAP_TOKEN.encode()):
         raise HTTPException(403,'Open this app using its launcher. The owner session is not paired.')
+    studio_voices = local_voice.available_voices()
     return {'token':TOKEN, 'version':__version__, 'daily': True, 'starter': starter.available(),
             'included_model': starter.model_name() if starter.available() else None,
-            'studio_voice': local_voice.available(), 'speech': bool(voice_available()), 'neural_speech_installed': importlib.util.find_spec('kokoro') is not None, 'transcription_installed': recognition.available(), 'remote_enabled': os.getenv('OPENPRESENCE_ALLOW_REMOTE') == '1'}
+            'studio_voice': bool(studio_voices), 'studio_voices': studio_voices,
+            'kitten_voices': kitten_voice.available_voices(),
+            'speech': bool(voice_available()), 'neural_speech_installed': importlib.util.find_spec('kokoro') is not None, 'transcription_installed': recognition.available(), 'remote_enabled': os.getenv('OPENPRESENCE_ALLOW_REMOTE') == '1'}
 
 @app.get('/api/diagnostics', dependencies=[Depends(authorized)])
 async def diagnose():
@@ -269,10 +270,11 @@ async def chat(data: Chat):
 @app.post('/api/speech', dependencies=[Depends(authorized)])
 async def speech(data: Speech):
     try:
+        args = (data.text, data.rate, data.voice_provider, data.voice, data.mix_voice, data.mix_percent)
         if data.timing:
-            wav,timeline=await synthesis_worker.run(synthesize_timed,data.text,data.rate,data.voice_provider,data.voice)
+            wav,timeline=await synthesis_worker.run(synthesize_timed, *args)
             return Response(wav,media_type='audio/wav',headers={'X-OP-Visemes':json.dumps(timeline,separators=(',',':'))} if timeline else {})
-        wav = await synthesis_worker.run(synthesize, data.text, data.rate, data.voice_provider, data.voice)
+        wav = await synthesis_worker.run(synthesize, *args)
         return Response(wav, media_type='audio/wav')
     except SpeechBusy as exc:
         raise HTTPException(409, str(exc)) from None
@@ -322,6 +324,22 @@ def agent_update(agent_id:str,data:AgentProfile):
 def agent_voice_update(agent_id:str,data:VoicePreferences):
     try:return library.set_voice_preferences(agent_id,data.model_dump())
     except KeyError:raise HTTPException(404,'Agent not found.') from None
+
+@app.put('/api/agents/{agent_id}/characters/{key}', dependencies=[Depends(authorized)])
+def character_update(agent_id: str, key: Character, data: CharacterSettings):
+    try:
+        return library.set_character(agent_id, key, data)
+    except KeyError:
+        raise HTTPException(404, 'Agent not found.') from None
+
+
+@app.delete('/api/agents/{agent_id}/characters/{key}', dependencies=[Depends(authorized)])
+def character_reset(agent_id: str, key: Character):
+    try:
+        return library.set_character(agent_id, key, None)
+    except KeyError:
+        raise HTTPException(404, 'Agent not found.') from None
+
 
 @app.put('/api/agents/{agent_id}/engine',dependencies=[Depends(authorized)])
 def agent_engine_update(agent_id:str,data:EnginePreferences):

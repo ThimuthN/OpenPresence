@@ -1,5 +1,11 @@
 # Product acceptance roadmap
 
+## 0.30 release hold
+
+1. Trace time to the first useful word through capture, recognition, model warmup, generation, synthesis and playback. The [two-turn test](BENCHMARKS.md) still leaves a noticeable pause. Test a warm service with an idle timeout and a measured memory budget.
+2. Compare the voice packs on matched prompts with listeners. Test Qwen3-TTS VoiceDesign on a GPU alongside the chat model. Check pronunciation, memory use, listener preference and latency before adding another engine. See [model comparison](docs/VOICES.md).
+3. Measure lip closure, gaze and expression under interruption on physical devices. Verify public speech and consent separately on all three providers. Keep the release on hold through rights, security and signing review.
+
 ## 0.29 release hold
 
 1. Verify the AI label, host admission, roster changes, mute, visible departure and withdrawal during speech in consented Meet, Teams and Zoom calls. Test shared-tab sound independently of bot participation.

@@ -1,5 +1,27 @@
 # Benchmarks and measurement protocol
 
+## 0.30 on Windows x64
+
+On one development PC, the private Windows executable ran the bundled Qwen3 4B model and Kitten Nano Jasper with a temporary local profile. After save and reload, two typed prompts asked for short demo tips. From submitting text to receiving the first successful speech response headers took **7.76 s** and **3.49 s** respectively. Three non-silent WAV segments were returned across both answers. The opening appeared once. This includes text inference and the first speech request. It excludes listening, transcription and device playback. The first segment can be a greeting. This run cannot establish time to the first useful word, steady state or full duplex.
+
+### CPU synthesis trials
+
+| Operation | Result |
+| --- | ---: |
+| Kitten Nano, first complete WAV including initialization | 1.643 s |
+| Kitten Nano, median warm WAV, two lines × two voices × two repeats after first round | 0.373 s |
+| Earlier Nano vs Mini graph trial, median of 12 warm runs each before trimming and WAV encoding | 0.481 vs 1.274 s |
+
+The graph comparison used preliminary pacing. The later WAV test used the app's English normalization, Jasper and Bella with calibrated rates. The original Kitten graphs ran with the pinned bytes. Structural inspection also found a node ordering issue in both upstream graphs. An in-memory reorder passed the checker. No rewritten graph was bundled. Retest the original assets before changing ONNX runtimes.
+
+| Kokoro voice and line | Quantized 92.36 MB | Full precision 325.53 MB |
+| --- | ---: | ---: |
+| Heart, “Meow! Hey, I'm Nova. Got a minute?” | 1.858 s | 1.307 s |
+| Bella, launch date and presenter | 2.705 s | 2.318 s |
+| George, rehearsal invitation | 3.662 s | 2.815 s |
+
+Each Kokoro cell is **one** warm synthesis through the same app code on a shared machine. The full precision graph was substituted only for this test. The Kitten and Kokoro trials had different load and pacing. These are exploratory timings, with no statistical claim or preference score. See the [model comparison](docs/VOICES.md).
+
 ## 0.29 on Windows x64
 
 A private Windows build on one development PC used local tiny.en speech recognition, Qwen3 4B and the Studio English voice. A generated spoken question went through browser microphone capture, WebM encoding and the actual local recognizer. The model used a supplied launch date and presenter name. Review preceded every public reply. The direct call used two independent browser sessions on the same machine. The presenter used a private tab and a shared view on that machine.

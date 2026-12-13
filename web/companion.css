@@ -165,14 +165,6 @@ body #stage .stage-bottom #avatarName {margin:0;padding:0;font:540 17px/1.3 'DM 
 body #stage #presentationOpen {display:grid;place-content:center;width:34px;height:34px;border-radius:50%;overflow:hidden;min-width:34px;white-space:nowrap}
 #presentationOpen svg {width:16px;height:16px}
 body #stage #presentationOpen[aria-pressed=true] {width:auto;border-radius:22px}
-#voiceChooser {background:var(--panel);color:var(--text);border:1px solid var(--line);width:min(94vw,450px);border-radius:26px;padding:26px;box-shadow:0 24px 100px #0002}
-#voiceChooser::backdrop {background:#13140f45;backdrop-filter:blur(8px)}
-#voiceChooser h2 {margin:4px 0 0;font:460 32px/1.12 'Newsreader';letter-spacing:-.04em}
-#voiceChoices {display:grid;gap:5px}
-#voiceChoices .quiet {font-weight:450;text-align:left;border-radius:12px;border:1px solid transparent;padding:14px 16px;background:var(--bg);color:var(--text)}
-#voiceChoices .quiet[aria-pressed=true] {color:var(--inverse);background:var(--action)}
-#voiceChoices .quiet[aria-pressed=true]::after {content:'✓';float:right}
-#voiceChoices .quiet:hover {border-color:var(--muted)}
 #voiceChoiceStatus {margin:17px 0}
 #voiceSettings {width:100%;padding:12px}
 #companion .message.assistant>div {font-size:clamp(22px,1.82vw,29px);letter-spacing:-.012em}

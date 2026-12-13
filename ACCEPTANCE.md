@@ -1,4 +1,12 @@
-# Acceptance gates for v0.29.0
+# Acceptance gates for v0.30.0
+
+- [x] Audition, stop, cancel, save, reload and reset character choices in a local Windows preview. Confirm a single opening across two genuine private model replies with Kitten Nano audio. Exercise missing voices and the older four-voice pack with controlled fixtures.
+- [x] Render revised Human, Presenter, Anime and Humanoid faces, regenerate their chooser images and rerun local character and call scenarios.
+- [ ] Compare voice blends, names and expressions in blind listening and viewing tests. Measure first audible sound and interruption on real devices with simultaneous inference. Verify phoneme timing for each engine.
+- [ ] Recheck physical microphones, echo, native screen sharing and provider audio. Confirm visible AI identity, admission, explicit consent, late arrivals, withdrawal and departure in actual Google Meet, Teams and Zoom calls.
+- [ ] Check clean installation, accessibility, model and recording rights, redistribution notices, security and signing before publishing a binary.
+
+## 0.29.0 history
 
 - [x] Windows test build recognized a generated spoken question, drafted from selected facts with a local model and delivered the approved answer to the remote WebRTC track on the same PC.
 - [x] Separate [AI presenter](docs/PRESENTER.md) tested locally with a private controller, review, approved audio and captions. Admission and controller loss tested against controlled engine responses.

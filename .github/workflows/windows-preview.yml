@@ -66,7 +66,7 @@ jobs:
               } catch { Start-Sleep -Seconds 1 }
             }
             if (!$ready) { throw 'Packaged application did not start' }
-            foreach ($path in @('/','/assets/app.js','/assets/companion.css','/assets/type/DMSans.ttf','/assets/type/Newsreader.ttf','/assets/daily.js','/assets/daily.css','/assets/conversation-context.js','/assets/aster.js','/assets/characters/aster.vrm','/assets/characters/sage.svg','/assets/presence.html','/assets/presence.js','/assets/voice-turn.js','/assets/speech-segments.js','/assets/presentation-channel.js','/assets/camera-output.js','/assets/vendor/vrm.js','/assets/vendor/THIRD_PARTY_LICENSES.txt')) {
+            foreach ($path in @('/','/assets/app.js','/assets/companion.css','/assets/character-voice.js','/assets/character-voice.css','/assets/meeting-speech.js','/assets/type/DMSans.ttf','/assets/type/Newsreader.ttf','/assets/daily.js','/assets/daily.css','/assets/conversation-context.js','/assets/aster.js','/assets/characters/aster.vrm','/assets/characters/sage.svg','/assets/presence.html','/assets/presence.js','/assets/voice-turn.js','/assets/speech-segments.js','/assets/presentation-channel.js','/assets/camera-output.js','/assets/vendor/vrm.js','/assets/vendor/THIRD_PARTY_LICENSES.txt')) {
               $r = Invoke-WebRequest "http://127.0.0.1:18765$path" -TimeoutSec 5
               if ($r.StatusCode -ne 200) { throw "Missing asset: $path" }
             }
@@ -126,7 +126,7 @@ jobs:
             $version = python -c 'from openpresence import __version__; print(__version__)'
             python scripts/installed_smoke.py --port 18766 --version $version --allow-amplitude-fallback
             if ($LASTEXITCODE -ne 0) { throw 'Installed speech verification failed' }
-            foreach ($path in @('/assets/companion.css','/assets/type/DMSans.ttf','/assets/type/Newsreader.ttf','/assets/daily.js','/assets/daily.css','/assets/conversation-context.js','/assets/vendor/vrm.js','/assets/vendor/THIRD_PARTY_LICENSES.txt')) {
+            foreach ($path in @('/assets/companion.css','/assets/character-voice.js','/assets/character-voice.css','/assets/meeting-speech.js','/assets/type/DMSans.ttf','/assets/type/Newsreader.ttf','/assets/daily.js','/assets/daily.css','/assets/conversation-context.js','/assets/vendor/vrm.js','/assets/vendor/THIRD_PARTY_LICENSES.txt')) {
               $r = Invoke-WebRequest "http://127.0.0.1:18766$path" -TimeoutSec 5
               if ($r.StatusCode -ne 200 -or $r.RawContentLength -le 0) { throw "Missing renderer asset: $path" }
             }

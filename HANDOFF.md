@@ -1,4 +1,13 @@
-# OpenPresence 0.29.0 developer handoff
+# OpenPresence 0.30.0 developer handoff
+
+Based on `0c67ac2`. Start with [Voice and personality](docs/VOICES.md), [measurements](BENCHMARKS.md) and [release gates](ACCEPTANCE.md).
+
+- The agent owns the default settings. Optional character overrides live in SQLite and encrypted backups. Keep the Python and JavaScript character keys in step. Preserve older voice packs and missing selections on edit.
+- Verify first-turn greetings against a fresh private history. Keep them out of every public speech path. Check the actual text and selected engine after save, reload, switching outfits and restoring defaults.
+- Build the avatar bundle after editing the face, hair or mouth. Regenerate the chooser images when changing the geometry. The private Windows build used both optional speech packs. No model or binary belongs in this commit.
+- Follow the [presenter guide](docs/PRESENTER.md) and [direct call guide](docs/DIRECT_CALLS.md) for separate review and consent tests. External bot verification remains open.
+
+## 0.29.0 history
 
 Based on `c3536e0`. Start with the [presenter guide](docs/PRESENTER.md), [direct calls](docs/DIRECT_CALLS.md) and [release gates](ACCEPTANCE.md).
 

@@ -35,6 +35,7 @@ def db():
         CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY,agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,title TEXT NOT NULL,body TEXT NOT NULL,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
         CREATE INDEX IF NOT EXISTS documents_agent ON documents(agent_id);
         CREATE TABLE IF NOT EXISTS conversations(agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE, messages TEXT NOT NULL, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+        CREATE TABLE IF NOT EXISTS agent_characters(agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE, settings TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS agent_voice(agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE, settings TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS agent_engine(agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE, settings TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS privacy(agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE, chat_retention_days INTEGER NOT NULL CHECK(chat_retention_days IN (0,7,30,90)));
@@ -52,6 +53,9 @@ def db():
 
 def agent_record(row):
     data=dict(row)
+    raw=data.pop('character_settings',None)
+    if raw:
+        data['character_settings']=json.loads(raw)
     raw=data.pop('voice_settings',None)
     data['voice_settings']=json.loads(raw) if raw else None
     raw=data.pop('engine_settings',None)
@@ -59,11 +63,36 @@ def agent_record(row):
     return data
 
 
-_AGENT_QUERY='SELECT agents.*,agent_voice.settings AS voice_settings,agent_engine.settings AS engine_settings FROM agents LEFT JOIN agent_voice ON agent_voice.agent_id=agents.id LEFT JOIN agent_engine ON agent_engine.agent_id=agents.id'
+_AGENT_QUERY = '''SELECT agents.*, agent_voice.settings AS voice_settings,
+    agent_engine.settings AS engine_settings, agent_characters.settings AS character_settings
+    FROM agents LEFT JOIN agent_voice ON agent_voice.agent_id=agents.id
+    LEFT JOIN agent_engine ON agent_engine.agent_id=agents.id
+    LEFT JOIN agent_characters ON agent_characters.agent_id=agents.id'''
 
 
 def agents():
     with db() as c: return [agent_record(r) for r in c.execute(_AGENT_QUERY+' ORDER BY agents.rowid')]
+
+
+def write_characters(c, agent_id, settings):
+    if settings:
+        c.execute('INSERT INTO agent_characters VALUES(?,?) ON CONFLICT(agent_id) DO UPDATE SET settings=excluded.settings',
+                  (agent_id, json.dumps(settings, separators=(',', ':'))))
+    else:
+        c.execute('DELETE FROM agent_characters WHERE agent_id=?', (agent_id,))
+
+
+def set_character(agent_id, key, settings):
+    with db() as c:
+        check_agent(c, agent_id)
+        row = c.execute('SELECT settings FROM agent_characters WHERE agent_id=?', (agent_id,)).fetchone()
+        characters = json.loads(row[0]) if row else {}
+        if settings is None:
+            characters.pop(key, None)
+        else:
+            characters[key] = settings.model_dump(exclude_none=True)
+        write_characters(c, agent_id, characters)
+        return characters
 
 
 def set_voice_preferences(agent_id,data):

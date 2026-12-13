@@ -144,7 +144,7 @@ export function setupAvatarChooser({reduced,onSave}){
       grid.append(button);
     }
     $('avatarChooserInfo').textContent=imported?'Saving replaces the imported avatar on this device.':
-      'Your voice, personality and chats stay the same.';
+      'Your chats stay with you. Saved voices and personalities follow each character.';
     index=Math.max(0,looks.findIndex(item=>item.code===current));
     grid.children[index].autofocus=true;
     dialog.showModal();

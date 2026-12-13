@@ -2,6 +2,9 @@
 
 ## Studio preview
 
+- The optional fast English pack uses [KittenTTS Nano 0.8 int8](https://huggingface.co/KittenML/kitten-tts-nano-0.8-int8/tree/84781d74e29ee25217551556398b42f80593a813) by KittenML. The model card and [reference implementation](https://github.com/KittenML/KittenTTS/blob/0c61f684b54fe962e4b7c2fa0285ed75f64ad402/LICENSE) list Apache 2.0. This project adapts the tokenizer and pacing, uses Studio pronunciation data, and extracts Jasper and Bella vectors as raw float arrays. The staging script keeps the model unchanged and writes attribution and license text in `kitten_voice/THIRD_PARTY_KITTEN.txt`. Model metadata does not independently establish consent or provenance for each training recording. Redistribution review is outstanding.
+
+
 - Ink, including its geometry, eyes and fur shaders, is original project artwork implemented with the existing Three.js renderer.
 - DM Sans by the DM Sans Project Authors and Newsreader by the Newsreader Project Authors are unmodified variable fonts from [Google Fonts](https://github.com/google/fonts/tree/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl), under SIL OFL 1.1. See [DM Sans](web/type/DMSans-OFL.txt) and [Newsreader](web/type/Newsreader-OFL.txt).
 - Optional Studio uses the [Qwen3 4B GGUF](https://huggingface.co/Qwen/Qwen3-4B-GGUF/tree/bc640142c66e1fdd12af0bd68f40445458f3869b) and the same verified llama.cpp runtime and notices as Starter. Model license is Apache 2.0.

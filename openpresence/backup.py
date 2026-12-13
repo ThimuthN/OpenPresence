@@ -18,6 +18,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 from . import library, daily
 from .preferences import Avatar, VoicePreferences
+from .characters import Character, CharacterSettings
 
 MAGIC = b'OPBACKUP\x01'
 HEADER_BYTES = len(MAGIC) + 16 + 12
@@ -35,6 +36,7 @@ class Profile(StrictModel):
     avatar: Avatar
     accent: str = Field(pattern=r'^#[0-9a-fA-F]{6}$')
     voice_settings: VoicePreferences | None = None
+    character_settings: dict[Character, CharacterSettings] = Field(default_factory=dict)
 
 
 class Document(StrictModel):
@@ -130,6 +132,8 @@ def restore_agent(blob,password):
             aid=uuid.uuid4().hex
             p=data.profile
             c.execute('INSERT INTO agents VALUES(?,?,?,?,?)',(aid,p.name,p.personality,p.avatar,p.accent))
+            if p.character_settings:
+                library.write_characters(c, aid, {k: v.model_dump(exclude_none=True) for k, v in p.character_settings.items()})
             if p.voice_settings is not None:library.write_voice_preferences(c,aid,p.voice_settings.model_dump())
             c.execute('INSERT INTO privacy VALUES(?,?)',(aid,data.chat_retention_days))
             c.executemany('INSERT INTO documents(id,agent_id,title,body,created) VALUES(?,?,?,?,?)',[(uuid.uuid4().hex,aid,d.title,d.body,d.created) for d in data.documents])
