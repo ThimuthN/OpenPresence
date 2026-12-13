@@ -1,4 +1,4 @@
-# OpenPresence · 0.20.0 developer preview
+# OpenPresence · 0.21.0 developer preview
 
 A local-first animated personal AI companion. Real streaming provider adapters, OS speech, optional local neural voice and microphone transcription, original characters, agent-scoped knowledge, saved conversation snapshots, local hands-free voice turns, character-only presentation and experimental meeting assistance. No mandatory paid AI API or account. This is a developer preview, not a certified production release.
 
@@ -6,7 +6,9 @@ Long conversations keep complete recent turns within the request and saved-chat 
 
 Use **Alt+M** to focus the message composer, **Alt+S** to open character settings, and **Esc** to stop voice or inference. These shortcuts only work inside the app.
 
-Windows builds now attempt a native SAPI PCM-offset helper using the Windows SDK; hosted Windows CI requires it, while local source builds can retain the managed speech fallback if Visual C++ build tools are unavailable. Actual native timing remains under verification.
+Windows system speech supports amplitude-driven animation when validated native mouth events are unavailable. The experimental SAPI PCM-offset helper builds on the Windows SDK, but hosted Windows testing returned no mouth events when speaking to a file stream. The core installer verifies real PCM audio and any supplied timing; a separate strict native-timing workflow must still pass before that capability is certified.
+
+The app admits only one upstream model response, semantic search, or tracked model download at a time. Competing requests receive an actionable busy message instead of entering an unlimited queue. The System check reports a snapshot of app-owned work. Closing a stream releases the app slot after cleanup; it does not guarantee that the model daemon has stopped its own work.
 
 ## Get started on Windows
 

@@ -1,4 +1,4 @@
-# Acceptance gates — v0.20.0
+# Acceptance gates — v0.21.0
 
 ## Verified with real code or controlled fixtures
 - [x] Core loopback HTTP and local-only security checks.
@@ -75,6 +75,9 @@
 
 - [x] App-local keyboard shortcuts for message and studio; controlled Chromium focus tests.
 - [ ] v0.20 native Windows SDK byte-offset worker: strict unit and packaged speech tests must pass remotely; v0.19 native format repair failed.
+
+- [x] Shared nonblocking app-owned model response/semantic/download admission, explicit stream closure, cancellation/error cleanup and owner diagnostics; controlled contention tests.
+- [ ] Native SAPI timing remains experimental: v0.20 compilation error fixed (b71b6bb), native worker generated WAV but zero events (49117811297). Separate strict Windows timing workflow must pass; core preview tests permit clearly identified amplitude fallback and require valid PCM.
 
 ## Open release gates
 - [ ] Real GPU/CPU model inference benchmark, memory/latency and OOM recovery on target hardware.

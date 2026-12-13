@@ -1,27 +1,32 @@
 """Owner-approved downloads through the local Ollama daemon, not a shell."""
 import asyncio
 import json
-import threading
+from contextlib import aclosing
 from urllib.parse import urlsplit
 import httpx
+from .model_admission import model_admission
 
 PULL_URL = 'http://127.0.0.1:11434/api/pull'
 MODELS = {'qwen3:1.7b', 'qwen3:4b', 'nomic-embed-text'}
 MAX_EVENT_BYTES = 65536
 MAX_STREAM_BYTES = 16_000_000
 MAX_DOWNLOAD_SECONDS = 3600
-_active = threading.Lock()
 
 
 async def pull_model(model):
+    with model_admission.claim('download'):
+        async with aclosing(_pull_model(model)) as stream:
+            async for event in stream:
+                yield event
+
+
+async def _pull_model(model):
     if model not in MODELS:
         raise ValueError('Choose a supported model.')
     url = urlsplit(PULL_URL)
     if (url.scheme != 'http' or url.hostname != '127.0.0.1' or url.username or
             url.password or url.query or url.fragment or url.path != '/api/pull'):
         raise RuntimeError('Model setup requires the local Ollama daemon.')
-    if not _active.acquire(blocking=False):
-        raise RuntimeError('A local model download is already in progress.')
     try:
         async with asyncio.timeout(MAX_DOWNLOAD_SECONDS), httpx.AsyncClient(
                 timeout=httpx.Timeout(180,connect=3),trust_env=False,follow_redirects=False) as client:
@@ -48,8 +53,6 @@ async def pull_model(model):
                 raise RuntimeError('Download status ended before Ollama confirmed success. Check installed models and retry if needed.')
     except (TimeoutError,httpx.HTTPError):
         raise RuntimeError('Could not reach or follow local Ollama. Check that it is running and has internet access.') from None
-    finally:
-        _active.release()
 
 
 def _event(raw):

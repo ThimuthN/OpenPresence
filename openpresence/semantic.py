@@ -12,6 +12,7 @@ import re
 import struct
 from urllib.parse import urlsplit, urlunsplit
 import httpx
+from .model_admission import model_admission
 from . import library
 
 EMBED_URL = 'http://127.0.0.1:11434/api/embed'
@@ -169,6 +170,11 @@ async def embed(client, texts, last=False):
 
 
 async def retrieve_semantic(agent_id,question,limit=3):
+    with model_admission.claim('semantic search'):
+        return await _retrieve_semantic(agent_id,question,limit)
+
+
+async def _retrieve_semantic(agent_id,question,limit=3):
     trusted_url()
     candidates, ids, generation = await asyncio.to_thread(_snapshot,agent_id)
     if not candidates or not question.strip(): return []

@@ -46,6 +46,10 @@ def verify(port, version, require_timing=True):
                            limit=24_000_000)
     with wave.open(io.BytesIO(data)) as wav:
         duration = wav.getnframes()*1000/wav.getframerate()
+        frames = wav.getnframes()
+        pcm = wav.readframes(frames)
+        if len(pcm)!=frames*wav.getsampwidth()*wav.getnchannels() or not any(pcm):
+            raise RuntimeError('Packaged speech returned truncated or silent PCM.')
     if not 0 < duration <= 180000:
         raise RuntimeError('Invalid packaged speech duration.')
     timeline = json.loads(headers.get('X-OP-Visemes','[]'))
@@ -57,12 +61,14 @@ def verify(port, version, require_timing=True):
         if (len(times)!=len(timeline) or times!=sorted(times) or times[0]<0 or
                 times[-1]>duration or duration-times[-1]>=2 or timeline[-1][1]!='closed'):
             raise RuntimeError('Invalid packaged speech timing.')
-    return {'version':version,'audio_ms':round(duration),'viseme_events':len(timeline)}
+    return {'version':version,'audio_ms':round(duration),'viseme_events':len(timeline),
+            'animation': 'timed' if timeline else 'amplitude-fallback'}
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--port',type=int,required=True)
     parser.add_argument('--version',required=True)
+    parser.add_argument('--allow-amplitude-fallback',action='store_true',help='Core preview gate; native timing has a separate strict test.')
     args = parser.parse_args()
-    print(json.dumps(verify(args.port,args.version)))
+    print(json.dumps(verify(args.port,args.version,not args.allow_amplitude_fallback)))

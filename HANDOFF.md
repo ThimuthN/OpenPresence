@@ -1,6 +1,10 @@
-# OpenPresence 0.20.0 — development evidence and continuation
+# OpenPresence 0.21.0 — development evidence and continuation
 
 ## Current checkpoint (supersedes historical notes below)
+
+v0.21: nonblocking shared model admission for responses, downloads and semantic retrieval. Explicit generator closure across chat, benchmark and meeting callers; status in owner-only diagnostics and visible System check. The native SAPI build now compiles (BindToFile numeric event mask), but real runner returned zero events with valid PCM. Microsoft documents the file-stream event limitation. Core preview gate now requires valid audible speech and validates timing if present, explicitly allowing RMS fallback; the separate strict native timing workflow remains a hard failure until real events work. Do not count that capability as done or claim a new installer before CI passes. See docs/VERIFICATION-0.21.md.
+
+## Historical v0.20 checkpoint
 
 v0.20: v0.19 Windows jobs 49113273382/49113273320 failed; advertised native audio format was absent and the 5442/4698 ms mismatch persisted. A new C++ Windows SDK SAPI worker reads native byte offsets, with strict PCM bounds and existing managed/amplitude fallback. Both Windows workflows build the helper; packaged builds include it. Native Windows execution is unverified until fresh CI. App-local Alt+M/Alt+S focus shortcuts, no global hooks or microphone activation.
 

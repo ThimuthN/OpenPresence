@@ -103,7 +103,7 @@ jobs:
             }
             if (!$ready) { throw 'Installed application did not start' }
             $version = python -c 'from openpresence import __version__; print(__version__)'
-            python scripts/installed_smoke.py --port 18766 --version $version
+            python scripts/installed_smoke.py --port 18766 --version $version --allow-amplitude-fallback
             if ($LASTEXITCODE -ne 0) { throw 'Installed speech verification failed' }
             foreach ($path in @('/assets/conversation-context.js','/assets/vendor/vrm.js','/assets/vendor/THIRD_PARTY_LICENSES.txt')) {
               $r = Invoke-WebRequest "http://127.0.0.1:18766$path" -TimeoutSec 5

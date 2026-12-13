@@ -1,9 +1,11 @@
 """Streaming inference adapters. No implicit provider fallback."""
 import asyncio
+from contextlib import aclosing
 import json
 import os
 from urllib.parse import urlsplit
 import httpx
+from .model_admission import model_admission
 
 
 def validate_endpoint(endpoint: str) -> str:
@@ -29,9 +31,11 @@ MAX_STREAM_SECONDS = 120
 
 async def stream_answer(provider, endpoint, model, messages, key=None):
     try:
-        async with asyncio.timeout(MAX_STREAM_SECONDS):
-            async for token in _stream_answer(provider, endpoint, model, messages, key):
-                yield token
+        with model_admission.claim('response'):
+            async with asyncio.timeout(MAX_STREAM_SECONDS), aclosing(
+                    _stream_answer(provider, endpoint, model, messages, key)) as stream:
+                async for token in stream:
+                    yield token
     except TimeoutError:
         raise RuntimeError('Model response timed out. Try a smaller model or shorter prompt.') from None
 
