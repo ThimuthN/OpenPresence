@@ -34,7 +34,7 @@ Confirm explicit permission from everyone and check that the AI participant is v
 
 ## Get started on Windows
 
-[Download the tested standard Windows preview](https://github.com/ThimuthN/OpenPresence/actions/runs/49136255612) from the **OpenPresence-Windows-installer-preview** artifact. GitHub requires sign-in for workflow artifacts. This run packages [c934451](https://github.com/ThimuthN/OpenPresence/commit/c934451943451ad8398c71d965e00253d0c5c3bf).
+[Download the tested standard Windows preview](https://github.com/ThimuthN/OpenPresence/actions/runs/49136659382) from the **OpenPresence-Windows-installer-preview** artifact. GitHub requires sign-in for workflow artifacts. This run packages [3355600](https://github.com/ThimuthN/OpenPresence/commit/3355600aa7e80cd06b4243e662d2f0c239156a54).
 
 The **standard installer** contains the app, Windows host, tray, renderer and system speech. It needs a separately configured model server. The **optional Starter portable build** includes Qwen3 0.6B Q8 and llama.cpp for local text generation. Extract the entire folder, open `OpenPresence.exe` and select **Plan my day**. No login or external inference endpoint is required for that build. A new Starter profile begins with a 3D fox. Existing profiles are preserved. Both builds are unsigned previews. Microphone recognition, neural voices and the meeting engine remain optional installations.
 
