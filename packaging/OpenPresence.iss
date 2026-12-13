@@ -1,6 +1,6 @@
 ; Builds an unsigned per-user installer from the verified PyInstaller onedir output.
 #define AppName "OpenPresence"
-#define AppVersion "0.26.0"
+#define AppVersion "0.27.0"
 #define AppExe "OpenPresence.exe"
 [Setup]
 AppId={{18BCE1CC-C770-41C5-BFE7-9A36A5DB45BD}

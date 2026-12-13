@@ -4,12 +4,12 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 # p1 is a portrait. f1 encodes a 3D species and palettes, with hair only for humans.
-Avatar = Annotated[str, Field(pattern=r'^(nova|orbit|miso|aster|sage|f1-([0-4][0-4][0-4][0-3][0-2]|5[0-4][0-4][0-3][0-2][0-3][0-2])|p1-[0-4][0-2][0-3][0-3][01][01])$')]
+Avatar = Annotated[str, Field(pattern=r'^(nova|orbit|miso|aster|sage|ink|f1-([0-4][0-4][0-4][0-3][0-2]|5[0-4][0-4][0-3][0-2][0-3][0-2])|p1-[0-4][0-2][0-3][0-3][01][01])$')]
 
 
 class VoicePreferences(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
-    voice_provider: Literal['system', 'kokoro'] = 'system'
+    voice_provider: Literal['system', 'kokoro', 'studio'] = 'system'
     voice: Literal['af_heart', 'am_michael', 'bf_emma', 'bm_george'] = 'af_heart'
     rate: int = Field(default=165, ge=100, le=300)
     speak: bool = True

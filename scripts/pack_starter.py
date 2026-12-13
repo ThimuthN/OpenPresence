@@ -1,6 +1,7 @@
 """Stage the pinned local Windows x64 starter runtime, without downloading or running it.
 
     python scripts/pack_starter.py --archive ../work/vulkan.zip --model ../work/qwen.gguf --output ../work/starter
+    python scripts/pack_starter.py --variant 4b --model ../work/qwen4.gguf --output ../work/starter4
 
 Use the exact releases in starter-licenses/LICENSE-SOURCES.txt. Updating either
 requires reviewing licenses, dependencies and the per-file hash manifest.
@@ -16,7 +17,7 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 if __name__ == '__main__':
     sys.path.insert(0, str(ROOT))
-from openpresence.starter_manifest import FILES
+from openpresence.starter_manifest import FILES, QWEN_4B_DIGEST
 
 ARCHIVE_SHA256 = '71436f810fce3195ce5f90603184cc14da31f5401c60d1624ef8c723ff74a0cd'
 LICENSES = (
@@ -31,7 +32,11 @@ def verify(path: Path, expected: str):
             raise ValueError(f'SHA-256 mismatch for {path.name}. Check the pinned source version.')
 
 
-def pack(archive: Path, model: Path, output: Path):
+def pack(archive: Path, model: Path, output: Path, *, variant='0.6b', hardlink=False):
+    if variant not in {'0.6b', '4b'}:
+        raise ValueError('Unknown model variant.')
+    if model.is_symlink() or not model.is_file():
+        raise ValueError('Use a regular, local GGUF file.')
     if output.exists() or output.is_symlink():
         raise FileExistsError(f'Choose a fresh output folder. Already exists: {output}')
     verify(archive, ARCHIVE_SHA256)
@@ -45,7 +50,12 @@ def pack(archive: Path, model: Path, output: Path):
             for name, digest in FILES.items():
                 destination = stage / name
                 if name == 'qwen.gguf':
-                    shutil.copyfile(model, destination)
+                    if variant == '4b':
+                        digest = QWEN_4B_DIGEST
+                    if hardlink:
+                        destination.hardlink_to(model)
+                    else:
+                        shutil.copyfile(model, destination)
                 else:
                     with source.open(name) as member, destination.open('xb') as stream:
                         shutil.copyfileobj(member, stream)
@@ -62,6 +72,9 @@ if __name__ == '__main__':
     parser.add_argument('--archive', type=Path, default=work / 'vulkan.zip')
     parser.add_argument('--model', type=Path, default=work / 'qwen.gguf')
     parser.add_argument('--output', type=Path, default=work / 'starter')
+    parser.add_argument('--variant', choices=('0.6b', '4b'), default='0.6b')
+    parser.add_argument('--hardlink', action='store_true',
+                        help='Share the model with its source on the same volume. Keep the source immutable.')
     args = parser.parse_args()
-    pack(args.archive, args.model, args.output)
+    pack(args.archive, args.model, args.output, variant=args.variant, hardlink=args.hardlink)
     print(f'Verified {len(FILES)} runtime files and included {len(LICENSES)} notices in {args.output}.')

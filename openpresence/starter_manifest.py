@@ -1,5 +1,9 @@
 """SHA-256 of each unmodified starter runtime file. See scripts/pack_starter.py."""
 
+# The opt-in package substitutes this single GGUF. Executable files are identical.
+QWEN_4B_SIZE = 2497280256
+QWEN_4B_DIGEST = '7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5'
+
 FILES = {
     'ggml-base.dll': '98b61e5f1fa447c1805d7599ab1ddcccd70251c82079d5c3f27f7fbef0a7cac9',
     'ggml-cpu-alderlake.dll': 'a549250affa980778027b7111c26324e6e68e53caf3c57ca28e32f6b97c07686',

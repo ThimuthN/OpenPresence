@@ -41,7 +41,7 @@ def db():
         CREATE TABLE IF NOT EXISTS semantic_state(agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE, generation INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS semantic_vectors(doc_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE, offset INTEGER NOT NULL, revision TEXT NOT NULL, content_hash TEXT NOT NULL, vector BLOB NOT NULL, PRIMARY KEY(doc_id,offset));''')
         from . import starter
-        avatar = 'f1-00100' if starter.available() else 'nova'
+        avatar = 'ink' if starter.available() else 'nova'
         conn.execute('INSERT OR IGNORE INTO agents VALUES(?,?,?,?,?)',(DEFAULT_AGENT,'Nova','Warm, thoughtful and concise.',avatar,'#a9f5c2'))
         prune_expired_chats(conn)
         yield conn

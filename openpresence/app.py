@@ -26,7 +26,7 @@ camera_output = CameraOutput()
 from .semantic import retrieve as retrieve_knowledge
 from .documents import preview_document, MAX_UPLOAD
 from .request_limits import BoundedRequests
-from . import daily, starter
+from . import daily, starter, local_voice, recognition
 from .preferences import Avatar, VoicePreferences, EnginePreferences
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -37,7 +37,11 @@ if len(BOOTSTRAP_TOKEN) < 32 or len(BOOTSTRAP_TOKEN) > 128 or not all(c.isascii(
 @asynccontextmanager
 async def lifespan(app):
     warmup = asyncio.create_task(asyncio.to_thread(starter.warmup)) if starter.available() else None
+    voice_load = asyncio.create_task(asyncio.to_thread(local_voice.warmup)) if local_voice.available() else None
     yield
+    if voice_load:
+        # Allow the app to keep running with other voices after a local load failure.
+        await asyncio.gather(voice_load, return_exceptions=True)
     if warmup:
         await warmup
     await meeting.stop()
@@ -106,7 +110,7 @@ class Chat(BaseModel):
 class Speech(BaseModel):
     text: str = Field(min_length=1, max_length=3000)
     rate: int = Field(default=165, ge=100, le=300)
-    voice_provider: Literal['system','kokoro'] = 'system'
+    voice_provider: Literal['system','kokoro','studio'] = 'system'
     voice: Literal['af_heart','am_michael','bf_emma','bm_george'] = 'af_heart'
     timing: bool = False
 
@@ -121,7 +125,9 @@ async def health():return {'status':'ready'}
 async def session(request:Request):
     if not secrets.compare_digest(request.headers.get('x-op-bootstrap','').encode(),BOOTSTRAP_TOKEN.encode()):
         raise HTTPException(403,'Open this app using its launcher. The owner session is not paired.')
-    return {'token':TOKEN, 'version':__version__, 'daily': True, 'starter': starter.available(), 'speech': bool(voice_available()), 'neural_speech_installed': importlib.util.find_spec('kokoro') is not None, 'transcription_installed': importlib.util.find_spec('faster_whisper') is not None, 'remote_enabled': os.getenv('OPENPRESENCE_ALLOW_REMOTE') == '1'}
+    return {'token':TOKEN, 'version':__version__, 'daily': True, 'starter': starter.available(),
+            'included_model': starter.model_name() if starter.available() else None,
+            'studio_voice': local_voice.available(), 'speech': bool(voice_available()), 'neural_speech_installed': importlib.util.find_spec('kokoro') is not None, 'transcription_installed': recognition.available(), 'remote_enabled': os.getenv('OPENPRESENCE_ALLOW_REMOTE') == '1'}
 
 @app.get('/api/diagnostics', dependencies=[Depends(authorized)])
 async def diagnose():

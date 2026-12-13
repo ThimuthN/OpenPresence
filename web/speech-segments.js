@@ -35,22 +35,58 @@ export class SpeechSegments {
   }
 }
 
-/** One ordered speech worker per conversation. No unhandled rejection or overlap. */
+/**
+ * Prepare at most one sentence ahead. Synthesis stays serial, even during a
+ * burst of tokens. Playback never overlaps or resumes after an interruption.
+ */
 export class SpeechQueue {
-  constructor(play, isCurrent) {
-    this.play = play; this.isCurrent = isCurrent; this.segments = new SpeechSegments();
-    this.tail = Promise.resolve(); this.error = null; this.closed = false;
+  constructor(play, isCurrent, prepare = null) {
+    this.play = play;
+    this.isCurrent = isCurrent;
+    this.prepare = prepare;
+    this.segments = new SpeechSegments();
+    this.pending = [];
+    this.tail = Promise.resolve();
+    this.closed = false;
+    this.error = null;
   }
+
+  active() { return !this.closed && !this.error && this.isCurrent(); }
+
+  prime() {
+    const next = this.pending[0];
+    if (!next || next.ready || !this.active() || !this.prepare) return;
+    next.ready = Promise.resolve().then(() => {
+      if (this.active()) return this.prepare(next.text);
+    }).catch(error => { if (this.active()) this.error = error; });
+  }
+
   enqueue(parts) {
     for (const text of parts) {
+      const part = {text};
+      this.pending.push(part);
+      this.prime();
       this.tail = this.tail.then(async () => {
-        if (!this.closed && !this.error && this.isCurrent()) {
-          try { await this.play(text); } catch (e) { this.error = e; }
+        if (!this.active()) return;
+        const audio = this.prepare ? await part.ready : text;
+        if (!this.active()) return;
+        this.pending.shift();
+        try {
+          const playing = this.play(audio);
+          this.prime();
+          await playing;
+        } catch (error) {
+          if (!this.closed) this.error = error;
         }
       });
     }
   }
+
   push(delta) { if (!this.closed) this.enqueue(this.segments.push(delta)); }
-  async finish() { if (!this.closed) this.enqueue(this.segments.finish()); await this.tail; if (this.error) throw this.error; }
-  cancel() { this.closed = true; }
+  async finish() {
+    if (!this.closed) this.enqueue(this.segments.finish());
+    await this.tail;
+    if (this.error) throw this.error;
+  }
+  cancel() { this.closed = true; this.pending.length = 0; }
 }

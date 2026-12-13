@@ -4,9 +4,14 @@ The bundled model and runtime are unmodified upstream files. Keep these
 notices and license texts with every copy. The software is provided without
 warranty. No upstream sponsorship or endorsement is implied.
 
-Qwen3-0.6B-Q8_0.gguf from Qwen, renamed qwen.gguf (Apache License 2.0).
+Each package includes one model from Qwen, renamed qwen.gguf. Both releases
+carry the same Apache License 2.0 text in LICENSE-Qwen.txt.
+
+Qwen3-0.6B-Q8_0.gguf (639,446,688 bytes, default)
 https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/tree/23749fefcc72300e3a2ad315e1317431b06b590a
-LICENSE-Qwen.txt contains the accompanying license.
+
+Qwen3-4B-Q4_K_M.gguf (2,497,280,256 bytes, optional larger build)
+https://huggingface.co/Qwen/Qwen3-4B-GGUF/tree/bc640142c66e1fdd12af0bd68f40445458f3869b
 
 llama.cpp b13171 from the ggml authors (MIT).
 https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b13171-bin-win-vulkan-x64.zip

@@ -29,6 +29,62 @@ def test_native_unavailable_uses_browser():
     assert run.launch_native(server,'http://127.0.0.1:8765',module,browser=browser) is False
     assert opened==['http://127.0.0.1:8765'] and server.should_exit
 
+
+def test_windowed_fallback_waits_for_visible_stop_dialog(monkeypatch):
+    server = Server()
+    module = SimpleNamespace(create_window=Mock(side_effect=RuntimeError('no webview')))
+    monkeypatch.setattr(run, 'windowed', lambda: True)
+    def dialog(message):
+        assert server.started and not server.should_exit
+        assert 'OK to stop' in message and 'private-token' not in message
+    shown = Mock(side_effect=dialog)
+    monkeypatch.setattr(run, 'windows_dialog', shown)
+    browser = Mock(return_value=True)
+    assert not run.launch_native(server, 'http://127.0.0.1:8765/#op=private-token', module, browser)
+    shown.assert_called_once()
+    browser.assert_called_once()
+    assert server.should_exit
+
+
+def test_windowed_browser_failure_stops_service(monkeypatch):
+    for browser in (Mock(return_value=False), Mock(side_effect=OSError('unavailable'))):
+        server = Server()
+        shown = Mock()
+        monkeypatch.setattr(run, 'windows_dialog', shown)
+        assert not run.launch_native(server, 'http://127.0.0.1:8765', None, browser)
+        assert shown.call_args.kwargs == {'error': True}
+        assert server.should_exit
+
+
+def test_explicit_windowed_browser_uses_stop_dialog(monkeypatch):
+    server = Server()
+    monkeypatch.setattr(run, 'windowed', lambda: True)
+    monkeypatch.setattr(run.sys, 'argv', ['run.py', '--browser', '--port', '0'])
+    monkeypatch.setattr(run.uvicorn, 'Server', lambda config: server)
+    monkeypatch.setattr(run.webbrowser, 'open', Mock(return_value=True))
+    shown = Mock()
+    monkeypatch.setattr(run, 'windows_dialog', shown)
+    run.main()
+    shown.assert_called_once()
+    assert server.should_exit
+
+
+def test_windowed_busy_port_reports_error_without_launching(monkeypatch):
+    import pytest
+    monkeypatch.setattr(run, 'windowed', lambda: True)
+    monkeypatch.setattr(run.sys, 'argv', ['run.py', '--port', '8765'])
+    sock = Mock()
+    sock.bind.side_effect = OSError('busy')
+    from contextlib import nullcontext
+    monkeypatch.setattr(run.socket, 'socket', lambda: nullcontext(sock))
+    shown = Mock()
+    monkeypatch.setattr(run, 'windows_dialog', shown)
+    with pytest.raises(SystemExit) as exit_info:
+        run.main()
+    assert exit_info.value.code == 1
+    assert '8765' in shown.call_args.args[0] and shown.call_args.kwargs['error']
+
+
 def test_native_character_host_restricts_url_and_replaces_window():
     class Window:
         def __init__(self): self.destroyed=False

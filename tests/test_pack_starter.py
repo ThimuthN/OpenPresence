@@ -48,3 +48,21 @@ def test_invalid_hash_never_publishes_partial_runtime(inputs, damaged):
     with pytest.raises(ValueError, match='SHA-256'):
         pack_starter.pack(archive, model, output)
     assert set(output.parent.iterdir()) == {archive, model}
+
+
+def test_upgrade_requires_opt_in_and_checks_its_own_digest(inputs, monkeypatch):
+    archive, model, output = inputs
+    monkeypatch.setattr(pack_starter, 'QWEN_4B_DIGEST', sha256(b'larger').hexdigest())
+    with pytest.raises(ValueError, match='SHA-256'):
+        pack_starter.pack(archive, model, output, variant='4b', hardlink=True)
+    model.write_bytes(b'larger')
+    with pytest.raises(ValueError, match='SHA-256'):
+        pack_starter.pack(archive, model, output)
+    pack_starter.pack(archive, model, output, variant='4b', hardlink=True)
+    assert (output / 'qwen.gguf').samefile(model)
+    assert 'Qwen3-4B-Q4_K_M.gguf' in (output / 'LICENSE-SOURCES.txt').read_text(encoding='utf-8')
+
+
+def test_rejects_unsupported_package_variant(inputs):
+    with pytest.raises(ValueError, match='variant'):
+        pack_starter.pack(*inputs, variant='unreviewed')

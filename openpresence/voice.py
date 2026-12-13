@@ -29,6 +29,9 @@ def synthesize(text, rate=165, provider='system', voice='af_heart'):
         raise ValueError('Speech rate must be between 100 and 300.')
     if provider == 'kokoro':
         return synthesize_neural(text, rate, voice)
+    if provider == 'studio':
+        from . import local_voice
+        return local_voice.synthesize(text, rate, voice)
     if provider != 'system':
         raise ValueError('Unsupported speech engine.')
     if not voice_available():
@@ -113,7 +116,8 @@ def transcribe(audio: bytes):
     with _lock:
         samples = decode_recording(audio)
         if _model is None:
-            _model = WhisperModel(os.getenv('OPENPRESENCE_STT_MODEL', 'base'), device='cpu', compute_type='int8')
+            from .recognition import load_recognizer
+            _model = load_recognizer(WhisperModel)
         segments, _ = _model.transcribe(samples, vad_filter=True, beam_size=1)
         parts = []
         total = 0

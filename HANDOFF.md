@@ -1,4 +1,12 @@
-# OpenPresence 0.26.0 developer handoff
+# OpenPresence 0.27.0 developer handoff
+
+Started at `7a81c1f`. The top-level navigation and composer now share the screen with Ink. The new voice picker, playback prefetch, explicit stop handling and denser local model are aimed at ordinary short conversations. Keep existing preferences when testing upgrades. The local launcher has a windowed build and an explicit stop dialog for external browser fallback.
+
+Run standard regression plus `tests/ink_ui.py`, `tests/voice_ui.py` and the staged tests in [Starter](docs/STARTER.md). See [benchmarks](BENCHMARKS.md) for the 243 Python, 31 Node and eleven browser checks and the separate hardware evidence. The private QA package includes PyAV, faster-whisper, tiny.en and CTranslate2 for testing only. A real speech interruption on synthetic audio was recognized locally. Neither CI nor the user-facing Studio command stages those extra recognition files.
+
+Hold external distribution. Resolve the FFmpeg codec and vendor DLL licensing questions, test signed packaging and controlled live calls, then run physical microphone and latency trials. Treat production art, natural language quality and strict Studio lip timing as open. No weights or generated test data belong in Git.
+
+## 0.26.0 history
 
 The latest work started at f0b59d6. The main implementation c934451 passed all five triggered workflows. See ACCEPTANCE.md for individual evidence. Commit 3355600 enlarges plan drafts to show the first line, checks a two-item plan in Chromium and adds daily assets to Windows packaging checks. The daily checklist is in openpresence/daily.py and web/daily.js. Task writes check the agent and revision. A plan populates the composer and never posts automatically. Encrypted backups now have an optional tasks field. A previous build may reject the newer format. Always keep a copy of the original.
 

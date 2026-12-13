@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {VoiceTurn} from '../web/voice-turn.js';
+import {VoiceTurn,isVoiceStop} from '../web/voice-turn.js';
 test('short noise spike is not a turn; quiet start times out',()=>{
  const v=new VoiceTurn(0);
  assert.equal(v.observe(.08,10),'waiting');assert.equal(v.observe(.002,80),'waiting');
@@ -42,4 +42,11 @@ test('headphone interruption ignores stale sample gaps and invalid input',async(
  detector.observe(.1,0);assert.equal(detector.observe(.1,1000),false);
  assert.equal(detector.observe(NaN,1040),false);
  assert.equal(detector.observe(.1,2000),false);
+});
+
+test('only standalone voice commands end hands-free mode',()=>{
+  for(const text of ['Stop!', 'Can you pause for a moment?', 'Please, stop listening.', 'End voice mode', 'Pause.'])
+    assert.ok(isVoiceStop(text),text);
+  for(const text of ['Can you pause the video?', 'Never stop listening', 'How do I stop?', 'Please stop by the store.', ''])
+    assert.equal(isVoiceStop(text),false,text);
 });

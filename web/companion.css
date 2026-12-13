@@ -1,0 +1,207 @@
+/* One continuous desktop surface. The companion and conversation share a baseline. */
+@font-face{font-family:DM Sans;src:url('/assets/type/DMSans.ttf') format('truetype');font-weight:100 1000;font-display:swap}
+@font-face{font-family:Newsreader;src:url('/assets/type/Newsreader.ttf') format('truetype');font-weight:200 800;font-display:swap}
+:root[data-theme=light] {
+  --bg:#f7f5f0;--panel:#fffefa;--nav:var(--bg);--text:#24241f;--muted:#676961;
+  --line:#dcdcd3;--input:#fffefa;--subtle:#eae9e1;--action:#283e34;--inverse:#fff;
+  --focus:#405e49;--shade:#41321a10;--foot:#726f68
+}
+:root:not([data-theme=light]) {
+  --bg:#191b1a;--panel:#222523;--nav:var(--bg);--text:#f6f5ee;--muted:#b1b9b2;
+  --line:#383d39;--input:#262a27;--subtle:#323833;--action:#dae9dc;--inverse:#1d3025;
+  --focus:#c1dbc9;--shade:#0002;--foot:#acb0ab
+}
+html body {font:400 15px/1.5 'DM Sans',sans-serif;color:var(--text);background:var(--bg);letter-spacing:-.012em}
+[hidden],#voiceMode[hidden],#mic[hidden],#voiceSetup[hidden],#interruptVoice[hidden]{display:none!important}
+body .shell {display:block;width:100%;min-height:100dvh}
+body aside {display:flex;flex-direction:row;align-items:center;justify-content:center;border:0;height:90px;gap:6px;position:relative;padding:0;margin:0;background:none;z-index:3;pointer-events:none}
+aside :is(.brand,.nav) {pointer-events:auto}
+body aside .brand {position:absolute;left:clamp(18px,3.6vw,72px);top:0;display:flex;align-items:center;width:auto;padding:0;gap:9px;height:90px;margin:0;font:540 25px/1 'Newsreader',serif;letter-spacing:-1.1px;text-transform:none;color:var(--text)}
+.brand svg {width:27px;height:27px;color:var(--action);margin-top:-5px}
+aside .nav-label,aside .aside-bottom {display:none}
+aside button.nav {margin:0;display:flex;flex:0 0 auto;justify-content:center;align-items:center;gap:6px;width:auto;border:0;background:none;color:var(--muted);padding:10px 14px;border-radius:24px;min-height:40px;font-weight:500;font-size:14px;letter-spacing:-.02em}
+aside .nav .nav-icon {display:none}
+aside button.nav.active,aside button.nav:hover {color:var(--text);background:var(--subtle);font-weight:550}
+body main {width:min(100%,1570px);max-width:none;margin:auto;padding:0 clamp(24px,5vw,100px) 42px}
+main header {min-height:0;padding:0;margin:0}
+body[data-view=companion] header h1 {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.header-actions {position:absolute;right:clamp(18px,3.6vw,72px);top:0;display:flex;align-items:center;height:90px;gap:8px;z-index:4}
+.header-actions .local-badge {display:none}
+#themeToggle,#todayOpen {border-radius:30px;border:1px solid var(--line);color:var(--text);background:none;height:40px;min-height:0;font-weight:500}
+#todayOpen {padding:0 15px;gap:7px}
+#themeToggle {padding:0;width:40px;display:grid;place-items:center}
+#themeToggle span {display:flex}
+[data-theme=light] #themeToggle .day-icon,[data-theme=dark] #themeToggle .night-icon {display:none}
+.header-actions svg,.suggestion svg,#voiceSetup svg {width:17px;height:17px}
+#themeToggle:hover,#todayOpen:hover {background:var(--subtle)}
+body h1,.daily-head #dailyTitle {font:440 clamp(36px,4vw,55px)/1.1 'Newsreader',serif;letter-spacing:-.045em;margin:24px 0}
+body :is(input,select,textarea) {font-family:inherit;color:var(--text)}
+body :is(.panel,.studio-preview-controls) {box-shadow:none;border-radius:18px}
+body button {letter-spacing:-.01em}
+body :is(button.primary,#send) {color:var(--inverse);background:var(--action);border-color:transparent}
+body :focus-visible {outline:2px solid var(--focus);outline-offset:3px}
+body input[type=checkbox] {accent-color:var(--action)}
+body .page.workspace {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.04fr);align-items:center;gap:clamp(24px,4vw,80px);margin:auto;padding:0;max-width:1360px;height:calc(100dvh - 132px);min-height:550px;overflow:visible}
+body #stage {background:transparent;border:0;border-radius:0;box-shadow:none;color:var(--text);position:relative;isolation:isolate}
+body #companion #stage {height:100%;min-height:0;max-height:820px;width:100%;padding:0;overflow:visible}
+body #stage::before,body #stage::after,body #stage .orbit,body #stage .avatar-mount::before {content:none;display:none}
+body #companion #stage .avatar-mount {position:absolute;inset:4% 0 15%;filter:none}
+body #stage .avatar-mount canvas {filter:none;max-width:100%;max-height:100%}
+body #stage .stage-top {display:flex;position:absolute;inset:auto 0 7% 0;padding:0;justify-content:center;gap:0;z-index:2}
+body #stage .stage-top>span:first-child {display:none}
+body #stage .stage-top #stageStatus {background:transparent;color:var(--muted);font-size:13px;font-weight:450;padding:0;min-height:18px}
+body #stage .stage-top #stageStatus::before {background:var(--focus);box-shadow:none}
+#stage[data-state=idle]:is([data-preview=neutral],:not([data-preview])) .stage-top #stageStatus {visibility:hidden}
+body #stage .stage-bottom {position:absolute;inset:auto 0 1% 0;padding:0;display:flex;align-items:center;justify-content:center;gap:13px;text-align:left;z-index:2}
+body #stage .stage-bottom>div:first-child {flex:0 1 auto;overflow:hidden;max-width:58%}
+body #stage .stage-bottom #avatarName {margin:0;padding:0;font:540 17px/1.3 'DM Sans',sans-serif;color:var(--text);letter-spacing:-.025em;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#stage .stage-bottom #avatarSub {display:none}
+#stage .stage-actions {display:flex;max-width:none;align-items:center;gap:7px}
+#stage #presentationOpen,#stage #stop {color:var(--muted);border:1px solid var(--line);background:none;font:500 12px 'DM Sans';padding:8px 12px;border-radius:30px}
+#stage #stop {color:var(--inverse);background:var(--action);padding:8px 18px}
+#stage #stop:disabled {display:none}
+#stage #presentationOpen:hover {background:var(--subtle);color:var(--text)}
+#studioStageMount #stage .stage-top {inset:0 0 auto}
+#studioStageMount #stage .avatar-mount {inset:24px 0 54px}
+#chooseInk {border-radius:12px;min-height:44px;font-weight:550}
+#chooseInk[aria-pressed=true] {background:var(--action);color:var(--inverse)}
+#companion .conversation {padding:0;background:none;border:0;border-radius:0;box-shadow:none;display:flex;flex-direction:column;align-self:center;height:min(100%,750px);min-height:0;gap:16px;overflow:visible}
+#companion .conversation-head {display:flex;align-items:center;justify-content:flex-end;min-height:42px;gap:8px;position:relative;z-index:5}
+#companion .conversation-head>div:first-child {display:none}
+#companion .conversation-head :is(#clear,summary) {background:transparent;border-color:transparent;color:var(--muted);font-weight:500;font-size:13px}
+#companion .conversation-head :is(#clear,summary):hover {background:var(--subtle);color:var(--text)}
+#companion .memory-actions {background:var(--panel);box-shadow:0 12px 48px var(--shade);border-radius:15px}
+#companion .messages {padding:0 4px;min-height:0;flex:1;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+#companion .conversation:has(.empty) {height:auto;position:relative;align-self:center;gap:21px;width:100%;flex-direction:column}
+#companion .conversation:has(.empty) .conversation-head {order:4;min-height:0;justify-content:center}
+#companion .conversation:has(.empty) #clear {display:none}
+#companion .messages:has(.empty) {display:contents}
+#companion .messages .empty {display:contents}
+#companion .empty h3 {font:420 clamp(40px,4.5vw,70px)/1.04 'Newsreader',serif;letter-spacing:-.058em;margin:0 0 7px;text-align:left;max-width:11em;color:var(--text)}
+.opening-actions {display:flex;align-items:center;flex-wrap:wrap;gap:8px;order:2}
+#companion button.suggestion {display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:none;color:var(--text);width:auto;padding:10px 13px;min-height:38px;font-size:13px;line-height:1.25;font-weight:450;border-radius:24px}
+#companion button.suggestion:hover {background:var(--subtle);border-color:var(--subtle);transform:none}
+#companion button.suggestion::after {display:none}
+#companion #composer {border-radius:24px;box-shadow:0 4px 8px #19170c04,0 14px 40px var(--shade);background:var(--panel);padding:18px 17px 14px;display:flex;flex-direction:column;gap:10px;min-height:0;margin:0;border:1px solid var(--line);width:100%}
+#companion #composer:focus-within {border-color:var(--muted)}
+#companion #composer #prompt {font-size:17px;line-height:1.48;letter-spacing:-.01em;padding:2px 5px 6px;color:var(--text);outline:none;resize:none;min-height:58px;width:100%;border:0}
+#companion #prompt::placeholder {color:var(--muted)}
+#companion .composer-actions {display:flex;align-items:center;gap:10px}
+#companion .composer-actions .quiet {display:inline-flex;align-items:center;gap:6px;border:0;background:var(--subtle);color:var(--text);font-weight:500;font-size:13px;border-radius:20px;padding:9px 12px;min-height:36px}
+#companion .composer-actions .toggle {font-size:13px!important;color:var(--muted);font-weight:450}
+#companion #send {display:grid;place-items:center;height:40px;min-height:40px;width:40px;padding:0;flex:0 0 40px;border-radius:50%;margin-left:auto}
+#send svg {width:22px;height:22px}
+#interruptMonitorStatus:empty {display:none}
+#companion .footnote {display:flex;align-items:center;flex-wrap:wrap;gap:8px;justify-content:space-between;order:3;font-size:12px;line-height:1.5;color:var(--foot)}
+#companion .footnote label {margin:0;font-size:12px;color:var(--muted)}
+#companion .message {border-radius:0;padding:0;background:none;color:var(--text);font-size:17px;line-height:1.57;margin:12px 0 28px;max-width:100%;overflow-wrap:anywhere}
+#companion .message.user {padding:14px 21px;border-radius:22px;background:var(--subtle);max-width:88%;margin-left:auto;border:none}
+#companion .message.user small {display:none}
+#companion .message.assistant small {font-weight:600;text-transform:none;letter-spacing:0;color:var(--muted);font-size:14px;margin-bottom:7px}
+#companion .message.assistant>div {font:400 clamp(23px,2vw,32px)/1.34 Newsreader,serif;letter-spacing:-.022em}
+#companion .message.assistant .taskFromReply {display:block;background:none;color:var(--muted);border:1px solid var(--line);border-radius:22px;padding:7px 13px;font-size:12px}
+#companion .message.assistant>div:empty::after {content:'•••';display:inline-block;font:400 18px 'DM Sans';letter-spacing:4px;color:var(--muted);animation:wait 1.2s ease-in-out infinite alternate}
+@keyframes wait {from{opacity:.3}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){#companion .message.assistant>div:empty::after{animation:none}}
+@media(max-width:1130px) {
+  body aside {height:115px;align-items:end;padding:0 10px 8px}
+  body aside .brand,.header-actions {height:61px}
+  body main {padding-inline:4vw}
+  body .page.workspace {height:calc(100dvh - 147px)}
+  #companion .empty h3 {font-size:clamp(40px,5vw,53px)}
+}
+@media(max-width:840px) {
+  body main {padding:0 5vw 32px}
+  body .page.workspace {display:flex;flex-direction:column;align-items:stretch;gap:20px;height:auto;max-width:635px;min-height:0}
+  body #companion #stage {height:clamp(255px,38dvh,420px);padding:0}
+  body #companion #stage .avatar-mount {inset:0 0 54px}
+  body #stage .stage-top {inset:0 auto auto 0}
+  #companion .conversation {width:100%;height:auto;max-height:none;gap:12px}
+  #companion .conversation:has(.empty) {gap:15px}
+  #companion .messages {max-height:47dvh;min-height:90px;flex:0 1 auto}
+  #companion .empty h3 {font-size:clamp(32px,7vw,42px);max-width:none;text-align:center;margin:0}
+  #companion .opening-actions {justify-content:center}
+}
+@media(max-width:590px) {
+  body aside {gap:2px;justify-content:space-between;height:104px;padding-inline:10px}
+  aside button.nav {font-size:clamp(11px,3.05vw,14px);min-height:35px;padding:7px 1.5vw}
+  body aside .brand {font-size:21px;gap:4px}
+  .brand svg {width:22px}
+  #todayOpen {font-size:13px;height:34px;padding:0 9px}
+  #themeToggle {width:34px;height:34px}
+  #companion .composer-actions {gap:6px}
+  #companion .composer-actions .quiet {font-size:12px;padding:7px 8px}
+  #companion button.suggestion {font-size:12px;padding:8px 10px}
+  #companion #composer {padding:12px}
+  #companion .footnote {justify-content:center}
+  #companion #composer #prompt {font-size:16px}
+  #companion .message {font-size:16px}
+  .header-actions:has(#cameraStopGlobal:not([hidden])) #themeToggle {display:none}
+}
+@media(max-width:365px){#todayOpen svg{display:none}.header-actions{gap:4px}body aside .brand{left:10px;font-size:19px}}
+/* Inline controls share the same accessible, keyboard-operable inputs in both modes. */
+#companion #send {min-width:40px;max-width:40px}
+#companion .empty h3 {letter-spacing:-.047em}
+#companion #composer .composer-actions {gap:7px}
+#companion .composer-actions .toggle {position:relative;display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:36px;border-radius:24px;padding:0 8px;margin:0;cursor:pointer}
+#companion .composer-actions .toggle input {appearance:none;opacity:0;position:absolute;inset:0;cursor:pointer;width:100%;height:100%;margin:0}
+#companion .composer-actions .toggle svg {width:19px;height:19px;pointer-events:none}
+#companion .composer-actions .toggle:has(input:checked) {color:var(--text);background:var(--subtle)}
+#companion .composer-actions .toggle:has(:focus-visible) {outline:2px solid var(--focus);outline-offset:2px}
+#companion .composer-actions .toggle:hover {color:var(--text)}
+.speaker input:checked+svg+svg,.speaker input:not(:checked)+svg {display:none}
+#companion .composer-actions .library-switch {font-size:13px!important}
+#companion .composer-actions #voiceSetup {padding:9px 10px 9px 12px}
+#voiceSetup svg:last-child {width:14px;height:14px}
+#companion .conversation:has(.empty) .footnote {display:none}
+#companion .conversation:has(.empty) .conversation-head {justify-content:flex-start}
+#companion .conversation:has(.empty) .memory-menu {margin-left:-8px}
+#companion .conversation:has(.empty) .memory-actions {right:auto;left:6px;bottom:100%;top:auto}
+#companion .footnote {justify-content:center}
+#companion #stage .stage-bottom {bottom:5%}
+#companion #stage .stage-top {bottom:11%}
+#companion #stage .avatar-mount {inset:6% 0 17%}
+#companion #stage .stage-bottom #avatarName {font-weight:500;color:var(--muted)}
+body #stage #presentationOpen {display:grid;place-content:center;width:34px;height:34px;border-radius:50%;overflow:hidden;min-width:34px;white-space:nowrap}
+#presentationOpen svg {width:16px;height:16px}
+body #stage #presentationOpen[aria-pressed=true] {width:auto;border-radius:22px}
+#voiceChooser {background:var(--panel);color:var(--text);border:1px solid var(--line);width:min(94vw,450px);border-radius:26px;padding:26px;box-shadow:0 24px 100px #0002}
+#voiceChooser::backdrop {background:#13140f45;backdrop-filter:blur(8px)}
+#voiceChooser h2 {margin:4px 0 0;font:460 32px/1.12 'Newsreader';letter-spacing:-.04em}
+#voiceChoices {display:grid;gap:5px}
+#voiceChoices .quiet {font-weight:450;text-align:left;border-radius:12px;border:1px solid transparent;padding:14px 16px;background:var(--bg);color:var(--text)}
+#voiceChoices .quiet[aria-pressed=true] {color:var(--inverse);background:var(--action)}
+#voiceChoices .quiet[aria-pressed=true]::after {content:'✓';float:right}
+#voiceChoices .quiet:hover {border-color:var(--muted)}
+#voiceChoiceStatus {margin:17px 0}
+#voiceSettings {width:100%;padding:12px}
+#companion .message.assistant>div {font-size:clamp(22px,1.82vw,29px);letter-spacing:-.012em}
+#companion button.suggestion {border:0;padding:8px 6px 8px 4px;gap:6px;border-radius:8px;color:var(--muted)}
+#companion button.suggestion:hover {color:var(--text)}
+.opening-actions {gap:14px}
+#companion .conversation:has(.empty) .conversation-head {margin-top:12px}
+#companion .conversation:has(.empty) summary {padding-left:9px}
+#companion .conversation:has(.empty) .memory-menu {font-size:12px}
+body #makeFriend,body #makeFriend[aria-pressed=true],body #makePortrait[aria-pressed=true]{background:var(--subtle);color:var(--text)}
+body #makeFriend[aria-pressed=true],body #makePortrait[aria-pressed=true]{background:var(--action);color:var(--inverse)}
+@media(max-width:1220px){
+ #companion .composer-actions .library-switch span {display:none}
+}
+@media(max-width:840px){
+  #companion #stage .avatar-mount {inset:0 0 47px}
+  #companion #stage .stage-bottom {bottom:0}
+  #companion #stage .stage-top {inset:5px auto auto 0}
+  #companion .conversation:has(.empty) .conversation-head {margin:0;justify-content:center}
+  #companion .conversation:has(.empty) .memory-actions {left:50%;transform:translateX(-50%);max-width:85vw}
+  #companion .conversation:has(.empty) {gap:13px}
+  .opening-actions {gap:4px 12px}
+}
+@media(max-width:480px){
+  #companion .composer-actions .library-switch span,#companion #voiceSetup svg:last-child {display:none}
+  #companion #composer .composer-actions {gap:4px}
+  #companion .composer-actions #voiceSetup {padding:8px}
+  #companion #composer .composer-actions:has(#voiceMode:not([hidden])) .quiet {font-size:11px;padding:7px}
+  #companion #composer .composer-actions:has(#voiceMode:not([hidden])) #voiceName {display:none}
+  #companion .conversation-head {min-height:30px}
+  #companion .footnote {font-size:11px}
+}

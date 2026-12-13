@@ -62,3 +62,4 @@ export async function loadAvatar(file,mount){
   }catch(error){observer?.disconnect();if(gltf?.scene)VRMUtils.deepDispose(gltf.scene);if(renderer){renderer.dispose();renderer.forceContextLoss();renderer.domElement.remove();}throw error;}
 }
 export {createFriend} from './friend.js';
+export {createInk} from './ink.js';

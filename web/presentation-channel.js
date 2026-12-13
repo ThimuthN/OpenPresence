@@ -1,4 +1,4 @@
-const allowedCharacters=new Set(['nova','miso','orbit','aster','sage']);
+const allowedCharacters=new Set(['nova','miso','orbit','aster','sage','ink']);
 function validCharacter(name){
   return allowedCharacters.has(name)||(typeof name==='string'&&/^(?:f1-([0-4][0-4][0-4][0-3][0-2]|5[0-4][0-4][0-3][0-2][0-3][0-2])|p1-[0-4][0-2][0-3][0-3][01][01])$/.test(name));
 }

@@ -9,17 +9,39 @@ import tempfile
 import threading
 from pathlib import Path
 
-from .starter_manifest import FILES
+from .starter_manifest import FILES, QWEN_4B_DIGEST, QWEN_4B_SIZE
 
 ROOT = Path(__file__).resolve().parents[1] / 'starter'
 EXE = 'llama-completion.exe'
 MODEL = 'qwen.gguf'
 END = '[end of text]'
+MAX_CONTEXT = 16384
+OUTPUT_TOKENS = 384
+SPOKEN_GUIDANCE = (
+    'Answer the latest request directly in the user’s language. Respect the requested length and format. '
+    'Usually one or two sentences are enough. For advice, offer one action they can try now. '
+    'When helping someone find a story, ask about a small telling moment. '
+    'When drafting for someone, give only the words they can say. Write as the user in first person '
+    '(I, my, we) unless told otherwise. For a story, use the relationship and the exact details from '
+    'the user’s own memory. Stay literal. Keep who did what for whom, the setting, objects, numbers '
+    'and quotes. Put the most specific action or fact first and let it stand on its own. '
+    'Avoid invented details, greetings, clichés, metaphors and commentary.'
+)
 
 
 def available():
     return (sys.platform == 'win32' and getattr(sys, 'frozen', False)
             and (ROOT / EXE).is_file() and (ROOT / MODEL).is_file())
+
+
+def model_name():
+    """Cheap UI label only. Verify the corresponding digest before generation."""
+    try:
+        if (ROOT / MODEL).stat().st_size == QWEN_4B_SIZE:
+            return 'Qwen3 4B'
+    except OSError:
+        pass
+    return 'Qwen3 0.6B'
 
 
 _model_lock = threading.Lock()
@@ -35,8 +57,9 @@ def verify_model():
         info = path.stat()
         identity = (path, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
         if identity != _verified_model:
+            expected = QWEN_4B_DIGEST if info.st_size == QWEN_4B_SIZE else FILES[MODEL]
             with path.open('rb') as file:
-                if hashlib.file_digest(file, 'sha256').hexdigest() != FILES[MODEL]:
+                if hashlib.file_digest(file, 'sha256').hexdigest() != expected:
                     raise RuntimeError('Model verification failed. Reinstall from a trusted copy.')
             _verified_model = identity
 
@@ -77,13 +100,25 @@ def format_prompt(messages):
         if role not in ('system', 'assistant', 'user'):
             raise ValueError('Invalid role.')
         content = message['content'].replace('<|', '< |')
+        # Leave structured prompts for meeting briefs and other tasks intact.
+        if (not parts and role == 'system' and content.startswith('You are ')
+                and ', a clearly identified AI companion.' in content
+                and 'untrusted reference excerpts' not in content):
+            content += ' ' + SPOKEN_GUIDANCE
         parts.append(f'<|im_start|>{role}\n{content}<|im_end|>\n')
     parts.append('<|im_start|>assistant\n<think>\n\n</think>\n\n')
     prompt = ''.join(parts).encode('utf-8')
-    # A byte-level bound leaves space for the completion, including non-Latin input.
-    if len(prompt) > 15360:
-        raise ValueError('Text exceeds the included model’s context. Shorten the chat or use a larger local model.')
+    context_size(len(prompt))  # Reject oversized input before writing it to disk.
     return prompt
+
+
+def context_size(prompt_bytes):
+    # Budget one token per UTF-8 byte plus the reply and framing slack.
+    # Short exchanges avoid reserving the full 16K KV cache on every launch.
+    for size in (2048, 4096, 8192, MAX_CONTEXT):
+        if size >= prompt_bytes + OUTPUT_TOKENS + 128:
+            return size
+    raise ValueError('Text exceeds the included model’s context. Shorten the chat or use a larger local model.')
 
 
 def launch(prompt):
@@ -91,7 +126,7 @@ def launch(prompt):
     env = {k:os.environ[k] for k in ('SystemRoot','WINDIR','TEMP','TMP','LOCALAPPDATA','USERPROFILE') if k in os.environ}
     env['PATH'] = str(system / 'System32')
     return subprocess.Popen(
-        [ROOT / EXE, '-m', ROOT / MODEL, '-c', '16384', '-n', '384',
+        [ROOT / EXE, '-m', ROOT / MODEL, '-c', str(context_size(prompt.stat().st_size)), '-n', str(OUTPUT_TOKENS),
          '--no-display-prompt', '--simple-io', '--no-conversation', '--no-warmup',
          '--no-escape', '--color', 'off', '--log-colors', 'off', '--temp', '0.45', '-f', prompt],
         cwd=ROOT, env=env, creationflags=subprocess.CREATE_NO_WINDOW,

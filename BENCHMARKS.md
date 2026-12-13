@@ -1,5 +1,16 @@
 # Benchmarks and measurement protocol
 
+## 0.27 on Windows x64, 13 December 2026
+
+One development PC with a GeForce RTX 3060 Ti. The checks below cover different paths.
+
+- Ink rendered in Chromium on SwiftShader and on the physical adapter through ANGLE D3D11. A standalone 850 × 850 speaking loop on D3D11 measured 16.7 ms median and 16.8 ms p95 over 180 frame intervals. This measures the renderer alone. Repeat with `python tests/ink_ui.py --d3d11` for the hardware render checks.
+- A direct llama.cpp Vulkan probe offloaded all 37 layers of Qwen3 4B Q4_K_M. In two five-request source API runs, the first request took 20.881 and 39.679 seconds to first text. The following four in each run had medians of 2.469 and 3.861 seconds to first text, 3.075 and 4.471 seconds to completion. The earlier 0.6B comparison had medians of 1.295 and 1.569 seconds after the first request. The machine was doing other work. Generation restarts the runner each turn. These exploratory measurements used earlier wording of the spoken guidance.
+- The 4B run retained the specific 20-minute teacher example on a follow-up where 0.6B asked a generic question. An early 4B draft also invented a person in a wedding speech. We revised the drafting instructions. Accuracy, naturalness and cold start time remain open. Use `tests/starter_quality.py` on an isolated test library to inspect actual responses.
+- Four English Studio voices generated distinct mono 24 kHz WAVs with real local weights. The staged test blocks network connections. The graph supplies waveform data only. The strict native Windows speech test uses a separate SAPI engine.
+- 243 Python tests passed with Studio and native timing required, including PyAV tests. One FastAPI test client deprecation warning. 31 Node tests passed. Eleven Chromium scripts passed locally, covering profiles, offline behavior, Today, voice, presence, camera, delegation, Aster, VRM, Friend and Ink. Synthetic voice input cannot validate a physical microphone or speaker echo.
+
+
 ## v0.26 Windows checks on 13 December 2026
 
 - A Windows x64 Starter build on the RTX 3060 Ti answered a relaxation prompt with Qwen3 0.6B Q8. From clicking Send to the browser speaking state took 2,414 ms. Escape to idle took 8 ms. An initial ZIP extracted into a fresh directory reached speaking in 2,958 ms and idle after Escape in 6 ms. After the composer fix in 3355600 the same test on a fresh extraction took 2,884 ms and 7 ms respectively. These are individual UI measurements, including process startup. They do not measure acoustic latency. An earlier run during development took 8,752 ms. Concurrency and cache state varied. We moved weight verification to startup, retained executable checks and disabled terminal colors.

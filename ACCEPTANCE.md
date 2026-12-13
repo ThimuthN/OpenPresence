@@ -1,4 +1,13 @@
-# Acceptance gates for v0.26.0
+# Acceptance gates for v0.27.0
+
+- [x] Fresh Windows QA library starts with Ink, Heart and Qwen3 4B. Existing saved profiles retain their selections. Source installs, lighter Starter and system voices remain supported.
+- [x] Local rendering and inference on RTX 3060 Ti, actual Studio synthesis in four voices, Windows SAPI timing with native assertions required, and browser/mobile regressions. See [measurements](BENCHMARKS.md).
+- [x] Private frozen build with local tiny.en transcribed synthetic inputs. A spoken pause during playback stopped the microphone without submitting a second model request. Typed conversations reached actual streamed text and audible replies.
+- [ ] Validate speech onset, reliable follow-ups, English pronunciation, quiet rooms and speaker echo on physical microphones. Studio has no strict phoneme timing. No general full-duplex certification.
+- [ ] Release review of optional model packs and recognition binaries, signed software, clean system install and independent security assessment. Keep the private QA folder local.
+- [ ] Art and animation review for the whole character lineup, especially human and mythical models. Live meeting lifecycle with informed participants remains open.
+
+## Historical v0.26.0
 
 - [x] Final code [3355600](https://github.com/ThimuthN/OpenPresence/commit/3355600aa7e80cd06b4243e662d2f0c239156a54) passed [Linux and Windows regression](https://github.com/ThimuthN/OpenPresence/actions/runs/49136659430) and [Windows packaging, installed assets, uninstall and data preservation](https://github.com/ThimuthN/OpenPresence/actions/runs/49136659382). The two-task browser check verifies that the draft begins at the top and fits without clipping.
 - [x] GitHub commit c934451 passed [Linux and Windows regression](https://github.com/ThimuthN/OpenPresence/actions/runs/49136255613), [native Windows timing](https://github.com/ThimuthN/OpenPresence/actions/runs/49136255594), [full renderer](https://github.com/ThimuthN/OpenPresence/actions/runs/49136255584), [standard installer and uninstall](https://github.com/ThimuthN/OpenPresence/actions/runs/49136255612) and [real Joinly capability negotiation](https://github.com/ThimuthN/OpenPresence/actions/runs/49136255539). The last check did not enter a meeting.

@@ -1,5 +1,13 @@
 # Dependency and asset notices
 
+## Studio preview
+
+- Ink, including its geometry, eyes and fur shaders, is original project artwork implemented with the existing Three.js renderer.
+- DM Sans by the DM Sans Project Authors and Newsreader by the Newsreader Project Authors are unmodified variable fonts from [Google Fonts](https://github.com/google/fonts/tree/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl), under SIL OFL 1.1. See [DM Sans](web/type/DMSans-OFL.txt) and [Newsreader](web/type/Newsreader-OFL.txt).
+- Optional Studio uses the [Qwen3 4B GGUF](https://huggingface.co/Qwen/Qwen3-4B-GGUF/tree/bc640142c66e1fdd12af0bd68f40445458f3869b) and the same verified llama.cpp runtime and notices as Starter. Model license is Apache 2.0.
+- Optional English voice assets use [Kokoro 82M v1.0, ONNX Community conversion](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/tree/1939ad2a8e416c0acfeecc08a694d14ef25f2231) and four [Misaki 0.9.4](https://pypi.org/project/misaki/0.9.4/) pronunciation dictionaries under Apache 2.0. The staging script collects licenses and runtime notices in `studio_voice/THIRD_PARTY_VOICE.txt`. Review the actual packaged files before redistribution.
+- Private QA additionally used [Systran tiny.en](https://huggingface.co/Systran/faster-whisper-tiny.en/tree/0d3d19a32d3338f10357c0889762bd8d64bbdeba). The decoder and dependency chain, including bundled FFmpeg codecs, require separate review. Private QA files are excluded from the standard build.
+
 ## Project artwork and code
 
 The project MIT license in `LICENSE` covers OpenPresence code, original SVG artwork and illustrated portraits. The six configurable 3D characters (human, fox, bear, rabbit, dragon and unicorn) use original procedural geometry, textures, gestures and lip animation in `avatar/friend.js` and `avatar/mouth.js`. Their preview images in `web/characters/*-3d.png` are project renders. Windows builds include `LICENSE` and this notice in `_internal`.

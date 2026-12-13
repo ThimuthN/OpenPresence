@@ -11,6 +11,31 @@ import uvicorn
 from openpresence.app import app, BOOTSTRAP_TOKEN
 
 
+def windowed():
+    return sys.platform == 'win32' and getattr(sys, 'frozen', False) and sys.stderr is None
+
+
+def windows_dialog(message, *, error=False):
+    import ctypes
+    # MB_SETFOREGROUND brings the dialog forward once, without pinning it above the browser.
+    try:
+        ctypes.windll.user32.MessageBoxW(None, message, 'OpenPresence', 0x10000 | (0x10 if error else 0x40))
+    except (AttributeError, OSError):
+        pass  # The caller still stops the service if no dialog can be shown.
+
+
+def browser_with_stop(url, browser):
+    try:
+        opened = browser(url)
+    except Exception:
+        opened = False
+    if not opened:
+        windows_dialog('Could not open your default browser. OpenPresence will stop.', error=True)
+        return
+    windows_dialog('OpenPresence is running in your browser.\n\n'
+                   'Leave this dialog open while you work. Select OK to stop OpenPresence.')
+
+
 def wait_ready(server, thread=None, timeout=10):
     deadline=time.monotonic()+timeout
     while time.monotonic()<deadline:
@@ -105,6 +130,9 @@ def launch_native(server,url,module,browser=webbrowser.open,global_shortcut=Fals
     try:
         if not wait_ready(server,thread):
             raise RuntimeError('Local OpenPresence service did not start.')
+        if module is None:
+            browser_with_stop(url, browser)
+            return False
         try:
             from openpresence.desktop_controls import DesktopControls
             host=CharacterWindowHost(module,url)
@@ -120,6 +148,9 @@ def launch_native(server,url,module,browser=webbrowser.open,global_shortcut=Fals
                 host.shutdown()
             return True
         except Exception as exc:
+            if windowed():
+                browser_with_stop(url, browser)
+                return False
             print(f'Native window unavailable ({type(exc).__name__}). Opening the local browser instead. Press Ctrl+C here to stop.')
             browser(url)
             while thread.is_alive() and not server.should_exit:
@@ -142,10 +173,15 @@ def main():
     args=parser.parse_args()
     with socket.socket() as sock:
         try:sock.bind(('127.0.0.1',args.port))
-        except OSError:raise SystemExit('OpenPresence port is busy. Close the existing instance or use --port 8766.')
+        except OSError:
+            if windowed() and not args.no_browser:
+                windows_dialog(f'OpenPresence cannot use port {args.port}. Check for an existing '
+                               'OpenPresence window or close the other application using that port.', error=True)
+                raise SystemExit(1) from None
+            raise SystemExit('OpenPresence port is busy. Close the existing instance or use --port 8766.')
     url=f'http://127.0.0.1:{args.port}/#op={BOOTSTRAP_TOKEN}'
     if args.no_browser: print('Local service only. Start the app through its launcher to open an authorized window.',flush=True)
-    server=uvicorn.Server(uvicorn.Config(app,host='127.0.0.1',port=args.port,access_log=False))
+    server=uvicorn.Server(uvicorn.Config(app,host='127.0.0.1',port=args.port,access_log=False,use_colors=False))
     if not args.no_browser and not args.browser and (args.native or getattr(sys,'frozen',False)):
         try:
             import webview
@@ -154,6 +190,9 @@ def main():
         else:
             launch_native(server,url,webview,global_shortcut=args.global_shortcut)
             return
+    if not args.no_browser and windowed():
+        launch_native(server, url, None, browser=webbrowser.open)
+        return
     if not args.no_browser:
         def launch():
             if wait_ready(server):webbrowser.open(url)

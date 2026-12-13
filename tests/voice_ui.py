@@ -45,7 +45,7 @@ with sync_playwright() as p:
         if(url==='/api/session')obj={token:'test',speech:true,transcription_installed:true,remote_enabled:false};
         else if(url==='/api/agents')obj=[{id:'default',name:'Nova',avatar:'nova',personality:'Concise',accent:'#a9f5c2'}];
         else if(url.endsWith('/documents'))obj=[];
-        else if(url==='/api/transcribe'){stats.stt++;if(!opt.body.get('audio').size)throw Error('Empty recording');obj={text:'Synthetic question'};}
+        else if(url==='/api/transcribe'){stats.stt++;if(!opt.body.get('audio').size)throw Error('Empty recording');obj={text:stats.transcript||'Synthetic question'};}
         else if(url==='/api/chat'){stats.chat++;stats.streamDone=false;return new Response(new ReadableStream({start(c){const enc=new TextEncoder();c.enqueue(enc.encode('{"delta":"First sentence. Next"}\\n'));setTimeout(()=>{stats.streamDone=true;c.enqueue(enc.encode('{"delta":" sentence."}\\n{"done":true}\\n'));c.close()},1800)}}));}
         else if(url==='/api/speech'){stats.tts.push({text:JSON.parse(opt.body).text,beforeDone:!stats.streamDone});if(stats.tracks.some(t=>t.readyState==='live'))stats.micDuringSpeech=true;return new Response(Uint8Array.from(atob(wav),c=>c.charCodeAt(0)));}
         else obj={state:'idle',client_installed:false};
@@ -100,13 +100,20 @@ with sync_playwright() as p:
     assert page.evaluate('!voiceStats.recordings.includes(voiceStats.bufferedTracks[1])')
     page.keyboard.press('Escape')
     assert page.evaluate("voiceStats.tracks.concat(voiceStats.bufferedTracks).every(t=>t.readyState==='ended')")
+    # Hands-free stop is local and must not restart capture or submit to the model.
+    page.evaluate("Object.assign(voiceStats,{mic:0,chat:0,stt:0,transcript:'Can you pause for a moment?'})")
+    page.locator('#voiceMode').click()
+    page.wait_for_function("voiceStats.stt===1 && document.querySelector('#voiceMode').getAttribute('aria-pressed')==='false'")
+    assert page.evaluate("voiceStats.chat===0 && voiceStats.mic===1 && voiceStats.tracks.every(t=>t.readyState==='ended')")
+    assert 'microphone is off' in page.locator('#interruptMonitorStatus').inner_text()
+    before_manual=page.evaluate('voiceStats.mic')
     # Manual recordings must also stop when navigating away.
     page.locator('#mic').click()
     page.wait_for_function("document.querySelector('#stage').dataset.state==='recording'")
     page.locator('[data-page=engine]').click()
     assert page.evaluate("voiceStats.tracks.every(t=>t.readyState==='ended')")
     page.locator('#endpoint').fill('https://example.org/v1');page.locator('[data-page=companion]').click();page.locator('#voiceMode').click()
-    assert page.evaluate('voiceStats.mic===3') and page.locator('#error').is_visible()
+    assert page.evaluate('voiceStats.mic')==before_manual+1 and page.locator('#error').is_visible()
     assert not errors,errors
     browser.close()
 print('PASS: real browser recording, synthetic voice endpoint detection, STT fixture, early ordered speech, microphone release, manual and experimental automatic interruption, Escape and navigation cleanup, remote-mode refusal.')

@@ -11,6 +11,7 @@ on:
       - 'scripts/collect_avatar_notices.py'
       - 'tests/vrm_ui.py'
       - 'tests/friend_ui.py'
+      - 'tests/ink_ui.py'
       - 'web/characters/**'
 permissions:
   contents: read
@@ -45,6 +46,8 @@ jobs:
           python tests/vrm_ui.py | tee vrm-smoke.json
       - name: Save, switch and reload custom 3D characters
         run: PYTHONPATH=. python tests/friend_ui.py
+      - name: Verify the Ink renderer
+        run: PYTHONPATH=. python tests/ink_ui.py
       - uses: actions/upload-artifact@v4
         with:
           name: OpenPresence-VRM-renderer-evidence

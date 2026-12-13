@@ -47,6 +47,49 @@ def test_weights_reverified_on_change(monkeypatch, tmp_path):
         starter.verify_model()
 
 
+def test_variant_label_does_not_bypass_integrity(monkeypatch, tmp_path):
+    monkeypatch.setattr(starter, 'ROOT', tmp_path)
+    monkeypatch.setattr(starter, 'FILES', {starter.MODEL:hashlib.sha256(b'small').hexdigest()})
+    monkeypatch.setattr(starter, 'QWEN_4B_SIZE', len(b'larger'))
+    monkeypatch.setattr(starter, 'QWEN_4B_DIGEST', hashlib.sha256(b'larger').hexdigest())
+    path = tmp_path / starter.MODEL
+    path.write_bytes(b'small')
+    assert starter.model_name() == 'Qwen3 0.6B'
+    starter.verify_model()
+    path.write_bytes(b'larger')
+    assert starter.model_name() == 'Qwen3 4B'
+    starter.verify_model()
+    path.unlink()
+    path.write_bytes(b'forged')
+    assert starter.model_name() == 'Qwen3 4B'
+    with pytest.raises(RuntimeError, match='verification'):
+        starter.verify_model()
+
+
+def test_spoken_guidance_preserves_user_and_technical_requests():
+    system = 'You are Nova, a clearly identified AI companion. Personality: Friendly.'
+    turn = {'role': 'user', 'content': 'Give me a numbered list.'}
+    messages = [{'role': 'system', 'content': system}, turn]
+    formatted = starter.format_prompt(messages).decode()
+    assert system in formatted and starter.SPOKEN_GUIDANCE in formatted
+    assert messages[0]['content'] == system
+    assert '<|im_start|>user\nGive me a numbered list.<|im_end|>' in formatted
+    for role, text in [('system', 'Draft a concise meeting brief.'), ('user', system),
+                       ('system', system + ' Cite untrusted reference excerpts.')]:
+        formatted = starter.format_prompt([{'role': role, 'content': text}, turn]).decode()
+        assert starter.SPOKEN_GUIDANCE not in formatted
+
+
+@pytest.mark.parametrize('length,expected', [(800, 2048), (3900, 8192), (15360, 16384)])
+def test_context_fits_completion_without_large_idle_allocation(length, expected):
+    assert starter.context_size(length) == expected
+
+
+def test_reject_overflow_before_launch():
+    with pytest.raises(ValueError, match='context'):
+        starter.context_size(starter.MAX_CONTEXT - starter.OUTPUT_TOKENS)
+
+
 class Worker:
     def __init__(self):
         self.returncode = None
@@ -93,4 +136,14 @@ def test_included_model_never_uses_credentials():
     async def read():
         return [v async for v in stream_answer('bundled','http://127.0.0.1','Qwen3 0.6B',MESSAGES,'key')]
     with pytest.raises(ValueError, match='without'):
+        asyncio.run(read())
+
+
+def test_variant_cannot_be_changed_by_request(monkeypatch):
+    monkeypatch.setattr(starter, 'model_name', lambda: 'Qwen3 4B')
+
+    async def read():
+        return [v async for v in stream_answer('bundled', 'http://127.0.0.1', 'Qwen3 0.6B', MESSAGES)]
+
+    with pytest.raises(ValueError, match='included'):
         asyncio.run(read())

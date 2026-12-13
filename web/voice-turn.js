@@ -32,3 +32,9 @@ export class SpeechInterrupt {
     return now-this.first>=this.minSpeech;
   }
 }
+
+// Match only the entire utterance in hands-free mode. Dictation remains literal.
+export function isVoiceStop(text) {
+  const words=text.toLowerCase().replace(/[.,!?]/g,' ').trim().replace(/\s+/g,' ');
+  return /^(?:(?:can|could|would) you )?(?:please )?(?:stop(?: listening| talking| speaking| voice mode)?|end voice mode|pause(?: for a (?:moment|second|minute))?)(?: please)?$/.test(words);
+}

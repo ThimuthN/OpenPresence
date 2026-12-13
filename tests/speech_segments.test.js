@@ -43,3 +43,34 @@ test('speech failure does not start later clips and is surfaced at finish',async
  const seen=[];const queue=new SpeechQueue(async t=>{seen.push(t);throw Error('Voice unavailable')},()=>true);
  queue.push('First sentence. Second sentence. ');await assert.rejects(queue.finish(),/Voice unavailable/);assert.deepEqual(seen,['First sentence.']);
 });
+
+test('prepares only one sentence ahead and discards it on interruption',async()=>{
+  const prepared=[],heard=[];
+  let release, ready;
+  const gate=new Promise(resolve=>{release=resolve});
+  const second=new Promise(resolve=>{ready=resolve});
+  const queue=new SpeechQueue(async audio=>{heard.push(audio);await gate},()=>true,async text=>{
+    prepared.push(text);
+    if(prepared.length===2)ready();
+    return text;
+  });
+  queue.push('First phrase. Second phrase. Third phrase. ');
+  await second;
+  assert.deepEqual(prepared,['First phrase.','Second phrase.']);
+  assert.deepEqual(heard,['First phrase.']);
+  queue.cancel();
+  release();
+  await queue.finish();
+  assert.deepEqual(heard,['First phrase.']);
+});
+
+test('a synthesis failure stops the queue without replaying later sentences',async()=>{
+  const heard=[];
+  const queue=new SpeechQueue(audio=>heard.push(audio),()=>true,async text=>{
+    if(text==='Second phrase.')throw Error('Speech failed');
+    return text;
+  });
+  queue.push('First phrase. Second phrase. Third phrase. ');
+  await assert.rejects(queue.finish(),/Speech failed/);
+  assert.deepEqual(heard,['First phrase.']);
+});
