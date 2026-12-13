@@ -8,6 +8,9 @@ on:
       - 'packaging/**'
       - 'openpresence/__init__.py'
       - 'requirements-build.txt'
+      - 'avatar/**'
+      - 'package.json'
+      - 'scripts/collect_avatar_notices.py'
 permissions:
   contents: read
 jobs:
@@ -18,6 +21,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm run vendor
+      - run: python scripts/collect_avatar_notices.py
       - run: python -m pip install -r requirements-dev.txt -r requirements-build.txt
       - run: python -m pytest -q
       - run: python -m PyInstaller --noconfirm --clean --onedir --name OpenPresence --add-data "web;web" --collect-all webview --collect-submodules uvicorn --collect-submodules fastapi run.py
@@ -34,7 +43,7 @@ jobs:
               } catch { Start-Sleep -Seconds 1 }
             }
             if (!$ready) { throw 'Packaged application did not start' }
-            foreach ($path in @('/','/assets/app.js','/assets/aster.js','/assets/characters/aster.vrm','/assets/characters/sage.svg','/assets/presence.html','/assets/presence.js','/assets/voice-turn.js','/assets/speech-segments.js','/assets/presentation-channel.js','/assets/camera-output.js')) {
+            foreach ($path in @('/','/assets/app.js','/assets/aster.js','/assets/characters/aster.vrm','/assets/characters/sage.svg','/assets/presence.html','/assets/presence.js','/assets/voice-turn.js','/assets/speech-segments.js','/assets/presentation-channel.js','/assets/camera-output.js','/assets/vendor/vrm.js','/assets/vendor/THIRD_PARTY_LICENSES.txt')) {
               $r = Invoke-WebRequest "http://127.0.0.1:18765$path" -TimeoutSec 5
               if ($r.StatusCode -ne 200) { throw "Missing asset: $path" }
             }
@@ -81,6 +90,10 @@ jobs:
               } catch { Start-Sleep -Seconds 1 }
             }
             if (!$ready) { throw 'Installed application did not start' }
+            foreach ($path in @('/assets/vendor/vrm.js','/assets/vendor/THIRD_PARTY_LICENSES.txt')) {
+              $r = Invoke-WebRequest "http://127.0.0.1:18766$path" -TimeoutSec 5
+              if ($r.StatusCode -ne 200 -or $r.RawContentLength -le 0) { throw "Missing renderer asset: $path" }
+            }
           } finally { if (!$p.HasExited) { Stop-Process -Id $p.Id -Force; $p.WaitForExit() } }
           $uninstaller = Get-ChildItem $target -Filter 'unins*.exe' | Select-Object -First 1
           if (!$uninstaller) { throw 'Uninstaller missing' }

@@ -33,6 +33,8 @@ if errorlevel 1 goto missingnode
 call npm install --ignore-scripts
 if errorlevel 1 goto finish
 call npm run vendor
+if errorlevel 1 goto finish
+.venv\Scripts\python.exe scripts\collect_avatar_notices.py
 goto finish
 :missingnode
 echo Install Node.js LTS from https://nodejs.org/ and retry.

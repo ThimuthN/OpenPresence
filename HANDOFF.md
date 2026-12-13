@@ -1,4 +1,4 @@
-# OpenPresence 0.15.0 — development evidence and continuation
+# OpenPresence 0.15.1 — development evidence and continuation
 
 ## Current checkpoint (supersedes historical notes below)
 
@@ -81,3 +81,6 @@ Premium visual refinement: neutral UI, avatar-centric companion, simpler navigat
 - Current storage is explicit local snapshots and lexical retrieval, no semantic index or full memory policy; agent-specific model/voice settings, secure MCP permissions, general external agents, multi-agent floor control not implemented. Keep user approval for private data/tool actions.
 - JS/CSS legacy density and event coupling need modularization; improve accessibility and error/status UX, isolate document parsing, add resource budgets, supply-chain lockfiles, audit credentials and retention. SQLite unencrypted, imported files trusted only. Docker latest is unpinned, and dependencies not fully locked. No production security certification.
 - Build the above in testable vertical slices; do not mark entire product finished while release gates remain open. Keep real verification separate from fixtures. Commit with meaningful history and never publish publicly without authorization.
+
+### v0.15.1
+Full Three-VRM software-WebGL test passed in run 49084789370: visible pixels, changed speech pose pixels, cleanup, zero external requests. Windows CI now builds the renderer and dependency notices into portable and installed distributions, with HTTP asset checks. Check new Windows CI before declaring packaged renderer verified.

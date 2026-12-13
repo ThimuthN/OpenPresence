@@ -1,4 +1,4 @@
-# Acceptance gates — v0.15.0
+# Acceptance gates — v0.15.1
 
 ## Verified with real code or controlled fixtures
 - [x] Core loopback HTTP and local-only security checks.
@@ -67,3 +67,6 @@
 - [ ] Actual physical Windows UI and clean-machine installation, optional dependency/model onboarding, actual native overlay/tray/shortcut controls, cross-platform release.
 - [ ] Full keyboard, contrast, assistive-tech, responsive, performance, real browser-server and security audit.
 - [ ] Dependency lockfiles, supply-chain and model/asset license review, signed release. Remote v0.12–v0.15 core CI passed; optional renderer changes must be checked separately.
+
+- [x] Actual Three-VRM loader with bundled Aster, software WebGL, expression changes, cleanup and zero external requests (49084789370).
+- [ ] v0.15.1 Windows build with bundled renderer and notices; verify both packaged service and installed service.
