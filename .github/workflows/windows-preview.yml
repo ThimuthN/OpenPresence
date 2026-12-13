@@ -3,7 +3,11 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/windows-preview.yml']
+    paths:
+      - '.github/workflows/windows-preview.yml'
+      - 'packaging/**'
+      - 'openpresence/__init__.py'
+      - 'requirements-build.txt'
 permissions:
   contents: read
 jobs:
