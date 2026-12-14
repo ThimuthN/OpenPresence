@@ -144,3 +144,17 @@ test('phrase playback starts on a streamed conjunction and preserves the rest',(
   assert.deepEqual(stream.finish(),['and the demo']);
   assert.deepEqual(new SpeechSegments().push(first+' and the demo'),[]);
 });
+
+test('only the opening sentence receives a primed lookahead clip', async () => {
+  const played = [];
+  const queue = new SpeechQueue(async (audio, next) => {
+    played.push([audio, await next?.ready]);
+  }, () => true, async text => text);
+  queue.push('First phrase. Second phrase. Last phrase. ');
+  await queue.finish();
+  assert.deepEqual(played, [
+    ['First phrase.', 'Second phrase.'],
+    ['Second phrase.', undefined],
+    ['Last phrase.', undefined],
+  ]);
+});

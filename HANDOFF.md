@@ -1,5 +1,11 @@
 # OpenPresence 0.32.0 developer handoff
 
+## Conversation continuity
+
+Rebuild the pinned Windows text worker for GPU weight mapping. CPU mode keeps the previous eager read. Keep both the installed receipt and executable verification checks. Two experiments illustrate why timing only the worker can mislead. A mapped worker reported ready after 15.06 s but took another 11.50 s to produce a first token. An independent copy took 65.43 s to become ready, then 84 ms to its first token. Record launch, readiness, first token and guest audio separately. No storage performance guarantee follows from repeated launches.
+
+For direct speech, Studio and Kitten can prepare complete phrases during review. The buffer uses first-clip generation time, text lengths and playback duration to estimate how far behind the next clips might fall. It credits elapsed review time, waits at most 2.5 seconds and releases as soon as the following clip is available. Private playback only considers the next queued phrase at the start of an answer. A short single answer has no extra wait. Check cancellation both before and after the first audible clip. Kitten edge trimming applies only to untimed mono buffers. Preserve deliberate breaths and quiet words.
+
 ## Windows account protection and validation
 
 Use the current Windows account to open the new build. Existing SQLite personal facts and saved chats migrate on library access. Export a password-protected backup before moving or downgrading. Documents and tasks remain plaintext. See SECURITY.md for scope and the manual signing gate.

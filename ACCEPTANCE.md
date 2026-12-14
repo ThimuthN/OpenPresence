@@ -1,5 +1,10 @@
 # Acceptance gates for v0.32.0
 
+## Voice continuity and model loading
+
+- [x] Reproduce inter-sentence gaps on a packaged GPU build. Check local CPU synthesis, adaptive buffering, private voice follow-ups and consented direct-room playback with a simulated mic. Measure model verification separately from first response.
+- [ ] Subsecond private conversation, repeated fresh-install performance on slow USB drives, interruptions on physical hardware and external provider calls remain open.
+
 ## Protected memory and startup
 
 - [x] Windows DPAPI migration for existing personal facts and conversation snapshots, scope mismatch, corruption, portable restore and a packaged recall test on a copied fixture.

@@ -1,7 +1,7 @@
 import {DirectPeer} from './direct-peer.js';
 import {startDirectRoom} from './direct-room.js';
 import {createMeetingMic} from './meeting-mic.js';
-import {fetchMeetingSpeech, studioPhrases} from './meeting-speech.js';
+import {startLocalClip, bufferReply, fetchMeetingSpeech, studioPhrases} from './meeting-speech.js';
 import {CameraRenderer} from './camera-output.js';
 import {characters} from './characters.js';
 import {loadAster} from './aster.js';
@@ -92,11 +92,17 @@ async function callAvatar(frame) {
 // separate, explicitly approved playback path.
 async function prepare(options) {
   const {voice,text,signal} = options;
-  const phrases = voice.voice_provider === 'studio' ? studioPhrases(text) : [text];
+  const phrases = ['studio','kitten'].includes(voice.voice_provider) ? studioPhrases(text) : [text];
+  const startedAt = performance.now();
   async function prepareAt(index) {
     signal.throwIfAborted();
     const clip = await prepareClip({...options,text:phrases[index]});
     signal.throwIfAborted();
+    if (index === 0) {
+      clip.phrases = phrases;
+      clip.readyAt = performance.now();
+      clip.elapsed = clip.readyAt - startedAt;
+    }
     // One synthesis at a time. Only the approved playback path creates nodes.
     if (index + 1 < phrases.length) clip.next = prepareAt(index + 1).catch(() => null);
     return clip;
@@ -110,7 +116,7 @@ async function prepareClip({ctx,text,signal,headers,voice}) {
   if (!response.ok) throw Error('Speech is unavailable. Check your local voice in Settings.');
   const audio = await ctx.decodeAudioData(await response.arrayBuffer());
   signal.throwIfAborted();
-  return {audio,timeline:parseVisemes(response.headers.get('x-op-visemes'),audio.duration)};
+  return {audio,kitten:voice.voice_provider === 'kitten',timeline:parseVisemes(response.headers.get('x-op-visemes'),audio.duration)};
 }
 
 async function speak({ctx,mix,avatar,text,signal,started,headers,voice,prepared}) {
@@ -118,6 +124,7 @@ async function speak({ctx,mix,avatar,text,signal,started,headers,voice,prepared}
   const cached = prepared ? await prepared : null;
   signal.throwIfAborted();
   const first = cached || await prepare({ctx,text,signal,headers,voice});
+  await bufferReply(first, signal);
   await playClip(first, {ctx,mix,avatar,signal,started});
   let current = first;
   while (current.next && !signal.aborted) {
@@ -129,7 +136,7 @@ async function speak({ctx,mix,avatar,text,signal,started,headers,voice,prepared}
   }
 }
 
-async function playClip({audio,timeline}, {ctx,mix,avatar,signal,started}) {
+async function playClip({audio,timeline,kitten}, {ctx,mix,avatar,signal,started}) {
   signal.throwIfAborted();
   const source = ctx.createBufferSource(), analyser = ctx.createAnalyser();
   source.buffer = audio;
@@ -148,7 +155,7 @@ async function playClip({audio,timeline}, {ctx,mix,avatar,signal,started}) {
   try {
     const done = new Promise(resolve=>{source.onended = resolve;});
     started?.();
-    source.start();
+    startLocalClip(source,kitten && !timeline.length);
     signal.addEventListener('abort',stop,{once:true});
     await done;
   } finally {

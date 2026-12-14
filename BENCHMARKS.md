@@ -1,5 +1,21 @@
 # Benchmarks and measurement protocol
 
+## Playback continuity on the external Windows drive
+
+Same fictional Friday scheduling question, Qwen3 4B GPU mode, Studio Heart, simulated browser microphone and a real WebRTC guest on one PC. A gap inside the reply means consecutive samples below the 480-unit threshold for over 350 ms. The question-to-reply times include approximately two seconds of organizer review.
+
+| Run | Model ready | End of question to guest audio | Pauses over 350 ms inside reply |
+| --- | ---: | ---: | --- |
+| Earlier executable | 130.69 s | 4.559 s | 1.25 s and 1.54 s |
+| Updated preview, fresh verification | 14.29 s | 4.165 s | None |
+| Updated preview, repeat | 3.80 s | 3.961 s | None |
+
+The staged preview reused the installed weights on the same external drive through an NTFS hard link. A fresh verification is not a cold-cache test. A separate mapped worker on a different copy reached readiness in 65.43 s while a build was running. These launch timings include different disk cache and load conditions. They do not isolate the effect of mapping.
+
+Studio synthesis for the three clauses on the i5-10400F took 0.962, 1.274 and 1.343 s with four non-spinning inference threads. Six took 0.787, 1.183 and 1.264 s. Two threads and four spinning threads were slower. The private Heart follow-up test below repeated at 1.758 and 2.011 s (500-unit threshold), with correct answers and a spoken stop. Full-duplex hardware performance is unverified.
+
+Kitten Bella used the same call script. Separate sentences initially left 0.94 and 0.77 s pauses. Bounding low-amplitude edge padding left one 0.56 s gap, with 4.362 s from question end to guest speech including 2.032 s review. This change is limited to mono clips without timing metadata. Verify soft consonants with a larger listening panel before release.
+
 ## Protected preview on an external USB hard disk
 
 A fresh local Windows copy on drive I took 114.62 s from process start to resident Qwen3 4B readiness with concurrent test activity. Hash progress was reported from 8 to 95 percent. Three repeat launches took 32.84, 35.57 and 45.49 s. These are observations under load, not comparable to an isolated warm benchmark. The cold launch target remains open.

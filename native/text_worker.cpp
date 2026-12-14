@@ -53,7 +53,9 @@ int main(int argc, char** argv) {
     llama_backend_init();
     auto mp = llama_model_default_params();
     mp.n_gpu_layers = !strcmp(argv[1], "gpu") ? -1 : 0;
-    mp.load_mode = LLAMA_LOAD_MODE_NONE;
+    // Map verified weights for GPU upload. The CPU path still reads the
+    // whole model eagerly so later tokens do not fault in weights from USB.
+    mp.load_mode = mp.n_gpu_layers ? LLAMA_LOAD_MODE_MMAP : LLAMA_LOAD_MODE_NONE;
     auto model = llama_model_load_from_file("qwen.gguf", mp);
     if (!model) return 3;
     auto vocab = llama_model_get_vocab(model);

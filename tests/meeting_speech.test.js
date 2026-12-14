@@ -56,3 +56,37 @@ test('Studio can begin the review answer without waiting for two more sentences'
     'Priya must approve the prototype before the review.'];
   assert.deepEqual(studioPhrases(lines.join(' ')), lines);
 });
+
+test('speech buffering uses actual preparation speed and credits review time', async () => {
+  const {speechLeadMs} = await import('../web/meeting-speech.js');
+  const lines = ['a'.repeat(30), 'b'.repeat(45), 'c'.repeat(39)];
+  assert.equal(speechLeadMs(lines, 800, 1800, 0), 0);
+  assert.equal(speechLeadMs(lines, 2000, 1800, 0), 1200);
+  assert.equal(speechLeadMs(lines, 2000, 1800, 900), 300);
+  assert.equal(speechLeadMs(lines, 2000, 1800, 2200), 0);
+  assert.equal(speechLeadMs(lines, 8000, 1800, 0), 2500);
+});
+
+test('a ready clip bypasses buffering and revocation stops a pending wait', async () => {
+  const {bufferReply} = await import('../web/meeting-speech.js');
+  const ctrl = new AbortController();
+  const first = {phrases:['slow','voice'], readyAt:performance.now(), elapsed:5000,
+    audio:{duration:1},next:Promise.resolve({})};
+  await bufferReply(first,ctrl.signal);
+  const pending = bufferReply({...first,next:new Promise(()=>{})},ctrl.signal);
+  ctrl.abort();
+  await assert.rejects(pending, {name:'AbortError'});
+});
+
+test('Kitten trims faint edge padding without clipping an interior pause', async () => {
+  const {startLocalClip} = await import('../web/meeting-speech.js');
+  const samples = new Float32Array(1000).fill(.001);
+  const calls = [];
+  const source = {buffer:{numberOfChannels:1,sampleRate:1000,duration:1,getChannelData:()=>samples},
+    start:(...args)=>calls.push(args)};
+  startLocalClip(source,true);
+  samples[250] = samples[749] = .06;
+  startLocalClip(source,false);
+  startLocalClip(source,true);
+  assert.deepEqual(calls,[[],[],[0,.16,.71]]);
+});

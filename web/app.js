@@ -6,7 +6,7 @@ import {SpeechQueue,streamingSpeechQueue} from './speech-segments.js';
 import {VoiceTurn,SpeechInterrupt,isVoiceStop,PauseTranscript} from './voice-turn.js';
 import {presentationFrame,parseVisemes,visemeAt,mouthPath,wardrobe,dressCharacter} from './presentation-channel.js';
 import {characterKey,lookName,availableEngines,voiceLabel,helloSample,setupCharacterVoice,spokenSettings,voiceName,playDesignStream} from './character-voice.js';
-import {fetchMeetingSpeech} from './meeting-speech.js';
+import {startLocalClip,bufferReply,fetchMeetingSpeech} from './meeting-speech.js';
 const $=id=>document.getElementById(id);
 let importedAvatar=false;
 let activeAgent='default', profiles=[], profileBusy=false, documentBusy=false;
@@ -138,12 +138,14 @@ async function prepareSpeech(text,run,options){
   const signal=controller?.signal;
   if(!voiceReady(options))throw Error('This voice is unavailable. Choose an installed voice in Voice & personality.');
   if(!source)setState('preparing');
+  const startedAt=performance.now();
   const r=await fetchMeetingSpeech({text:text.slice(0,3000),voice:options,headers,signal});
   if(!r.ok){const d=await r.json().catch(()=>null);throw Error(typeof d?.detail==='string'?d.detail:'Speech synthesis failed. Check your local voice engine.');}
   const buffer=await r.arrayBuffer();if(run!==epoch||signal?.aborted)return;
   const ctx=ensureAudio();await ctx.resume();if(run!==epoch||signal?.aborted)return;
   const decoded=await ctx.decodeAudioData(buffer);if(run!==epoch||signal?.aborted)return;
-  return {ctx,decoded,timeline:parseVisemes(r.headers.get('X-OP-Visemes'),decoded.duration)};
+  const readyAt=performance.now();
+  return {ctx,decoded,text,kitten:options.voice_provider==='kitten',readyAt,elapsed:readyAt-startedAt,timeline:parseVisemes(r.headers.get('X-OP-Visemes'),decoded.duration)};
 }
 // Only the saved local direction is needed to prepare the synthetic voice.
 // Preparation is optional. Playback still reports real generation failures.
@@ -204,7 +206,7 @@ async function playSpeech(prepared,run,duringResponse){
   const {ctx,decoded,timeline}=prepared;
   const player=ctx.createBufferSource(),meter=ctx.createAnalyser();
   source=player;analyser=meter;meter.fftSize=256;player.buffer=decoded;player.connect(meter);meter.connect(ctx.destination);setState('speaking');
-  try{await new Promise(resolve=>{player.onended=resolve;timedSpeech=timeline.length?{player,timeline,start:ctx.currentTime}:null;player.start()})}
+  try{await new Promise(resolve=>{player.onended=resolve;timedSpeech=timeline.length?{player,timeline,start:ctx.currentTime}:null;startLocalClip(player,prepared.kitten&&!timeline.length)})}
   finally{try{player.disconnect()}catch{}try{meter.disconnect()}catch{}if(source===player){source=null;timedSpeech=null;mouthPose=null;}if(analyser===meter)analyser=null;}
   if(run===epoch&&!signal?.aborted)setState(duringResponse?'thinking':'idle');
 }
@@ -253,7 +255,13 @@ const withGreeting=text=>{
 const queue=!$('speak').checked?null:designed?streamingSpeechQueue(
   (text,signal)=>requestDesign(withGreeting(text),voiceSettings,signal),
   (response,signal,buffered)=>playDesign(response,run,signal,true,buffered),current
-):new SpeechQueue(audio=>playSpeech(audio,run,true),current,
+):new SpeechQueue(async (clip,next)=>{
+    if(clip && next?.ready && ['studio','kitten'].includes(voiceSettings.voice_provider)){
+      await bufferReply({audio:clip.decoded,phrases:[clip.text,next.text],elapsed:clip.elapsed,
+        readyAt:clip.readyAt,next:next.ready},controller.signal);
+    }
+    if(queue.active())return playSpeech(clip,run,true);
+  },current,
   text=>prepareSpeech(withGreeting(text),run,voiceSettings),voiceSettings.voice_provider==='studio');
 speechQueue=queue;try{const r=await fetch('/api/chat',{method:'POST',headers:headers(),signal:controller.signal,body:JSON.stringify({provider:$('provider').value,endpoint:$('endpoint').value,model:$('model').value,name:$('name').value,personality:replyPersonality(character),recall:$('provider').value==='bundled',key:credential(),messages:recentContext(history,true).messages,agent_id:activeAgent,use_knowledge:useKnowledge,knowledge_mode:$('knowledgeMode').value,allow_external_knowledge:allowExternal})});if(!r.ok){const d=await r.json();throw Error(typeof d.detail==='string'?d.detail:`Request failed (${r.status}).`)}let reader=r.body.getReader(),decoder=new TextDecoder(),pending='',doneEvent=false;while(true){const {value,done}=await reader.read();if(run!==epoch)return;if(done)break;pending+=decoder.decode(value,{stream:true});const lines=pending.split('\n');pending=lines.pop();for(const line of lines){if(!line.trim())continue;const e=JSON.parse(line);if(e.error)throw Error(e.error);if(e.sources)renderSources(answer,e.sources);if(e.done)doneEvent=true;if(e.delta){
   const chunk=(!result&&opening?opening+' ':'')+e.delta;

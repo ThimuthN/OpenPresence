@@ -55,6 +55,7 @@ export class SpeechQueue {
     this.prepare = prepare;
     this.segments = new SpeechSegments(320, phrases);
     this.pending = [];
+    this.first = true;
     this.tail = Promise.resolve();
     this.closed = false;
     this.error = null;
@@ -81,9 +82,12 @@ export class SpeechQueue {
         if (!this.active()) return;
         this.pending.shift();
         try {
-          const playing = this.play(audio);
+          // Prime the next clip before starting playback. Only the opening
+          // clip can borrow a little time to avoid a mid-sentence stall.
           this.prime();
-          await playing;
+          const next = this.first ? this.pending[0] : null;
+          this.first = false;
+          await this.play(audio, next);
         } catch (error) {
           if (!this.closed) this.error = error;
         }

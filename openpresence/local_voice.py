@@ -100,7 +100,7 @@ def _engine(root):
     import onnxruntime as ort
     ort.disable_telemetry_events()
     settings = ort.SessionOptions()
-    settings.intra_op_num_threads = min(4, os.cpu_count() or 1)
+    settings.intra_op_num_threads = 6 if (os.cpu_count() or 1) >= 12 else min(4, os.cpu_count() or 1)
     settings.inter_op_num_threads = 1
     settings.add_session_config_entry('session.intra_op.allow_spinning', '0')
     model = ort.InferenceSession(_read(root, 'model_quantized.onnx'), sess_options=settings,
