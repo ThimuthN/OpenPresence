@@ -29,7 +29,7 @@ MAX_STREAM_BYTES = 2_000_000
 MAX_STREAM_SECONDS = 120
 
 
-async def stream_answer(provider, endpoint, model, messages, key=None):
+async def stream_answer(provider, endpoint, model, messages, key=None, *, balance=None):
     try:
         # Only interrupted local work gets a handoff. Never queue behind a
         # live generation, download or remote request.
@@ -40,7 +40,7 @@ async def stream_answer(provider, endpoint, model, messages, key=None):
                 await asyncio.shield(reset)
         with model_admission.claim('response'):
             async with asyncio.timeout(MAX_STREAM_SECONDS), aclosing(
-                    _stream_answer(provider, endpoint, model, messages, key)) as stream:
+                    _stream_answer(provider, endpoint, model, messages, key, balance=balance)) as stream:
                 async for token in stream:
                     yield token
     except TimeoutError:
@@ -62,12 +62,26 @@ async def _bounded_lines(response):
         yield pending.decode('utf-8')
 
 
-async def _stream_answer(provider, endpoint, model, messages, key=None):
+async def _stream_answer(provider, endpoint, model, messages, key=None, *, balance=None):
     endpoint = validate_endpoint(endpoint)
     if provider == 'bundled':
         from . import starter
         if key or endpoint != 'http://127.0.0.1' or model != starter.model_name():
             raise ValueError('Use the included local model without a server or key.')
+        if balance:
+            from . import balances
+            yield balance.summary + ' '
+            if balance.plan and balance.total > balance.spent:
+                # Never stream an unverified allocation while the rest of the plan
+                # is still being generated.
+                suggestion = ''
+                async with aclosing(starter.stream(balances.plan_request(balance))) as stream:
+                    async for token in stream:
+                        suggestion += token
+                        if len(suggestion) > 180:
+                            break
+                yield balances.checked_step(suggestion)
+            return
         async with aclosing(starter.stream(messages)) as stream:
             async for token in stream:
                 yield token

@@ -1,5 +1,9 @@
 # OpenPresence 0.32.0 developer handoff
 
+## Spoken corrections in private chat
+
+Reproduce the earlier over-allocation with a stated budget, a single expense and a request to plan the remainder. In the bundled private chat, explicit English requests with a supported currency now go through decimal subtraction. The first sentence reports the balance. For positive balances the model can suggest a qualitative next step, with a fallback question if it produces figures. This is a narrow guard, not a general verifier. No ledger is stored. Only adjacent explicit user corrections can replace the expense. Model replies, retrieval excerpts and saved notes supply no amounts. Ambiguous or unsupported requests still go to ordinary chat.
+
 ## Interrupting local inference
 
 Opt-in headphone interruption now checks a louder continuous input over 120 ms alongside the existing 200 ms detector. An isolated spike or a large gap between observations must not pass the fast check. The microphone is still opened only during explicitly enabled hands-free operation. This is an amplitude detector. Verify keyboard noise, coughing and unintended interruptions with real hardware before changing the default.

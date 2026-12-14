@@ -1,5 +1,9 @@
 # Benchmarks and measurement protocol
 
+## Budget correction with simulated speech
+
+The 4B preview initially suggested allocations totaling $800 when only $600 remained. After introducing a narrow decimal calculation for explicit budget questions, the packaged Windows app recognized a $900 budget and 300 spent, returned $600 with a qualitative suggestion, then returned $500 when the speaker interrupted to replace 300 with 400. Chrome, Studio Heart and headphone interruption were enabled. A 48 kHz two-channel recording using the same threshold as below measured 255 ms from the onset of the interruption until playback stopped. The first response began 1.512 s after the initial question and the correction began 1.622 s after the revised question. This single run measures a supported calculation with simulated input. General chat still depends on inference and neither test measures physical hardware latency.
+
 ## Restart and cancellation costs
 
 **Headphone interruption.** With experimental interruption enabled in Chrome, a simulated speaker said “Wait, what is the capital of France?” over a spoken answer. On a two-channel Web Audio recording, playback stopped 719 ms after the first active input sample on the previous detector. Three runs with the additional louder speech detector took 246, 239 and 268 ms. The recognizer preserved the question and Qwen returned Paris. The audible response began 1.648, 1.735 and 1.738 seconds after the question ended. These 48 kHz samples use the same 480-unit threshold as the Studio tests. No microphone, headphones or hardware playback latency was measured.

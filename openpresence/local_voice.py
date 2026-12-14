@@ -186,10 +186,27 @@ def _number(digits):
             return head + (' ' + _number(str(rest)) if rest else '')
 
 
+def _money(match):
+    symbol, whole, fraction = match.groups()
+    major = {'$':'dollar', '£':'pound', '€':'euro'}[symbol]
+    value = int(whole.replace(',', ''))
+    cents = int((fraction or '').ljust(2, '0'))
+    words = []
+    if value or not cents:
+        words.append(f"{value} {major}{'' if value == 1 else 's'}")
+    if cents:
+        minor = ('penny' if cents == 1 else 'pence') if symbol == '£' else (
+            'cent' if cents == 1 else 'cents')
+        words.append(f'{cents} {minor}')
+    return ' ' + ' and '.join(words) + ' '
+
+
 def _words(text):
     text = unicodedata.normalize('NFKD', text.translate(str.maketrans("’‘ʼ–—", "''',,")))
     text = ''.join(c for c in text if not unicodedata.combining(c))
     text = re.sub(r'(?<=\w)[ \t]*[\r\n]+(?=[ \t]*\w)', ', ', text)
+    text = re.sub(r'([$\u00a3\u20ac])([0-9]{1,3}(?:,[0-9]{3}){1,2}|[0-9]{1,9})(?:\.([0-9]{1,2}))?'
+                  r'(?!\w|[.,][0-9])', _money, text)
     text = re.sub(r'(?i)\bopenpresence\b', 'Open Presence', text)
     text = re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', text)
     text = re.sub(r'(?<=[0-9]),(?=[0-9]{3}\b)', '', text)

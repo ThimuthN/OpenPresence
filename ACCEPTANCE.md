@@ -1,5 +1,10 @@
 # Acceptance gates for v0.32.0
 
+## Simple balance corrections
+
+- [x] Test decimal subtraction, a revised expense, overspending, unrelated turns, conflicting units and rejection of generated allocations containing figures.
+- [ ] Verify corrections with a physical microphone, including decimals and recognition errors that change a currency or number.
+
 ## Voice continuity and model loading
 
 - [x] Simulate speech over playback in headphone mode in the Windows package, measure both channels in three runs and verify the interrupted question is recognized and answered.

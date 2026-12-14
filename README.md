@@ -8,6 +8,8 @@ OpenPresence is a free, open-source desktop companion. Design a character, plan 
 
 **Windows developer preview.** The image shows the local test configuration. The [Studio build](docs/STARTER.md#studio-build) includes an English voice pack and a larger local model. The microphone buttons require a separate recognizer. This test build is on hold for redistribution review.
 
+**Try a correction.** In private chat with the bundled model, ask “My budget is $250. I spent $82.50. How much is left?” Then say or type “Actually, I spent $100. What’s left?” The app calculates these simple balances locally. Check more complex calculations independently.
+
 **One assistant, 15 looks.** Nova is the assistant's default name. Cat, Presenter and the other looks change the appearance and can carry their own voice and personality. Your conversation stays with your assistant.
 
 ![The look chooser with Nova wearing the Cat look](docs/looks-windows.png)

@@ -13,7 +13,7 @@ appmod = importlib.import_module('openpresence.app')
 
 def test_shared_admission_rejects_competing_work_and_closes_upstream(monkeypatch):
     closed = []
-    async def upstream(*args):
+    async def upstream(*args, **kwargs):
         try:
             yield 'first'
             yield 'second'
@@ -40,7 +40,7 @@ def test_cancellation_releases_slot_only_after_upstream_finally(monkeypatch):
     async def run():
         started = asyncio.Event()
         closed = asyncio.Event()
-        async def upstream(*args):
+        async def upstream(*args, **kwargs):
             try:
                 started.set()
                 await asyncio.Event().wait()
@@ -53,7 +53,7 @@ def test_cancellation_releases_slot_only_after_upstream_finally(monkeypatch):
             async for _ in providers.stream_answer('ollama','http://localhost','fixture',[]):
                 pass
         task = asyncio.create_task(consume())
-        await started.wait()
+        await asyncio.wait_for(started.wait(), timeout=5)
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
@@ -63,7 +63,7 @@ def test_cancellation_releases_slot_only_after_upstream_finally(monkeypatch):
 
 
 def test_failure_and_download_close_release_slot(monkeypatch):
-    async def broken(*args):
+    async def broken(*args, **kwargs):
         yield 'part'
         raise RuntimeError('provider failed')
     monkeypatch.setattr(providers, '_stream_answer', broken)
@@ -105,7 +105,7 @@ def test_api_busy_errors_are_actionable_and_status_requires_owner(monkeypatch):
 def test_local_followup_waits_only_for_pending_reset(monkeypatch):
     from openpresence import starter
 
-    async def upstream(*args):
+    async def upstream(*args, **kwargs):
         yield 'new'
 
     monkeypatch.setattr(providers, '_stream_answer', upstream)
