@@ -707,7 +707,10 @@ async function showModelStartup(){
       indicator.textContent=Number.isInteger(verification)?'Checking model · '+verification+'%':'Loading local model…';
       if(state==='ready'){
         indicator.textContent='Local model ready';
-        setTimeout(()=>{indicator.textContent='On this device'},3000);
+        setTimeout(()=>{
+          indicator.removeAttribute('role');
+          indicator.textContent='On this device';
+        },3000);
         return;
       }
       if(state==='off'){indicator.textContent='Preload unavailable · loads on request';return;}

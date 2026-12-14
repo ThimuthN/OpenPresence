@@ -24,8 +24,19 @@ def exercise(browser, address, key, temp, live):
     errors, sent = [], []
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.on('request', lambda r: sent.append(r.url + (r.post_data or '')))
+    if not live:
+        def starting(route):
+            response = route.fetch()
+            route.fulfill(response=response, json={**response.json(), 'resident_model': True})
+        page.route('**/api/session', starting)
+        page.route('**/api/model-status', lambda r: r.fulfill(json={'state':'loading','verification':42}))
     page.goto(address+'#op='+key)
     page.wait_for_selector('#voiceSetup:enabled')
+    if not live:
+        progress = page.locator('#stage .stage-top span:first-child')
+        progress.filter(has_text='42%').wait_for(state='visible')
+        if output := os.getenv('OP_REVIEW_SHOTS'):
+            page.screenshot(path=Path(output) / 'startup46.png')
     page.click('#introduce')
     page.click('#learnStarts button:first-child')
     page.keyboard.type('Kian.')

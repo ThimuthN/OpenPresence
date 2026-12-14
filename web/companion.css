@@ -49,6 +49,11 @@ body #companion #stage .avatar-mount {position:absolute;inset:4% 0 15%;filter:no
 body #stage .avatar-mount canvas {filter:none;max-width:100%;max-height:100%}
 body #stage .stage-top {display:flex;position:absolute;inset:auto 0 7% 0;padding:0;justify-content:center;gap:0;z-index:2}
 body #stage .stage-top>span:first-child {display:none}
+#companion #stage:is([data-state=idle],[data-state=thinking]) .stage-top>span:first-child[role=status] {
+  display:inline-flex;color:var(--muted);background:var(--bg);font-size:13px;
+  line-height:1.4;letter-spacing:normal;border-radius:12px;padding:2px 8px;
+}
+#companion #stage:is([data-state=idle],[data-state=thinking]) .stage-top>span:first-child[role=status]+#stageStatus {display:none}
 body #stage .stage-top #stageStatus {background:transparent;color:var(--muted);font-size:13px;font-weight:450;padding:0;min-height:18px}
 body #stage .stage-top #stageStatus::before {background:var(--focus);box-shadow:none}
 #stage[data-state=idle]:is([data-preview=neutral],:not([data-preview])) .stage-top #stageStatus {visibility:hidden}
