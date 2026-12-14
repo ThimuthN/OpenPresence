@@ -1,6 +1,7 @@
 """Optional, pinned Windows runtime. No listener, remote fallback or downloaded code."""
 import asyncio
 import atexit
+from contextlib import aclosing
 import codecs
 import hashlib
 import os
@@ -12,6 +13,7 @@ from pathlib import Path
 
 from .starter_manifest import FILES, QWEN_4B_DIGEST, QWEN_4B_SIZE
 from .weight_check import verified
+from .resident import Resident
 
 ROOT = Path(__file__).resolve().parents[1] / 'starter'
 EXE = 'llama-completion.exe'
@@ -267,8 +269,41 @@ _cache = _NovaCache()
 atexit.register(_cache.close)
 
 
+resident = Resident()
+atexit.register(resident.close)
+
+
+def resident_enabled():
+    return (available() and os.getenv('OPENPRESENCE_KEEP_MODEL') in ('gpu', 'cpu')
+            and (ROOT.parent / 'native' / 'bin' / 'op-text.exe').is_file())
+
+
+async def preload():
+    if not resident_enabled():
+        await asyncio.to_thread(warmup)
+        return
+    mode = 'cpu' if os.getenv('OPENPRESENCE_QWEN_TTS_DIR') else os.environ['OPENPRESENCE_KEEP_MODEL']
+    try:
+        await resident.prepare(ROOT, verify, mode)
+    except (RuntimeError, OSError):
+        # The original runner verifies the model independently on use.
+        pass
+
+
 async def stream(messages):
     prompt = format_prompt(messages)
+    if resident_enabled():
+        if resident.state == 'off':
+            await preload()
+        source = resident.stream(prompt, lambda: _once(prompt))
+    else:
+        source = _once(prompt)
+    async with aclosing(source):
+        async for text in source:
+            yield text
+
+
+async def _once(prompt):
     try:
         await asyncio.to_thread(verify)
         use_cache = prompt.startswith(_NOVA_PREFIX) and _cache_enabled()

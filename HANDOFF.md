@@ -1,5 +1,11 @@
 # OpenPresence 0.32.0 developer handoff
 
+## Opt-in resident model
+
+See [build and usage](docs/RESIDENT_MODEL.md) and [timings](BENCHMARKS.md). The private Windows launcher uses GPU text and Studio speech. The ordinary executable still works without the helper. Long prompts keep the existing runner. A new pinned llama.cpp build requires a matching header review, rebuild and fresh hardware test. The generic CI installer does not bundle this experimental worker or weights.
+
+For regression, test one dictated and two typed guest questions with different context in the same room. Check that drafts are visible only to the host and that the guest receives the approved text and voice. Then test removal and a fresh room. Cold launches, speech recognition, interruption and time to received audio still need separate measurements.
+
 ## Guest questions after cf2cb2f
 
 The microphone factory belongs to the local app. Both installed callers can use their own recognizer. The exported HTML guest has no access to the transcription endpoint. Keep raw voice separate from WebRTC, require an explicit send and keep the organizer's approval gate. A private organizer turn interrupts guest dictation. Cancellation during removal must leave the shared output muted until the organizer acknowledges withdrawal.

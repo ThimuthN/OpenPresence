@@ -1,5 +1,21 @@
 # Benchmarks and measurement protocol
 
+## Resident text worker after bf23feb
+
+Windows x64 private preview on the same i5-10400F and RTX 3060 Ti, with the bundled Qwen3 4B on drive I. These are single observations under varying system load. No reboot or removal of OS and driver caches between runs.
+
+| Experiment | Observed seconds |
+| --- | --- |
+| Original single-use runner, launch question in the recorded call | 70.922 to reviewable draft. Another run timed out at 90. |
+| Resident CPU, four prompts | 6.94, 5.05, 5.74, 5.06 for complete replies |
+| Resident Vulkan with single-token warmup | 34.39 startup including verification, then 17.27 for the first draft and 0.16–0.20 for three follow-ups |
+| Vulkan with batch and single-token warmup on a subsequent launch | 6.85 startup including verification, then 0.31, 0.16, 0.20, 0.16 for complete replies |
+| Packaged direct call with Studio audio, before adding silent recognition warmup | 12.20 from process launch to text readiness. 0.85, 0.88 and 0.36 from Draft to enabled review controls. |
+
+The call used two local app instances and synthetic guest input. It included explicit admission, an actual local transcript, a selected task, two typed follow-ups with different notes, approval on each turn, guest-side audio capture for the first answer and AI removal. The original draft and the new first draft used the same question and launch facts. The first transcript took 9.00 seconds from recording start including 3.61 seconds of speech and a short lead-in. First audible guest output came about 1.76 seconds after approval. Draft time excludes these stages and human review. Repeating a run changes disk and shader caches. The difference in startup cannot be attributed to warmup alone.
+
+In the repeat packaged run with silent recognition warmup, launch through observed model readiness took 10.884 s. The first editable transcript took 5.812 s including the input and endpoint detection. The local transcription request took 0.704 s. Three draft requests took 0.736, 0.449 and 0.464 s at the browser network boundary. Review controls were observed after 0.887, 0.850 and 0.848 s including UI polling. First audible output reached guest Web Audio about 1.93 s after approval. No physical microphone, external meeting service or acoustic playback measurement was involved.
+
 ## Follow-up on Windows after 2fa111f
 
 Same i5-10400F, RTX 3060 Ti and external drive as below. These are individual observations with other work running on the PC. They do not isolate the effect of a code change.

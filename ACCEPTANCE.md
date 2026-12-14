@@ -2,6 +2,9 @@
 
 ## Follow-up on main
 
+- [x] Test the opt-in resident 4B worker on Windows with GPU and CPU. Verify three approved answers in one direct call, test malformed frames, early cancellation and long-prompt fallback, and measure readiness separately from response time.
+- [ ] Repeat after reboot and on a second device. Measure physical microphone to speaker latency, power, long-session GPU contention and cancellation during playback before enabling by default.
+
 - [x] With synthetic input and fixture recognition, confirm the installed guest can dictate only after admission with the call mic off, edit before sending, and cancel on AI removal. The standalone guest page retains typed questions. Inspect both layouts at 1440 × 900 and 390 × 844.
 
 - [x] Show the organizer and guest consistently on both sides. Exercise private dictation with the call mic off, keyboard approval, withdrawal, and stale-question clearing. Inspect desktop and narrow layouts.

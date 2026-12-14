@@ -83,7 +83,7 @@ const stateLabels={idle:'Ready',thinking:'Thinking',speaking:'Speaking',requesti
 function setState(s){state=s;document.body.dataset.activity=s;if(s!=='idle')clearExpression();$('studioVoice').disabled=$('hearFriend').disabled=s!=='idle';for(const b of document.querySelectorAll('[data-expression]'))b.disabled=s!=='idle';$('stage').dataset.state=s;$('stageStatus').textContent=stateLabels[s]||s;$('stop').disabled=s==='idle'&&!handsFree;$('send').disabled=s!=='idle';$('voiceSetup').disabled=(s!=='idle'||handsFree)&&!$('voiceChooser').open;$('mic').disabled=handsFree||!session?.transcription_installed||!['idle','recording'].includes(s);$('voiceMode').disabled=!handsFree&&(!session?.transcription_installed||s!=='idle');$('voiceMode').setAttribute('aria-pressed',String(handsFree));$('voiceMode').textContent=handsFree?'End voice mode':'Voice mode';$('voiceModeHint').hidden=!handsFree;$('interruptVoice').hidden=!(handsFree&&['thinking','preparing','speaking'].includes(s));}
 function error(msg){$('error').textContent=msg||'';$('error').hidden=!msg}
 function bootstrap(){let key='';try{key=new URLSearchParams(location.hash.slice(1)).get('op')||sessionStorage.getItem('op.bootstrap')||'';if(key){sessionStorage.setItem('op.bootstrap',key);if(location.hash.startsWith('#op='))window.history.replaceState(null,'',location.pathname+location.search)}}catch{}return key}
-async function init(){try{const r=await fetch('/api/session',{headers:{'x-op-bootstrap':bootstrap()}});if(!r.ok)throw Error('Open OpenPresence using its launcher to authorize this window.');session=await r.json();token=session.token;if(typeof session.version==='string')$('appVersion').textContent='Developer preview · '+session.version;$('voiceStatus').textContent=`Local speech: ${session.speech?'available':'not installed'} · Neural voice: ${session.neural_speech_installed?'installed':'optional'} · Transcription: ${session.transcription_installed?'installed (model loads on first use)':'optional dependency missing'}`;$('remoteHint').textContent=session.remote_enabled?'Remote HTTPS endpoints enabled for this process.':'Remote endpoints disabled. Restart with OPENPRESENCE_ALLOW_REMOTE=1 to opt in.';setState('idle');$('diagnose').disabled=false;if($('openSetup'))$('openSetup').disabled=false}catch(e){error(e.message||'Local service is unavailable. Restart OpenPresence.')}}
+async function init(){try{const r=await fetch('/api/session',{headers:{'x-op-bootstrap':bootstrap()}});if(!r.ok)throw Error('Open OpenPresence using its launcher to authorize this window.');session=await r.json();token=session.token;if(typeof session.version==='string')$('appVersion').textContent='Developer preview · '+session.version;$('voiceStatus').textContent=`Local speech: ${session.speech?'available':'not installed'} · Neural voice: ${session.neural_speech_installed?'installed':'optional'} · Transcription: ${session.transcription_installed?'installed':'optional dependency missing'}`;$('remoteHint').textContent=session.remote_enabled?'Remote HTTPS endpoints enabled for this process.':'Remote endpoints disabled. Restart with OPENPRESENCE_ALLOW_REMOTE=1 to opt in.';setState('idle');$('diagnose').disabled=false;if($('openSetup'))$('openSetup').disabled=false}catch(e){error(e.message||'Local service is unavailable. Restart OpenPresence.')}}
 function addMessage(role,text){$('messages').querySelector('.empty')?.remove();let box=document.createElement('div');box.className='message '+role;let label=document.createElement('small');label.textContent=role==='user'?'You':$('name').value||'Nova';let body=document.createElement('div');body.textContent=text;box.append(label,body);$('messages').append(box);scroll();return body}
 function scroll(){$('messages').scrollTop=$('messages').scrollHeight}
 function headers(){return {'Content-Type':'application/json','x-op-token':token}}
@@ -613,7 +613,29 @@ async function saveAvatarChoice(agent,avatar){
 $('chooseInk').disabled=$('makePortrait').disabled=$('makeFriend').disabled=true;
 for(const option of [...portraitOptions,...friendOptions])option.disabled=true;
 let daily;
+async function showModelStartup(){
+  const indicator=document.querySelector('#stage .stage-top span');
+  if(!indicator)return;
+  indicator.setAttribute('role','status');
+  indicator.textContent='Loading local model…';
+  try{
+    for(let attempt=0;attempt<150;attempt++){
+      const response=await fetch('/api/model-status',{headers:headers(),cache:'no-store'});
+      if(!response.ok)break;
+      const {state}=await response.json();
+      if(state==='ready'){
+        indicator.textContent='Local model ready';
+        setTimeout(()=>{indicator.textContent='On this device'},3000);
+        return;
+      }
+      if(state==='off')break;
+      await new Promise(resolve=>setTimeout(resolve,1500));
+    }
+  }catch{}
+  indicator.textContent='On this device';
+}
 init().then(()=>{
+  if(session?.resident_model)void showModelStartup();
   if(session?.starter){
     bundledEngine.model=session.included_model||bundledEngine.model;
     $('provider').add(new Option('Included · '+bundledEngine.model,'bundled'));

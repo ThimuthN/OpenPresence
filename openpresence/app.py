@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from . import __version__
 from .providers import stream_answer, validate_endpoint
 from .model_admission import model_admission, ModelBusy
-from .voice import voice_available, synthesize, synthesize_timed, transcribe
+from .voice import voice_available, synthesize, synthesize_timed, transcribe, warm_recognition
 from .speech_work import synthesis_worker, transcription_worker, SpeechBusy
 from .audio_input import AudioInputError, AudioTooLong
 from .diagnostics import diagnostics
@@ -37,7 +37,10 @@ if len(BOOTSTRAP_TOKEN) < 32 or len(BOOTSTRAP_TOKEN) > 128 or not all(c.isascii(
     raise RuntimeError("OPENPRESENCE_BOOTSTRAP must be a URL-safe random secret of 32–128 characters.")
 @asynccontextmanager
 async def lifespan(app):
-    warmup = asyncio.create_task(asyncio.to_thread(starter.warmup)) if starter.available() else None
+    warmup = asyncio.create_task(starter.preload()) if starter.available() else None
+    recognition_load = None
+    if os.getenv('OPENPRESENCE_WARM_RECOGNITION') == '1' and recognition.available():
+        recognition_load = asyncio.create_task(asyncio.to_thread(warm_recognition))
     design_load = None
     if os.getenv('OPENPRESENCE_QWEN_PRELOAD') == '1':
         design_load = asyncio.create_task(asyncio.to_thread(qwen_voice.warmup))
@@ -48,7 +51,12 @@ async def lifespan(app):
         # Allow the app to keep running with other voices after a local load failure.
         await asyncio.gather(voice_load, return_exceptions=True)
     if warmup:
-        await warmup
+        if starter.resident_enabled():
+            warmup.cancel()
+        await asyncio.gather(warmup, return_exceptions=True)
+        starter.resident.close()
+    if recognition_load:
+        await recognition_load
     await asyncio.to_thread(qwen_voice.close)
     if design_load:
         await asyncio.gather(design_load, return_exceptions=True)
@@ -132,10 +140,16 @@ async def session(request:Request):
     studio_voices = local_voice.available_voices()
     return {'token':TOKEN, 'version':__version__, 'daily': True, 'starter': starter.available(),
             'included_model': starter.model_name() if starter.available() else None,
+            'resident_model': starter.resident_enabled(),
             'studio_voice': bool(studio_voices), 'studio_voices': studio_voices,
             'kitten_voices': kitten_voice.available_voices(),
             'qwen_voices': qwen_voice.available_voices(), 'qwen_presets': qwen_voice.PRESETS,
             'speech': bool(voice_available()), 'neural_speech_installed': importlib.util.find_spec('kokoro') is not None, 'transcription_installed': recognition.available(), 'remote_enabled': os.getenv('OPENPRESENCE_ALLOW_REMOTE') == '1'}
+
+@app.get('/api/model-status', dependencies=[Depends(authorized)])
+async def model_status():
+    return {'state': starter.resident.state if starter.resident_enabled() else 'off'}
+
 
 @app.get('/api/diagnostics', dependencies=[Depends(authorized)])
 async def diagnose():

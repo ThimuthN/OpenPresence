@@ -124,18 +124,44 @@ def _synthesize_neural(text, rate, voice, timing):
         if not count: raise RuntimeError('Neural voice returned no audio.')
         return buf.getvalue(), finish_poses(poses,count) if timing_valid else []
 
-def transcribe(audio: bytes):
+def _recognizer():
     global _model
     try:
         from faster_whisper import WhisperModel
     except ImportError:
         raise RuntimeError('Install requirements-voice.txt to enable local transcription.') from None
+    if _model is None:
+        from .recognition import load_recognizer
+        _model = load_recognizer(WhisperModel)
+    return _model
+
+
+def warm_recognition():
+    # Installed weights only. No audio capture or network access during startup.
+    if getattr(sys, 'frozen', False):
+        try:
+            # Exercise the decoder, speech detector and first inference separately.
+            # Silence must never enter a conversation or produce a saved transcript.
+            buffer = io.BytesIO()
+            with wave.open(buffer, 'wb') as silent:
+                silent.setparams((1, 2, 16000, 0, 'NONE', 'NONE'))
+                silent.writeframes(bytes(32000))
+            samples = decode_recording(buffer.getvalue())
+            with _lock:
+                model = _recognizer()
+                for vad in (True, False):
+                    segments, _ = model.transcribe(samples, vad_filter=vad,
+                                                   beam_size=1, max_new_tokens=1, temperature=0.0)
+                    next(iter(segments), None)
+        except Exception:
+            # A real request retries and reports unavailable local recognition.
+            return
+
+
+def transcribe(audio: bytes):
     with _lock:
         samples = decode_recording(audio)
-        if _model is None:
-            from .recognition import load_recognizer
-            _model = load_recognizer(WhisperModel)
-        segments, _ = _model.transcribe(samples, vad_filter=True, beam_size=1)
+        segments, _ = _recognizer().transcribe(samples, vad_filter=True, beam_size=1)
         parts = []
         total = 0
         for segment in segments:
