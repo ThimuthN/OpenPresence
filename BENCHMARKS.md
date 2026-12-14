@@ -1,5 +1,15 @@
 # Benchmarks and measurement protocol
 
+## Restart and cancellation costs
+
+**Headphone interruption.** With experimental interruption enabled in Chrome, a simulated speaker said “Wait, what is the capital of France?” over a spoken answer. On a two-channel Web Audio recording, playback stopped 719 ms after the first active input sample on the previous detector. Three runs with the additional louder speech detector took 246, 239 and 268 ms. The recognizer preserved the question and Qwen returned Paris. The audible response began 1.648, 1.735 and 1.738 seconds after the question ended. These 48 kHz samples use the same 480-unit threshold as the Studio tests. No microphone, headphones or hardware playback latency was measured.
+
+On the Windows RTX 3060 Ti machine the previous worker was discarded on each of three cancellations after four tokens. The next response started in 2.172–2.235 seconds including reloading. In a separate direct worker run, v3 reused the loaded model and the next response began in 40–109 ms. Both runs requested the single word RIVER. The model was already initialized before each interruption.
+
+An HTTP test initially encountered a busy response when a second request raced cleanup. With the reset handoff in place, two launches with five cancellations each yielded ten correct follow-ups with no process replacement. First response text arrived 153–223 ms after disconnect, including a deliberate 85 ms gap. Four cases closed the long request without consuming any response text. This does not measure speech playback.
+
+The new local staging option copied and verified a separate 4B installation in 55.23 seconds while a build ran on drive I. The model reported ready 5.50 seconds after first launch and 3.46 seconds on repeat. A previous independent staging run took 45.20 seconds and reached readiness in 15.37 seconds. These are neither controlled cold boots nor measurements of download time. Cache state and competing work can dominate the result.
+
 ## Studio on the RTX 3060 Ti
 
 Two runs on the same PC used a simulated microphone, local speech recognition, Qwen3 4B and Studio Heart. Each asked who runs a demo, then who handles questions. The measurements use the last active input sample and the first active reply sample on separate tracks, with an absolute threshold of 480 on 16-bit audio. Both runs returned Maya followed by Priya.

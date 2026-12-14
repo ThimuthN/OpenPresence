@@ -31,6 +31,13 @@ MAX_STREAM_SECONDS = 120
 
 async def stream_answer(provider, endpoint, model, messages, key=None):
     try:
+        # Only interrupted local work gets a handoff. Never queue behind a
+        # live generation, download or remote request.
+        if provider == 'bundled':
+            from .starter import resident
+            reset = resident.reset_done
+            if reset is not None and reset.get_loop() is asyncio.get_running_loop():
+                await asyncio.shield(reset)
         with model_admission.claim('response'):
             async with asyncio.timeout(MAX_STREAM_SECONDS), aclosing(
                     _stream_answer(provider, endpoint, model, messages, key)) as stream:

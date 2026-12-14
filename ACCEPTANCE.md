@@ -2,6 +2,11 @@
 
 ## Voice continuity and model loading
 
+- [x] Simulate speech over playback in headphone mode in the Windows package, measure both channels in three runs and verify the interrupted question is recognized and answered.
+
+- [x] Exercise v3 local text cancellation before reading output and partway through a reply, confirm worker identity and isolate follow-up text across two Windows package runs. Verify fallback for older workers and invalid reset responses.
+- [x] Check local staging against the pinned archive and model on drive I, including tests that reject a modified model despite a receipt beside the source file.
+
 - [x] Internal Windows Studio preview on an RTX 3060 Ti with the pinned converted graph. Exercise all 16 voices, test CPU retry on a simulated driver failure and record two questions through a simulated mic with the 4B model loaded.
 - [ ] Verify the optional accelerator across different GPUs, constrained VRAM, device loss, repeated cold starts, physical interruption, voice quality and redistribution rights before general availability.
 

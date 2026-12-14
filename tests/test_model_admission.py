@@ -100,3 +100,29 @@ def test_api_busy_errors_are_actionable_and_status_requires_owner(monkeypatch):
         response = client.post('/api/chat',headers=h,json={**body,'use_knowledge':True,'knowledge_mode':'semantic'})
         assert response.status_code==409 and 'busy' in response.json()['detail']
     assert not model_admission.status()['busy']
+
+
+def test_local_followup_waits_only_for_pending_reset(monkeypatch):
+    from openpresence import starter
+
+    async def upstream(*args):
+        yield 'new'
+
+    monkeypatch.setattr(providers, '_stream_answer', upstream)
+
+    async def run():
+        reset = asyncio.get_running_loop().create_future()
+        monkeypatch.setattr(starter.resident, 'reset_done', reset, raising=False)
+        async with aclosing(providers.stream_answer('bundled', '', '', [])) as reply:
+            with model_admission.claim('response'):
+                task = asyncio.create_task(anext(reply))
+                await asyncio.sleep(0)
+                assert not task.done()
+                with pytest.raises(ModelBusy):
+                    await anext(providers.stream_answer('ollama', '', '', []))
+                reset.set_result(None)
+            assert await task == 'new'
+            with pytest.raises(ModelBusy):
+                await anext(providers.stream_answer('bundled', '', '', []))
+
+    asyncio.run(run())

@@ -1,5 +1,15 @@
 # OpenPresence 0.32.0 developer handoff
 
+## Interrupting local inference
+
+Opt-in headphone interruption now checks a louder continuous input over 120 ms alongside the existing 200 ms detector. An isolated spike or a large gap between observations must not pass the fast check. The microphone is still opened only during explicitly enabled hands-free operation. This is an amplitude detector. Verify keyboard noise, coughing and unintended interruptions with real hardware before changing the default.
+
+Build the v3 text worker with the matching Python client. During decoding the client can send a zero-length request. The worker finishes its current batch or token, clears the context and sends the end frame before acknowledging the reset. The client discards any remaining frames under the same request lock. An invalid acknowledgement or a reset taking longer than 1.5 seconds discards the process. Older workers keep the previous shutdown behavior. Only a local follow-up during reset may wait for it. Other concurrent work still encounters the admission limit.
+
+To check an isolated 4B preview with `httpx` and `psutil`, set `OP_MEETING_PACKAGE` to the executable and run `python tests/interrupt_package.py`. Test speech separately. Do not infer microphone latency from token measurements.
+
+When installing the verified runtime directly on the destination PC, add `--local-install` to the normal `scripts/pack_starter.py` command. This records the original SHA-256 check against the freshly staged file on supported NTFS volumes. Omit the flag for distributable archives. Never transplant verification receipts between machines. The installed launcher still needs `--conversation` for the quick check. This does not eliminate copying, hash verification during setup, driver initialization or reading the weights into memory.
+
 ## Optional Studio acceleration on Windows
 
 This is an internal preview. Keep the standard CPU build for users without validated graphics support. In a separate build environment use `onnx==1.20.1` with the verified Studio data and run `python scripts/stage_studio_directml.py path/to/studio_voice`. Only the pinned input and output digests are accepted. Preserve the original file for CPU recovery. Include the derivative, its change notice and all provider libraries and notices in the preview. The tested runtime was `onnxruntime-directml==1.24.4` on Windows x64. Install only one ONNX Runtime distribution per environment. The graph builder is not a runtime dependency.

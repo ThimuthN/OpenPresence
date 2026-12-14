@@ -17,6 +17,7 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 if __name__ == '__main__':
     sys.path.insert(0, str(ROOT))
+from openpresence.weight_check import verified
 from openpresence.starter_manifest import FILES, QWEN_4B_DIGEST
 
 ARCHIVE_SHA256 = '71436f810fce3195ce5f90603184cc14da31f5401c60d1624ef8c723ff74a0cd'
@@ -32,7 +33,7 @@ def verify(path: Path, expected: str):
             raise ValueError(f'SHA-256 mismatch for {path.name}. Check the pinned source version.')
 
 
-def pack(archive: Path, model: Path, output: Path, *, variant='0.6b', hardlink=False):
+def pack(archive: Path, model: Path, output: Path, *, variant='0.6b', hardlink=False, local_install=False):
     if variant not in {'0.6b', '4b'}:
         raise ValueError('Unknown model variant.')
     if model.is_symlink() or not model.is_file():
@@ -59,7 +60,14 @@ def pack(archive: Path, model: Path, output: Path, *, variant='0.6b', hardlink=F
                 else:
                     with source.open(name) as member, destination.open('xb') as stream:
                         shutil.copyfileobj(member, stream)
-                verify(destination, digest)
+                if local_install and name == 'qwen.gguf':
+                    # The staging directory is new and private. Never copy a receipt
+                    # from a source installation or rely on its file identity.
+                    with destination.open('rb') as stream:
+                        if not verified(stream, digest, receipts=stage):
+                            raise ValueError('SHA-256 mismatch or model changed during installation.')
+                else:
+                    verify(destination, digest)
         for component in LICENSES:
             name = f'LICENSE-{component}.txt'
             shutil.copyfile(ROOT / 'scripts' / 'starter-licenses' / name, stage / name)
@@ -75,6 +83,9 @@ if __name__ == '__main__':
     parser.add_argument('--variant', choices=('0.6b', '4b'), default='0.6b')
     parser.add_argument('--hardlink', action='store_true',
                         help='Share the model with its source on the same volume. Keep the source immutable.')
+    parser.add_argument('--local-install', action='store_true',
+                        help='Record verification on the destination NTFS volume. Omit for archives.')
     args = parser.parse_args()
-    pack(args.archive, args.model, args.output, variant=args.variant, hardlink=args.hardlink)
+    pack(args.archive, args.model, args.output, variant=args.variant, hardlink=args.hardlink,
+         local_install=args.local_install)
     print(f'Verified {len(FILES)} runtime files and included {len(LICENSES)} notices in {args.output}.')

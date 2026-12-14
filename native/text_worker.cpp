@@ -20,9 +20,19 @@ static bool packet(const char* data, uint32_t n) {
            (!n || fwrite(data, 1, n, stdout) == n) && fflush(stdout) == 0;
 }
 
+// Requests are serialized. Only a zero-length reset can arrive during decode.
+// Leave it in the pipe until the normal end frame and context clear are complete.
+static bool reset_pending() {
+    DWORD available = 0;
+    return PeekNamedPipe(GetStdHandle(STD_INPUT_HANDLE), nullptr, 0, nullptr, &available, nullptr)
+        && available >= sizeof(uint32_t);
+}
+
 int main(int argc, char** argv) {
     if (argc != 2 || (strcmp(argv[1], "cpu") && strcmp(argv[1], "gpu"))) return 1;
     _setmode(_fileno(stdin), _O_BINARY);
+    // Keep the reset header visible to PeekNamedPipe even for very short prompts.
+    if (setvbuf(stdin, nullptr, _IONBF, 0)) return 1;
     _setmode(_fileno(stdout), _O_BINARY);
     // The parent verifies the runtime directory and sets it as the working directory.
     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32 | LOAD_LIBRARY_SEARCH_USER_DIRS);
@@ -72,10 +82,14 @@ int main(int argc, char** argv) {
     llama_token warm = 42;
     if (llama_decode(ctx, llama_batch_get_one(&warm, 1))) return 5;
     llama_memory_clear(llama_get_memory(ctx), true);
-    if (!packet("ready-v2", 8)) return 6;
+    if (!packet("ready-v3", 8)) return 6;
     uint32_t length;
     while (fread(&length, sizeof(length), 1, stdin) == 1) {
-        if (!length || length > 16384) return 7;
+        if (!length) {
+            if (!packet("reset", 5)) return 7;
+            continue;
+        }
+        if (length > 16384) return 7;
         std::vector<char> input(length);
         if (fread(input.data(), 1, length, stdin) != length) return 7;
         std::vector<llama_token> tokens(length + 2);
@@ -90,10 +104,10 @@ int main(int argc, char** argv) {
             if (!packet("fit", 3)) return 8;
         }
         auto sampler = llama_sampler_init_greedy();
-        for (int i = 0; i < n; i += 512) {
+        for (int i = 0; i < n && !reset_pending(); i += 512) {
             if (llama_decode(ctx, llama_batch_get_one(tokens.data()+i, (n-i < 512 ? n-i : 512)))) return 9;
         }
-        for (int i = 0; i < 384; ++i) {
+        for (int i = 0; i < 384 && !reset_pending(); ++i) {
             auto token = llama_sampler_sample(sampler, ctx, -1);
             if (llama_vocab_is_eog(vocab, token)) break;
             char piece[4096];

@@ -117,3 +117,19 @@ test('only a long question gets a fourth attempt, and a fifth clause falls back'
   assert.deepEqual(calls,[1000,2800,4900,6500]);
   assert.equal(await job.finish(new Blob(['complete']),true),'8');
 });
+
+
+test('clear short interruption catches the first word and rejects spikes',()=>{
+  const gate=SpeechInterrupt.headphones();
+  for(let ms=0;ms<=100;ms+=20)assert.equal(gate.observe(.13,ms),false);
+  assert.equal(gate.observe(.13,120),true);
+  gate.reset();
+  for(let ms=0;ms<420;ms+=20)assert.equal(gate.observe(ms%80===0 ? .21 : 0,ms),false);
+  gate.reset();
+  for(let ms=0;ms<200;ms+=20)assert.equal(gate.observe(.055,ms),false);
+  assert.equal(gate.observe(.055,200),true);
+  gate.reset();
+  assert.equal(gate.observe(.15,0),false);
+  assert.equal(gate.observe(.15,85),false);
+  assert.equal(gate.observe(.15,130),false);
+});

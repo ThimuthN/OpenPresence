@@ -6,6 +6,8 @@ import os
 import struct
 import subprocess
 
+from anyio import CancelScope
+
 
 def read_packet(pipe):
     header = pipe.read(4)
@@ -25,11 +27,20 @@ def send_prompt(pipe, prompt):
     pipe.flush()
 
 
+def _drain(pipe):
+    for _ in range(385):
+        if not read_packet(pipe):
+            return True
+    return False
+
+
 class Resident:
     def __init__(self):
         self.process = None
         self.lock = asyncio.Lock()
         self.extended = False
+        self.interruptible = False
+        self.reset_done = None
         self.state = 'loading'
 
     def close(self):
@@ -60,13 +71,29 @@ class Resident:
                     creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
                 async with asyncio.timeout(180):
                     hello = await asyncio.to_thread(read_packet, self.process.stdout)
-                    self.extended = hello == b'ready-v2'
+                    self.interruptible = hello == b'ready-v3'
+                    self.extended = self.interruptible or hello == b'ready-v2'
                     if not self.extended and hello != b'ready':
                         raise RuntimeError('Local model did not confirm startup.')
                 self.state = 'ready'
             finally:
                 if self.state != 'ready':
                     self.close()
+
+    async def _reset(self, proc, pending):
+        # Hold the request lock until the old reply ends AND the subsequent
+        # reset is acknowledged. Completion may have raced the stop request.
+        with CancelScope(shield=True):
+            try:
+                async with asyncio.timeout(1.5):
+                    await asyncio.to_thread(send_prompt, proc.stdin, b'')
+                    if pending is not None and not await pending:
+                        ended = True
+                    else:
+                        ended = await asyncio.to_thread(_drain, proc.stdout)
+                    return ended and await asyncio.to_thread(read_packet, proc.stdout) == b'reset'
+            except (TimeoutError, OSError, RuntimeError, ValueError):
+                return False
 
     async def stream(self, prompt, fallback):
         # Wait for the one running preload. Larger contexts retain the original runtime.
@@ -80,6 +107,8 @@ class Resident:
                         yield token
                 return
             complete = False
+            decoding = False
+            pending = None
             try:
                 await asyncio.to_thread(send_prompt, proc.stdin, prompt)
                 # v2 acknowledges long prompts after tokenization, before decoding.
@@ -93,16 +122,30 @@ class Resident:
                         return
                     if admission != b'fit':
                         raise RuntimeError('Invalid local model admission.')
+                decoding = True
                 decoder = codecs.getincrementaldecoder('utf-8')('replace')
                 for _ in range(385):
-                    part = await asyncio.to_thread(read_packet, proc.stdout)
-                    text = decoder.decode(part, final=not part)
+                    # A thread already reading a pipe cannot be cancelled. Retain
+                    # ownership of that one read so reset never races another reader.
+                    pending = asyncio.get_running_loop().run_in_executor(None, read_packet, proc.stdout)
+                    part = await asyncio.shield(pending)
+                    pending = None
+                    complete = not part
+                    text = decoder.decode(part, final=complete)
                     if text:
                         yield text
-                    if not part:
-                        complete = True
+                    if complete:
                         return
                 raise RuntimeError('Local reply exceeded its limit.')
+            except (GeneratorExit, asyncio.CancelledError):
+                if self.interruptible and decoding and not complete:
+                    self.reset_done = asyncio.get_running_loop().create_future()
+                    try:
+                        complete = await self._reset(proc, pending)
+                    finally:
+                        self.reset_done.set_result(None)
+                        self.reset_done = None
+                raise
             finally:
                 # Never let an abandoned response become the next user's answer.
                 if not complete:

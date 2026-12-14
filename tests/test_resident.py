@@ -48,6 +48,75 @@ def test_resident_reuses_process_and_frames_utf8(monkeypatch, tmp_path):
     asyncio.run(exercise())
 
 
+@pytest.mark.parametrize('tail', [frame(b'leftover') + frame(b''), frame(b'')])
+def test_cancel_waits_for_clean_boundary_before_next_prompt(monkeypatch, tmp_path, tail):
+    proc = fake_process(frame(b'ready-v3') + frame(b'first') + tail +
+                        frame(b'reset') + frame(b'fresh') + frame(b''))
+    monkeypatch.setattr(resident.subprocess, 'Popen', lambda *args, **kwargs: proc)
+    monkeypatch.setenv('SystemRoot', str(tmp_path))
+
+    async def exercise():
+        worker = resident.Resident()
+        await worker.prepare(tmp_path, lambda: None, 'gpu')
+        async with aclosing(worker.stream(b'test', None)) as reply:
+            assert await anext(reply) == 'first'
+        assert not proc.stopped and worker.state == 'ready'
+        assert [s async for s in worker.stream(b'next', None)] == ['fresh']
+        assert proc.stdin.getvalue() == frame(b'test') + frame(b'') + frame(b'next')
+        worker.close()
+    asyncio.run(exercise())
+
+
+def test_cancel_during_blocked_read(monkeypatch, tmp_path):
+    import threading
+    started, released = threading.Event(), threading.Event()
+
+    class Output(BytesIO):
+        def read(self, size):
+            if self.tell() == len(frame(b'ready-v3')):
+                started.set()
+                assert released.wait(3)
+            return super().read(size)
+
+    class Input(BytesIO):
+        def flush(self):
+            if self.getvalue() == frame(b'test') + frame(b''):
+                released.set()
+
+    proc = fake_process(b'')
+    proc.stdin = Input()
+    proc.stdout = Output(frame(b'ready-v3') + frame(b'pending') + frame(b'') +
+                         frame(b'reset') + frame(b'ok') + frame(b''))
+    monkeypatch.setattr(resident.subprocess, 'Popen', lambda *args, **kwargs: proc)
+    monkeypatch.setenv('SystemRoot', str(tmp_path))
+
+    async def exercise():
+        worker = resident.Resident()
+        await worker.prepare(tmp_path, lambda: None, 'gpu')
+        task = asyncio.create_task(anext(worker.stream(b'test', None)))
+        assert await asyncio.to_thread(started.wait, 2)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert not proc.stopped
+        assert [s async for s in worker.stream(b'next', None)] == ['ok']
+        worker.close()
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize('bad', [b'', frame(b'unexpected'), struct.pack('<I', 4097)])
+def test_missing_reset_discards_worker(bad):
+    async def exercise():
+        worker = resident.Resident()
+        worker.interruptible = True
+        proc = worker.process = fake_process(frame(b'first') + frame(b'') + bad)
+        async with aclosing(worker.stream(b'test', None)) as reply:
+            assert await anext(reply) == 'first'
+        assert worker.process is None and proc.stopped
+    asyncio.run(exercise())
+
+
 def test_cancel_discards_pending_tokens():
     async def exercise():
         worker = resident.Resident()

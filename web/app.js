@@ -310,13 +310,13 @@ async function startInterruptMonitor(run){
     monitor.stream=await navigator.mediaDevices.getUserMedia(microphoneConstraints());
     if(!current()){discardMonitor(monitor);return;}
     const node=monitor.node=ctx.createMediaStreamSource(monitor.stream);
-    const meter=monitor.meter=ctx.createAnalyser();meter.fftSize=512;node.connect(meter);
+    const meter=monitor.meter=ctx.createAnalyser();meter.fftSize=1024;node.connect(meter);
     // Keep the previous 600 ms in Web Audio only. Record the delayed branch
     // after detection, while the live meter still times the end of the turn.
     monitor.delay=ctx.createDelay(.6);monitor.delay.delayTime.value=.6;
     monitor.output=ctx.createMediaStreamDestination();
     node.connect(monitor.delay).connect(monitor.output);
-    const detector=new SpeechInterrupt({minSpeech:200,quietGap:90}),buffer=new Float32Array(meter.fftSize);
+    const detector=SpeechInterrupt.headphones(),buffer=new Float32Array(meter.fftSize);
     const timer=setInterval(()=>{
       if(!current()){if(generation===interruptMonitorGeneration)stopInterruptMonitor();return;}
       meter.getFloatTimeDomainData(buffer);let sum=0;for(const v of buffer)sum+=v*v;
@@ -324,7 +324,7 @@ async function startInterruptMonitor(run){
         monitor.interrupted=true;
         interruptAndListen(stopInterruptMonitor(true));
       }
-    },40);
+    },20);
     monitor.detector=detector;monitor.timer=timer;interruptMonitor=monitor;
     $('interruptMonitorStatus').textContent='Listening for interruption · 0.6 seconds buffered locally.';
   }catch(e){discardMonitor(monitor);if(current())$('interruptMonitorStatus').textContent='Automatic interruption unavailable. Use Interrupt and listen.';}

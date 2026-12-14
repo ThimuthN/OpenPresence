@@ -66,3 +66,32 @@ def test_upgrade_requires_opt_in_and_checks_its_own_digest(inputs, monkeypatch):
 def test_rejects_unsupported_package_variant(inputs):
     with pytest.raises(ValueError, match='variant'):
         pack_starter.pack(*inputs, variant='unreviewed')
+
+
+def test_local_install_uses_verified_destination_for_first_launch(inputs, monkeypatch):
+    from openpresence import weight_check
+    archive, model, output = inputs
+    monkeypatch.setattr(weight_check, '_identity', lambda f: [123, 456, 7])
+    pack_starter.pack(archive, model, output, local_install=True)
+    assert len(list(output.glob('.verified-*.json'))) == 1
+    digest = pack_starter.FILES['qwen.gguf']
+    with (output / 'qwen.gguf').open('rb') as f:
+        assert weight_check.verified(f, digest, receipts=output)
+        assert f.tell() == 0
+    monkeypatch.setattr(weight_check, '_identity', lambda f: [123, 456, 8])
+    (output / 'qwen.gguf').write_bytes(b'changed')
+    with (output / 'qwen.gguf').open('rb') as f:
+        assert not weight_check.verified(f, digest, receipts=output)
+        assert f.tell() == 7
+
+
+def test_local_install_does_not_trust_receipt_at_source(inputs, monkeypatch):
+    from openpresence import weight_check
+    archive, model, output = inputs
+    monkeypatch.setattr(weight_check, '_identity', lambda f: [123, 456, 7])
+    with model.open('rb') as f:
+        assert weight_check.verified(f, pack_starter.FILES['qwen.gguf'], receipts=model.parent)
+    model.write_bytes(b'changed')
+    with pytest.raises(ValueError, match='SHA-256'):
+        pack_starter.pack(archive, model, output, local_install=True)
+    assert not output.exists()

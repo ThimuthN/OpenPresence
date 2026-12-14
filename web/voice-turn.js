@@ -22,6 +22,20 @@ export class VoiceTurn {
  * Not a speech classifier or acoustic echo canceller. Sampling gaps reset it.
  */
 export class SpeechInterrupt {
+  static headphones() {
+    const normal=new SpeechInterrupt({minSpeech:200,quietGap:90});
+    // A short, clear word can end before the slower gate opens. Demand
+    // consecutive louder samples and never accumulate across a pause.
+    const strong=new SpeechInterrupt({threshold:.075,minSpeech:120,maxGap:45});
+    return {
+      get last(){return normal.last;},
+      reset(){normal.reset();strong.reset();},
+      observe(rms,now){
+        const sustained=normal.observe(rms,now);
+        return strong.observe(rms,now)||sustained;
+      }
+    };
+  }
   constructor({threshold=.045, minSpeech=240, maxGap=100, quietGap=0}={}) {
     Object.assign(this,{threshold,minSpeech,maxGap,quietGap});
     this.reset();
