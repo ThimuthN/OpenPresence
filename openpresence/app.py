@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 from contextlib import asynccontextmanager, aclosing
 from typing import Literal
 from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form, Depends
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import JSONResponse, FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from . import __version__
@@ -20,7 +20,7 @@ from .voice import voice_available, synthesize, synthesize_timed, transcribe, wa
 from .speech_work import synthesis_worker, transcription_worker, SpeechBusy
 from .audio_input import AudioInputError, AudioTooLong
 from .diagnostics import diagnostics
-from . import library, semantic, model_setup, backup
+from . import private_store, library, semantic, model_setup, backup
 from .camera import CameraOutput, FRAME_BYTES
 camera_output = CameraOutput()
 from .semantic import retrieve as retrieve_knowledge
@@ -132,15 +132,20 @@ class Speech(VoiceSelection):
 async def index():
     return FileResponse(ROOT / 'web/index.html')
 
+@app.exception_handler(private_store.LockedData)
+async def locked_data(request, error):
+    return JSONResponse(status_code=423, content={'detail':str(error)})
+
+
 @app.get('/health')
 async def health():return {'status':'ready'}
 
 @app.get('/api/session')
-async def session(request:Request):
+def session(request:Request):
     if not secrets.compare_digest(request.headers.get('x-op-bootstrap','').encode(),BOOTSTRAP_TOKEN.encode()):
         raise HTTPException(403,'Open this app using its launcher. The owner session is not paired.')
     studio_voices = local_voice.available_voices()
-    return {'token':TOKEN, 'version':__version__, 'daily': True, 'starter': starter.available(),
+    return {'token':TOKEN, 'protected_memory': private_store.WINDOWS, 'version':__version__, 'daily': True, 'starter': starter.available(),
             'included_model': starter.model_name() if starter.available() else None,
             'resident_model': starter.resident_enabled(),
             'studio_voice': bool(studio_voices), 'studio_voices': studio_voices,
@@ -150,7 +155,8 @@ async def session(request:Request):
 
 @app.get('/api/model-status', dependencies=[Depends(authorized)])
 async def model_status():
-    return {'state': starter.resident.state if starter.resident_enabled() else 'off'}
+    return {'state': starter.resident.state if starter.resident_enabled() else 'off',
+            'verification': starter.verification_percent}
 
 
 @app.get('/api/diagnostics', dependencies=[Depends(authorized)])

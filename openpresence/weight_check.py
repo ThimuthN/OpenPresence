@@ -59,7 +59,7 @@ def _record(path, data):
             temp.unlink(missing_ok=True)
 
 
-def verified(stream, expected, cancelled=None, *, receipts=None):
+def verified(stream, expected, cancelled=None, *, receipts=None, progress=None):
     """Read every byte unless this exact installed weight file has a matching receipt."""
     identity = _identity(stream) if receipts else None
     if identity:
@@ -72,10 +72,14 @@ def verified(stream, expected, cancelled=None, *, receipts=None):
         except OSError:
             pass
     digest = hashlib.sha256()
+    processed = 0
     while chunk := stream.read(4 * 1024 * 1024):
         if cancelled is not None and cancelled.is_set():
             return False
         digest.update(chunk)
+        if progress:
+            processed += len(chunk)
+            progress(processed)
     if digest.hexdigest() != expected:
         return False
     if identity:

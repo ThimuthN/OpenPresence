@@ -1,5 +1,13 @@
 # Benchmarks and measurement protocol
 
+## Protected preview on an external USB hard disk
+
+A fresh local Windows copy on drive I took 114.62 s from process start to resident Qwen3 4B readiness with concurrent test activity. Hash progress was reported from 8 to 95 percent. Three repeat launches took 32.84, 35.57 and 45.49 s. These are observations under load, not comparable to an isolated warm benchmark. The cold launch target remains open.
+
+The direct room used a Chrome simulated microphone, real transcription, encrypted personal notes, a local model and Studio Heart. Guest-side audio showed 4.958 s between speech turns including 2.020 s organizer review. There were pauses of 1.76 and 1.85 s inside the reply. The correct text and final speech arrived, but this run fails the conversational continuity goal. A separate five-second physical headset level check returned a peak of -90.3 dB with no usable speech. No physical microphone recording was kept.
+
+For a simulated hands-free conversation in the same installation, Bella took 2.294 and 2.035 s from input end to output onset. Studio Heart took 3.188 and 4.628 s. Both identified Maya, answered the follow-up about Priya and stopped on the third utterance. These are two-channel browser measurements using the 500-unit threshold described below, with other tests running. They do not measure human speech, room echo or acoustic output.
+
 ## Sentence preparation during review
 
 Same design-review question and verbatim three-sentence answer as below. Packaged Windows Qwen3 4B in GPU mode and Studio af_heart, two Chrome contexts on one PC, injected English question. Guest-side audio measured from the last question sample to the first remote reply sample above 480 absolute units in signed 16-bit PCM.

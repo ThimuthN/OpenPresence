@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
-from . import library, daily, memories as personal_memory
+from . import private_store, library, daily, memories as personal_memory
 from .preferences import Avatar, VoicePreferences
 from .characters import Character, CharacterSettings
 
@@ -103,7 +103,7 @@ def export_agent(agent_id,password):
             p=library.agent_record(c.execute(library._AGENT_QUERY+' WHERE agents.id=?',(agent_id,)).fetchone());p.pop('id');p.pop('engine_settings',None)
             docs=[dict(r) for r in c.execute('SELECT title,body,created FROM documents WHERE agent_id=? ORDER BY created,id',(agent_id,))]
             row=c.execute('SELECT messages,updated FROM conversations WHERE agent_id=?',(agent_id,)).fetchone()
-            chat={'messages':json.loads(row['messages']),'updated':row['updated']} if row else None
+            chat={'messages':json.loads(private_store.unseal(row['messages'],agent_id)),'updated':row['updated']} if row else None
             policy=c.execute('SELECT chat_retention_days FROM privacy WHERE agent_id=?',(agent_id,)).fetchone()
             tasks=[{k:r[k] for k in ('title','due','done')} for r in daily.rows(c,agent_id)]
             facts = [{'text':r['text']} for r in reversed(personal_memory.rows(c,agent_id))]
@@ -139,12 +139,12 @@ def restore_agent(blob,password):
             if p.voice_settings is not None:library.write_voice_preferences(c,aid,p.voice_settings.model_dump())
             c.execute('INSERT INTO privacy VALUES(?,?)',(aid,data.chat_retention_days))
             c.executemany('INSERT INTO documents(id,agent_id,title,body,created) VALUES(?,?,?,?,?)',[(uuid.uuid4().hex,aid,d.title,d.body,d.created) for d in data.documents])
-            c.executemany('INSERT INTO memories(id,agent_id,text) VALUES(?,?,?)',
-                          [(uuid.uuid4().hex,aid,fact.text) for fact in data.memories])
+            for fact in data.memories:
+                personal_memory.insert(c, aid, fact.text)
             for task in data.tasks:
                 daily.insert_task(c,aid,task)
             if data.conversation:
-                c.execute('INSERT INTO conversations(agent_id,messages,updated) VALUES(?,?,?)',(aid,json.dumps([m.model_dump() for m in data.conversation.messages],ensure_ascii=False),data.conversation.updated))
+                c.execute('INSERT INTO conversations(agent_id,messages,updated) VALUES(?,?,?)',(aid,private_store.seal(json.dumps([m.model_dump() for m in data.conversation.messages],ensure_ascii=False),aid),data.conversation.updated))
             library.prune_expired_chats(c)
         return {'id':aid,**p.model_dump()}
     finally:_lock.release()

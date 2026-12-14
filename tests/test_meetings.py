@@ -80,18 +80,24 @@ class MockClient:
         return SimpleNamespace(is_error=self.fail and name=='join_meeting')
     async def read_resource(self,name): return [SimpleNamespace(text=json.dumps({'segments':[{'speaker':'A','text':'Hello'}]}))]
 
-def test_lifecycle():
+@pytest.mark.parametrize('url', [
+    'https://meet.google.com/abc-defg-hij',
+    'https://teams.microsoft.com/l/meetup-join/19%3ameeting_X%40thread.v2/0',
+    'https://us02web.zoom.us/j/123456789',
+])
+def test_lifecycle(url):
     async def run():
         client=MockClient(); names=[]
         def factory(name): names.append(name);return client
         session=MeetingSession(factory)
-        with pytest.raises(ValueError):await session.start('https://meet.google.com/abc-defg-hij','Nova',False)
-        await session.start('https://meet.google.com/abc-defg-hij','Nova',True)
+        with pytest.raises(ValueError):await session.start(url,'Nova',False)
+        assert not client.calls
+        await session.start(url,'Nova',True)
         for _ in range(50):
             if session.state=='connected':break
             await asyncio.sleep(.01)
         assert session.state=='connected';assert names==['Nova (AI)']
-        with pytest.raises(ValueError): await session.start('https://meet.google.com/abc-defg-hij','Nova',True)
+        with pytest.raises(ValueError): await session.start(url,'Nova',True)
         assert await session.command('transcript')=='A: Hello'
         assert await session.command('speak','Approved')=={'submitted':True}
         await session.stop();assert session.state=='idle';assert client.calls[-1][0]=='leave_meeting'

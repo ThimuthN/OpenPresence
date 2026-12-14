@@ -1,5 +1,13 @@
 # OpenPresence 0.32.0 developer handoff
 
+## Windows account protection and validation
+
+Use the current Windows account to open the new build. Existing SQLite personal facts and saved chats migrate on library access. Export a password-protected backup before moving or downgrading. Documents and tasks remain plaintext. See SECURITY.md for scope and the manual signing gate.
+
+The startup indicator now reports measured hash progress. Session discovery runs outside the async event loop. A packaged test migrated a copy of the three fictional notes, recalled Friday and produced a guest-audible answer. Never benchmark while installing a second package or testing another GPU worker if you want an isolated latency result.
+
+Both local Docker contexts lacked a server, WSL Ubuntu returned HCS_E_HYPERV_NOT_INSTALLED, and no trusted remote meeting host was configured. Firmware virtualization was reported available but no hypervisor was active. Elevated Windows feature inspection was unavailable. Do not infer that changing firmware is necessary. SignTool rejected the unsigned build and the signing preflight rejected a missing certificate. No private key or release signature was created.
+
 ## Direct call speech and selective recall
 
 Studio now queues three balanced sentences individually. Synthesis is serial and can run during organizer review. Approval still gates the caption and audio. Verify guest audio through the last phrase, especially on busy CPUs. Keep the two-part and unsplit paths for short, unbalanced or ambiguous input.

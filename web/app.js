@@ -79,11 +79,20 @@ function noteContextTrim(){ $('contextNotice').hidden=false; }
 let handsFree=false, voiceTimer=null, micNode=null, micMeter=null;
 let interruptMonitor=null,interruptMonitorGeneration=0,recordingMonitor=null;
 let lastDestination=null, restoredHistory=false, timedSpeech=null, mouthPose=null;
+let profileLoaded=false;
 const stateLabels={idle:'Ready',thinking:'Thinking',speaking:'Speaking',requesting:'Requesting microphone',recording:'Listening · recording',transcribing:'Transcribing',preparing:'Preparing voice'};
-function setState(s){state=s;document.body.dataset.activity=s;if(s!=='idle')clearExpression();$('studioVoice').disabled=$('hearFriend').disabled=s!=='idle';for(const b of document.querySelectorAll('[data-expression]'))b.disabled=s!=='idle';$('stage').dataset.state=s;$('stageStatus').textContent=stateLabels[s]||s;$('stop').disabled=s==='idle'&&!handsFree;$('send').disabled=s!=='idle';$('voiceSetup').disabled=(s!=='idle'||handsFree)&&!$('voiceChooser').open;$('mic').disabled=handsFree||!session?.transcription_installed||!['idle','recording'].includes(s);$('voiceMode').disabled=!handsFree&&(!session?.transcription_installed||s!=='idle');$('voiceMode').setAttribute('aria-pressed',String(handsFree));$('voiceMode').textContent=handsFree?'End voice mode':'Voice mode';$('voiceModeHint').hidden=!handsFree;$('interruptVoice').hidden=!(handsFree&&['thinking','preparing','speaking'].includes(s));}
+function setState(s){state=s;document.body.dataset.activity=s;if(s!=='idle')clearExpression();$('studioVoice').disabled=$('hearFriend').disabled=s!=='idle';for(const b of document.querySelectorAll('[data-expression]'))b.disabled=s!=='idle';$('stage').dataset.state=s;$('stageStatus').textContent=stateLabels[s]||s;$('stop').disabled=s==='idle'&&!handsFree;$('send').disabled=s!=='idle';$('voiceSetup').disabled=(!profileLoaded||s!=='idle'||handsFree)&&!$('voiceChooser').open;$('mic').disabled=handsFree||!session?.transcription_installed||!['idle','recording'].includes(s);$('voiceMode').disabled=!handsFree&&(!session?.transcription_installed||s!=='idle');$('voiceMode').setAttribute('aria-pressed',String(handsFree));$('voiceMode').textContent=handsFree?'End voice mode':'Voice mode';$('voiceModeHint').hidden=!handsFree;$('interruptVoice').hidden=!(handsFree&&['thinking','preparing','speaking'].includes(s));}
 function error(msg){$('error').textContent=msg||'';$('error').hidden=!msg}
 function bootstrap(){let key='';try{key=new URLSearchParams(location.hash.slice(1)).get('op')||sessionStorage.getItem('op.bootstrap')||'';if(key){sessionStorage.setItem('op.bootstrap',key);if(location.hash.startsWith('#op='))window.history.replaceState(null,'',location.pathname+location.search)}}catch{}return key}
-async function init(){try{const r=await fetch('/api/session',{headers:{'x-op-bootstrap':bootstrap()}});if(!r.ok)throw Error('Open OpenPresence using its launcher to authorize this window.');session=await r.json();token=session.token;if(typeof session.version==='string')$('appVersion').textContent='Developer preview · '+session.version;$('voiceStatus').textContent=`Local speech: ${session.speech?'available':'not installed'} · Neural voice: ${session.neural_speech_installed?'installed':'optional'} · Transcription: ${session.transcription_installed?'installed':'optional dependency missing'}`;$('remoteHint').textContent=session.remote_enabled?'Remote HTTPS endpoints enabled for this process.':'Remote endpoints disabled. Restart with OPENPRESENCE_ALLOW_REMOTE=1 to opt in.';setState('idle');$('diagnose').disabled=false;if($('openSetup'))$('openSetup').disabled=false}catch(e){error(e.message||'Local service is unavailable. Restart OpenPresence.')}}
+function storageNotice(){
+  return session?.protected_memory
+    ? 'Windows protects saved chats and memories for this account. Export a backup before moving devices.'
+    : 'Saved chats and memories are not encrypted on this device.';
+}
+async function init(){try{const r=await fetch('/api/session',{headers:{'x-op-bootstrap':bootstrap()}});if(!r.ok)throw Error('Open OpenPresence using its launcher to authorize this window.');session=await r.json();token=session.token;
+$('chatProtection').textContent=storageNotice();
+$('dataProtection').textContent=storageNotice()+' Documents and tasks are unencrypted. Backups use a separate password.';
+if(typeof session.version==='string')$('appVersion').textContent='Developer preview · '+session.version;$('voiceStatus').textContent=`Local speech: ${session.speech?'available':'not installed'} · Neural voice: ${session.neural_speech_installed?'installed':'optional'} · Transcription: ${session.transcription_installed?'installed':'optional dependency missing'}`;$('remoteHint').textContent=session.remote_enabled?'Remote HTTPS endpoints enabled for this process.':'Remote endpoints disabled. Restart with OPENPRESENCE_ALLOW_REMOTE=1 to opt in.';setState('idle');$('diagnose').disabled=false;if($('openSetup'))$('openSetup').disabled=false}catch(e){error(e.message||'Local service is unavailable. Restart OpenPresence.')}}
 function addMessage(role,text){$('messages').querySelector('.empty')?.remove();let box=document.createElement('div');box.className='message '+role;let label=document.createElement('small');label.textContent=role==='user'?'You':$('name').value||'Nova';let body=document.createElement('div');body.textContent=text;box.append(label,body);$('messages').append(box);scroll();return body}
 function scroll(){$('messages').scrollTop=$('messages').scrollHeight}
 function headers(){return {'Content-Type':'application/json','x-op-token':token}}
@@ -686,17 +695,18 @@ async function showModelStartup(){
     for(let attempt=0;attempt<150;attempt++){
       const response=await fetch('/api/model-status',{headers:headers(),cache:'no-store'});
       if(!response.ok)break;
-      const {state}=await response.json();
+      const {state,verification}=await response.json();
+      indicator.textContent=Number.isInteger(verification)?'Checking model · '+verification+'%':'Loading local model…';
       if(state==='ready'){
         indicator.textContent='Local model ready';
         setTimeout(()=>{indicator.textContent='On this device'},3000);
         return;
       }
-      if(state==='off')break;
+      if(state==='off'){indicator.textContent='Preload unavailable · loads on request';return;}
       await new Promise(resolve=>setTimeout(resolve,1500));
     }
   }catch{}
-  indicator.textContent='On this device';
+  indicator.textContent='Model status unavailable';
 }
 init().then(()=>{
   if(session?.resident_model)void showModelStartup();
@@ -732,6 +742,9 @@ init().then(()=>{
   refreshMeeting();
   meetingPoll=setInterval(refreshMeeting,2500);
   profileReady.finally(()=>{
+    profileLoaded=true;
+    $('voiceSetup').disabled=state!=='idle'||handsFree;
+    $('studioCustomize').disabled=false;
     $('openAvatarChooser').disabled=$('studioAvatarChooser').disabled=false;
     $('chooseInk').disabled=$('makePortrait').disabled=$('makeFriend').disabled=false;
     for(const option of [...portraitOptions,...friendOptions])option.disabled=false;
@@ -1178,7 +1191,7 @@ function openMemories(prefill=''){
     }
   }
   document.querySelector('.memory-menu').open=false;
-  $('memoryScope').textContent=$('name').value+' can recall these in private chats with the included model. You choose what to add to direct calls. Saved unencrypted on this device until forgotten. Included in encrypted backups.';
+  $('memoryScope').textContent=$('name').value+' can recall these in private chats with the included model. You choose what to add to direct calls. '+storageNotice();
   reset();
   field.value=prefill;
   dialog.onclose=close;
@@ -1196,7 +1209,7 @@ function openMemories(prefill=''){
 $('openMemories').onclick=()=>openMemories();
 
 async function memoryAction(fn){if(memoryBusy||profileBusy||privacyBusy||state!=='idle'||!token)return;memoryBusy=true;for(const id of ['saveChat','restoreChat','deleteChat'])$(id).disabled=true;try{await fn()}catch(e){$('memoryStatus').textContent=e.message}finally{memoryBusy=false;for(const id of ['saveChat','restoreChat','deleteChat'])$(id).disabled=false}}
-$('saveChat').addEventListener('click',()=>memoryAction(async()=>{if(!history.length)throw Error('Send a message and finish its reply before saving.');if(!confirm(($('contextNotice').hidden?'Save this chat':'Save the retained recent turns (not the full visible conversation)')+' locally, replacing any previous saved chat for this agent? It is not encrypted.'))return;await libraryRequest('/'+activeAgent+'/conversation','PUT',{messages:history});$('memoryStatus').textContent='Chat saved on this computer.'}));
+$('saveChat').addEventListener('click',()=>memoryAction(async()=>{if(!history.length)throw Error('Send a message and finish its reply before saving.');if(!confirm(($('contextNotice').hidden?'Save this chat':'Save the retained recent turns (not the full visible conversation)')+' locally, replacing any previous saved chat for this agent? '+storageNotice()))return;await libraryRequest('/'+activeAgent+'/conversation','PUT',{messages:history});$('memoryStatus').textContent='Chat saved on this computer.'}));
 $('restoreChat').addEventListener('click',()=>memoryAction(async()=>{if(history.length&&!confirm('Replace the current conversation with the saved chat?'))return;const data=await libraryRequest('/'+activeAgent+'/conversation');if(!data.messages.length)throw Error('No chat has been saved for this agent.');history=data.messages;resetContextNotice();lastDestination=null;restoredHistory=true;$('messages').replaceChildren();for(const m of history)addMessage(m.role,m.content);$('memoryStatus').textContent='Saved chat restored.'}));
 $('deleteChat').addEventListener('click',()=>memoryAction(async()=>{if(!confirm('Delete this agent’s saved chat? The current open conversation will remain.'))return;await libraryRequest('/'+activeAgent+'/conversation','DELETE');$('memoryStatus').textContent='Saved chat deleted.'}));
 function setTheme(theme){document.documentElement.dataset.theme=theme;$('themeToggle').title=theme==='light'?'Dark mode':'Light mode';try{localStorage.setItem('op.theme',theme)}catch{}}

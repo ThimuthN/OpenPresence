@@ -5,7 +5,7 @@ import uuid
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import library
+from . import library, private_store
 
 router = APIRouter(prefix='/api/agents/{agent_id}/memories')
 LIMIT = 200
@@ -16,8 +16,16 @@ class Fact(BaseModel):
     text: str = Field(min_length=1, max_length=500, pattern=r'^[^\x00-\x08\x0b-\x1f\x7f]+$')
 
 
+def insert(conn, agent_id, text):
+    key = uuid.uuid4().hex
+    conn.execute('INSERT INTO memories(id,agent_id,text) VALUES(?,?,?)',
+                 (key, agent_id, private_store.seal(text, agent_id, key)))
+    return key
+
+
 def rows(conn, agent_id):
-    return [dict(r) for r in conn.execute(
+    return [{'id':r['id'], 'text':private_store.unseal(r['text'], agent_id, r['id'])}
+            for r in conn.execute(
         'SELECT id, text FROM memories WHERE agent_id=? ORDER BY rowid DESC', (agent_id,))]
 
 
@@ -40,8 +48,7 @@ def save(agent_id: str, fact: Fact):
                 return item
         if len(items) >= LIMIT:
             raise HTTPException(409, 'Forget a memory before saving another.')
-        key = uuid.uuid4().hex
-        conn.execute('INSERT INTO memories(id,agent_id,text) VALUES(?,?,?)', (key,agent_id,fact.text))
+        key = insert(conn, agent_id, fact.text)
         return {'id': key, 'text': fact.text}
 
 
@@ -49,7 +56,7 @@ def save(agent_id: str, fact: Fact):
 def edit(agent_id: str, key: str, fact: Fact):
     with library.db() as conn:
         if not conn.execute('UPDATE memories SET text=? WHERE id=? AND agent_id=?',
-                            (fact.text,key,agent_id)).rowcount:
+                            (private_store.seal(fact.text, agent_id, key),key,agent_id)).rowcount:
             raise HTTPException(404, 'Memory unavailable.')
     return {'id': key, 'text': fact.text}
 

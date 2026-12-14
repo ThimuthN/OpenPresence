@@ -9,6 +9,8 @@ from pathlib import Path
 from collections import Counter
 import math
 
+from . import private_store
+
 MAX_DOCUMENTS = 100
 MAX_CHARS = 200_000
 DEFAULT_AGENT = 'default'
@@ -47,6 +49,7 @@ def db():
         avatar = 'ink' if starter.available() else 'nova'
         conn.execute('INSERT OR IGNORE INTO agents VALUES(?,?,?,?,?)',(DEFAULT_AGENT,'Nova','Warm, thoughtful and concise.',avatar,'#a9f5c2'))
         prune_expired_chats(conn)
+        private_store.migrate(conn)
         yield conn
         conn.commit()
     finally:
@@ -193,7 +196,7 @@ def conversation(agent_id):
     with db() as c:
         check_agent(c, agent_id)
         row = c.execute('SELECT messages,updated FROM conversations WHERE agent_id=?', (agent_id,)).fetchone()
-        return {'messages': json.loads(row['messages']), 'updated': row['updated']} if row else {'messages': [], 'updated': None}
+        return {'messages': json.loads(private_store.unseal(row['messages'], agent_id)), 'updated': row['updated']} if row else {'messages': [], 'updated': None}
 
 
 def save_conversation(agent_id, messages):
@@ -203,7 +206,7 @@ def save_conversation(agent_id, messages):
         raise ValueError('Saved conversation exceeds 24,000 characters. Clear or shorten it first.')
     with db() as c:
         check_agent(c, agent_id)
-        c.execute('INSERT INTO conversations(agent_id,messages) VALUES(?,?) ON CONFLICT(agent_id) DO UPDATE SET messages=excluded.messages,updated=CURRENT_TIMESTAMP', (agent_id,json.dumps(messages,ensure_ascii=False)))
+        c.execute('INSERT INTO conversations(agent_id,messages) VALUES(?,?) ON CONFLICT(agent_id) DO UPDATE SET messages=excluded.messages,updated=CURRENT_TIMESTAMP', (agent_id,private_store.seal(json.dumps(messages,ensure_ascii=False),agent_id)))
     return conversation(agent_id)
 
 

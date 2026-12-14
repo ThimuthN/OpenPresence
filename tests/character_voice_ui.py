@@ -184,8 +184,14 @@ def exercise(browser, address, key, temp, live):
 
     page.route('**/api/speech', synthesize)
     page.route('**/api/chat', chat)
+    def profile_loading(route):
+        assert page.is_disabled('#voiceSetup')
+        assert page.is_disabled('#studioCustomize')
+        route.continue_()
+
+    page.route('**/api/agents', profile_loading, times=1)
     page.goto(address+'#op='+key)
-    page.wait_for_selector('#openAvatarChooser:enabled')
+    page.wait_for_selector('#voiceSetup:enabled')
     page.click('#voiceSetup')
     page.wait_for_selector('#voiceChooser[open] #stage')
     assert page.input_value('#characterHello') == ''

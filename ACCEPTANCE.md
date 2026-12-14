@@ -1,5 +1,11 @@
 # Acceptance gates for v0.32.0
 
+## Protected memory and startup
+
+- [x] Windows DPAPI migration for existing personal facts and conversation snapshots, scope mismatch, corruption, portable restore and a packaged recall test on a copied fixture.
+- [x] Model verification progress and digest mismatch tests. Automatic private drafting, visible AI consent and teardown tested in a direct call. Mock engine lifecycle covers Google Meet, Teams and Zoom.
+- [ ] Repeatable cold launch, subsecond private speech, continuity under resource pressure, physical headset conversation, independent provider calls and trusted production signing. Keep human approval before meeting speech.
+
 ## Follow-up on main
 
 - [x] Regression coverage for an English weekday query, zero-overlap exclusion, an edited note, explicit memory summaries and three-sentence Studio segmentation.

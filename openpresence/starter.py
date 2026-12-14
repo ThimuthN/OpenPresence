@@ -46,6 +46,7 @@ def model_name():
 
 _model_lock = threading.Lock()
 _verified_model = None
+verification_percent = None
 
 
 def verify_model():
@@ -59,9 +60,18 @@ def verify_model():
         if identity != _verified_model:
             expected = QWEN_4B_DIGEST if info.st_size == QWEN_4B_SIZE else FILES[MODEL]
             receipts = ROOT if os.getenv('OPENPRESENCE_QWEN_QUICK_START') == '1' else None
-            with path.open('rb') as file:
-                if not verified(file, expected, receipts=receipts):
-                    raise RuntimeError('Model verification failed. Reinstall from a trusted copy.')
+            def report(count):
+                global verification_percent
+                verification_percent = min(99, count * 100 // max(1, info.st_size))
+
+            global verification_percent
+            try:
+                report(0)
+                with path.open('rb') as file:
+                    if not verified(file, expected, receipts=receipts, progress=report):
+                        raise RuntimeError('Model verification failed. Reinstall from a trusted copy.')
+            finally:
+                verification_percent = None
             _verified_model = identity
 
 
