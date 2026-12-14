@@ -4,7 +4,7 @@
 
 - [x] Verify Windows protection of document text, titles, tasks and cached vectors with legacy import, tamper rejection, keyword and semantic retrieval, password backup and restore. Reopen a disposable database in the packaged app.
 - [x] Exercise the headphone audio worklet with simulated interruptions in Chrome and the delayed fallback in isolated browser tests. Check resumed speech invalidates a preview.
-- [x] Render and inspect revised human faces at rest and in speech. Verify all 15 looks and wardrobe on the RTX 3060 Ti.
+- [x] Render and inspect revised human faces at rest and in speech. Verify all 15 looks and wardrobe on the RTX 3060 Ti. Check the first selected look matches the saved profile on startup.
 - [ ] Test clean PC startup, large legacy migration, physical headset noise and echo, subsecond replies, low-power graphics and independent visual review. Independent meeting admission and trusted publisher signing remain open.
 
 ## Simple balance corrections

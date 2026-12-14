@@ -598,8 +598,7 @@ async function selectFriend(name){
   save();
   if(vrm?.configure&&vrm!==inkRenderer){vrm.configure(name);return}
   vrm?.dispose();vrm=null;
-  $('character').removeAttribute('hidden');
-  $('character').innerHTML=characters.miso;
+  $('character').setAttribute('hidden','');
   $('waveFriend').disabled=true;
   feedback.hidden=false;feedback.textContent='Loading 3D preview…';
   $('vrmStatus').textContent='';
@@ -613,6 +612,8 @@ async function selectFriend(name){
     $('vrmStatus').textContent='3D companion active.';
   }catch{
     if(revision!==avatarEpoch)return;
+    $('character').innerHTML=characters.miso;
+    $('character').removeAttribute('hidden');
     feedback.textContent='3D requires the bundled renderer and WebGL 2. Showing Miso in 2D. Your 3D look is preserved.';
   }
 }
@@ -662,7 +663,7 @@ function chooseCharacter(name){
   if(human)portraitOptions.forEach((option,index)=>option.value=name[index+3]);
   avatarEpoch++;importedAvatar=false;$('asterAvatar').setAttribute('aria-pressed','false');vrm?.dispose();vrm=null;$('character').removeAttribute('hidden');$('character').innerHTML=characters.resolve(name);$('stage').dataset.character=name;config.character=name;$('vrmFile').value='';$('vrmStatus').textContent='Bundled character active.';for(const b of document.querySelectorAll('[data-avatar]'))b.setAttribute('aria-pressed',String(b.dataset.avatar===name));save()}
 for(const b of document.querySelectorAll('[data-avatar]'))b.addEventListener('click',()=>chooseCharacter(b.dataset.avatar));
-$('resetAvatar').addEventListener('click',()=>chooseCharacter(config.character||'nova'));chooseCharacter(presentationFrame({character:config.character}).character);
+$('resetAvatar').addEventListener('click',()=>chooseCharacter(config.character||'nova'));
 // Draft previews live in the dialog. Only an acknowledged profile update
 // changes the assistant used by Companion, Character view and the camera.
 let avatarChooser;
@@ -761,6 +762,9 @@ init().then(()=>{
   refreshMeeting();
   meetingPoll=setInterval(refreshMeeting,2500);
   profileReady.finally(()=>{
+    // Render the stored identity first. A config-only fallback is for
+    // unavailable profiles, never a temporary character during startup.
+    if(!avatarEpoch)chooseCharacter(presentationFrame({character:config.character}).character);
     profileLoaded=true;
     if($('introduce'))$('introduce').disabled=false;
     $('voiceSetup').disabled=state!=='idle'||handsFree;

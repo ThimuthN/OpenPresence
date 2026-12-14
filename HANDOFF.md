@@ -6,7 +6,7 @@ The current Windows build migrates legacy document titles, bodies and task title
 
 Headphone interruption keeps the delayed recording as fallback. In supporting browsers an audio worklet holds a local 600 ms ring and begins forwarding PCM only after the existing gate triggers or a buffered turn is handed off. Recognition can begin during silence. Periodic previews are bounded by the existing turn limit. Resumed speech invalidates an earlier result. Verify the new headphone-capture.js file ships beside voice-turn.js. The ordinary voice and meeting paths retain their previous endpoint rules.
 
-Run npm run vendor after editing the human rig. The face now receives up to two samples per axis within the same 1024 pixel cap. Check frame pacing on integrated graphics. Human approval before public speech remains mandatory under AGENTS.md. Check actual guest admission in consented provider rooms before claiming integration.
+On startup, resolve the stored profile before rendering a character. The initial config fallback is only used if no profile was applied. Run npm run vendor after editing the human rig. The face now receives up to two samples per axis within the same 1024 pixel cap. Check frame pacing on integrated graphics. Human approval before public speech remains mandatory under AGENTS.md. Check actual guest admission in consented provider rooms before claiming integration.
 
 ## Spoken corrections in private chat
 

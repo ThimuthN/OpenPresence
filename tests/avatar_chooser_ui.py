@@ -116,7 +116,14 @@ with tempfile.TemporaryDirectory() as tmp, socket.socket() as sock:
             page.set_default_timeout(15000)
             errors = []
             page.on('pageerror', lambda exc: errors.append(str(exc)))
+            page.add_init_script("""window.initialLooks = [];
+              new MutationObserver(changes=>{
+                for(const change of changes) if(change.target.id==='stage')
+                  initialLooks.push(change.target.dataset.character);
+              }).observe(document,{attributes:true,subtree:true,attributeFilter:['data-character']});""")
             page.goto(f'http://127.0.0.1:{sock.getsockname()[1]}/#op={BOOTSTRAP_TOKEN}')
+            page.wait_for_selector('#stage[data-character="f1-03421"] canvas')
+            assert page.evaluate('initialLooks[0]') == 'f1-03421', page.evaluate('initialLooks')
             exercise(page, library)
             assert not errors, errors
             browser.close()
