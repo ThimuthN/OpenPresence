@@ -1,4 +1,13 @@
-# Acceptance gates for v0.31.0
+# Acceptance gates for v0.32.0
+
+- [x] Open all 15 looks in the packaged chooser, verify preview and selection, return to Cat and save. Inspect the four new face rigs in motion and at rest.
+- [x] Verify the Windows weight receipt across the app and voice interpreters. Test changed files, cancellation and repeat directions. Measure the GPU path separately from end-to-end latency.
+- [x] Run a direct call between two isolated browser contexts with a synthetic question, local recognition, local drafting, explicit guest consent, host approval and audio recorded at the guest. Check removal and clearing of private context.
+- [ ] Resolve long cold loads and sporadic long draft waits on external storage. Repeat with a live mic, speakers, acoustic interruption, human listening review and native phoneme timing.
+- [ ] Test the tunnel with a separately provisioned host. Complete a consented call on each live provider. Verify joining, late participants, bidirectional spoken answers, removal and teardown.
+- [ ] Clear the previous distribution and clean-machine gates before shipping.
+
+## 0.31.0 history
 
 - [x] Verify the optional model and tokenizer against the pinned SHA-256 values. Run all four Voice Design presets on an RTX 3060 Ti. Compare chunk sizes on the same lines. See [benchmarks](BENCHMARKS.md).
 - [x] In the Windows preview, save and recover per-character directions, stop a sample and play three local model answers. Exercise overlapping preparation and cancellation.

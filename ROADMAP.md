@@ -1,5 +1,11 @@
 # Product acceptance roadmap
 
+## 0.32 release hold
+
+1. Profile model loading and per-request CPU inference under Windows memory pressure. Measure time to first audible speech and interruption latency on a real microphone and speakers.
+2. Verify the remote meeting host, then run separate, consented Meet, Teams and Zoom calls. Confirm the bot identity, private context boundaries and leave behavior in each service.
+3. Validate the new faces with human reviewers in conversation. Review the optional voice stack, distribution rights, signing and clean-machine setup.
+
 ## 0.31 release hold
 
 1. Reduce the delay to the first useful word on a real microphone. [Windows measurements](BENCHMARKS.md) show that model loading and waiting for text can dwarf the time to synthesize a phrase. Profile slower disks, cancellation, memory pressure and long conversations.

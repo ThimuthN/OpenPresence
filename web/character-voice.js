@@ -1,6 +1,8 @@
 import {wardrobe} from './presentation-channel.js';
 
-const labels={ink:'Ink',cyber:'Humanoid',portrait:'Portrait'};
+// Looks have descriptive labels. The assistant keeps its own chosen name.
+const labels={ink:'Cat',cyber:'Humanoid',aster:'Robot',nova:'Classic',orbit:'Orb',miso:'Paper fox',sage:'Sketch'};
+export function lookName(key){return labels[key]||title(key)}
 const starters=['af_heart','am_michael','bf_emma','bm_george'];
 const engines={studio:'Studio',kitten:'Kitten Nano',kokoro:'Kokoro',system:'System',qwen:'Voice Design'};
 const moods={
@@ -89,7 +91,7 @@ export async function playDesignStream(response,ctx,output,signal,started,buffer
       if(!active.size)drained?.();
     };
     // A small lead on the first packet absorbs ordinary transport jitter.
-    const at=Math.max(next,ctx.currentTime+(frames?0:.04));
+    const at=Math.max(next,ctx.currentTime+(frames?0:.09));
     node.start(at);
     next=at+buffer.duration;
     if(!frames)started();
@@ -205,13 +207,13 @@ export function setupCharacterVoice({current,preview,stop,commit,restoreStage}){
     profile=current();
     if(!profile)return;
     const {key,name,voice,custom,session}=profile;
-    const label=labels[key]||title(key);
+    const label=lookName(key);
     available=availableEngines(session);
     const selected=custom?.voice||voice;
     designId=selected.voice_provider==='qwen'?selected.voice:undefined;
     if(designId&&selected.voice_design)directions.set(designId,selected.voice_design);
-    $('voiceFor').textContent=name+' · '+label+' · All outfits';
-    $('voiceSave').textContent='Save for '+label;
+    $('voiceFor').textContent=name+' · '+label+' look · All outfits';
+    $('voiceSave').textContent='Save for this look';
     $('voiceReset').hidden=!custom;
     fill(engine,Object.keys(available),v=>engines[v],selected.voice_provider);
     // A personality-only save must never silently enable a generative voice.

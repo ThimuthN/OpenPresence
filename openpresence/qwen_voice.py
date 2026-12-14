@@ -1,7 +1,6 @@
 """Opt-in local Qwen3-TTS. No listening port, downloads or audio files."""
 import asyncio
 import base64
-import hashlib
 import io
 import json
 import os
@@ -11,6 +10,7 @@ import threading
 import wave
 
 from .qwen_manifest import ASSETS
+from .weight_check import verified
 from .speech_work import SpeechBusy, synthesis_worker
 
 PRESETS = {
@@ -21,7 +21,7 @@ PRESETS = {
 }
 SAMPLE_RATE = 24000
 MAX_AUDIO = SAMPLE_RATE * 2 * 180
-_lock = threading.Lock()
+_lock = threading.RLock()
 _process = None
 _idle = None
 
@@ -52,18 +52,18 @@ def available_voices():
     return []
 
 
-def verify_model(model, cancelled=None):
+def verify_model(model, cancelled=None, *, quick=False):
+    model = model.resolve()
     for name, (size, expected) in ASSETS.items():
         path = model / name
-        if path.is_symlink() or not path.is_file() or path.stat().st_size != size:
+        if (path.is_symlink() or path.parent.is_symlink() or not path.resolve().is_relative_to(model)
+                or not path.is_file() or path.stat().st_size != size):
             raise VoiceError('A VoiceDesign file is missing or the wrong size. Run the setup check.')
         with path.open('rb') as stream:
-            digest = hashlib.sha256()
-            while chunk := stream.read(4 * 1024 * 1024):
+            receipts = model.parent if quick and path.suffix == '.safetensors' else None
+            if not verified(stream, expected, cancelled, receipts=receipts):
                 if cancelled is not None and cancelled.is_set():
                     return
-                digest.update(chunk)
-            if digest.hexdigest() != expected:
                 raise VoiceError('VoiceDesign failed its file check. Restore the verified model files.')
 
 
@@ -117,7 +117,7 @@ def _start(cancelled):
     if not paths or not paths[0].is_file():
         raise VoiceError('Install the optional VoiceDesign runtime and restart OpenPresence.')
     python, model = paths
-    verify_model(model, cancelled)
+    verify_model(model, cancelled, quick=os.environ.get('OPENPRESENCE_QWEN_QUICK_START') == '1')
     if cancelled.is_set():
         return None
     worker = Path(__file__).with_name('qwen_worker.py')
@@ -159,7 +159,9 @@ def _watch(proc, cancelled, finished):
 
 def _release_later():
     global _idle
-    _idle = threading.Timer(300, _expire)
+    # The explicit GPU launcher reserves memory for a longer conversation.
+    seconds = 1800 if os.environ.get('OPENPRESENCE_QWEN_PRELOAD') == '1' else 300
+    _idle = threading.Timer(seconds, _expire)
     _idle.daemon = True
     _idle.start()
 
@@ -170,6 +172,20 @@ def warmup():
         if not _process and available_voices():
             _start(threading.Event())
             _release_later()
+
+
+def prepare(voice, design):
+    # A real request has priority. Don't queue or interrupt other preparation.
+    if not _lock.acquire(blocking=False):
+        return False
+    try:
+        request = {'prepare': True, 'instruct': (design or '').strip() or PRESETS[voice]}
+        _render(request, None, threading.Event())
+        return True
+    except (VoiceError, OSError):
+        return False  # Actual playback reports failures to the user.
+    finally:
+        _lock.release()
 
 
 def _render(request, emit, cancelled):
@@ -195,9 +211,11 @@ def _render(request, emit, cancelled):
                 while True:
                     data = _reply(proc)
                     if data == {'done': True}:
-                        if not total and not cancelled.is_set():
+                        if emit is not None and not total and not cancelled.is_set():
                             raise VoiceError('VoiceDesign returned no audio. Try a shorter sentence.')
                         break
+                    if emit is None:
+                        raise VoiceError('Unexpected speech during preparation.')
                     pcm = base64.b64decode(data['pcm'], validate=True)
                     total += len(pcm)
                     packets += 1

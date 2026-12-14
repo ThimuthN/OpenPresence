@@ -183,6 +183,37 @@ def test_transport_rejects_arbitrary_tools_and_remote_hosts():
         with pytest.raises(ValueError):await client.read_resource('file:///secret')
     asyncio.run(run())
 
+
+def test_optional_sdk_client_preserves_the_same_loopback_boundary(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    import httpx
+    from openpresence import meetings
+
+    class FakeClient:
+        def __init__(self, transport):
+            self.transport = transport
+
+    monkeypatch.setitem(sys.modules, 'fastmcp', SimpleNamespace(Client=FakeClient))
+    monkeypatch.setitem(sys.modules, 'fastmcp.client.transports', SimpleNamespace(
+        StreamableHttpTransport=lambda **kwargs: kwargs))
+    transport = meetings.make_client('Nova (AI)').transport
+    assert transport['url'] == meetings.MCP_URL
+    factory = transport['httpx_client_factory']
+
+    async def run():
+        # FastMCP 2.14 requests redirects. Older releases pass no such flag.
+        for options in ({}, {'follow_redirects': True}):
+            async with factory(headers=transport['headers'], **options) as client:
+                assert not client.trust_env and not client.follow_redirects
+                assert json.loads(client.headers['joinly-settings']) == {'name': 'Nova (AI)'}
+                guard, = client.event_hooks['request']
+                await guard(httpx.Request('POST', meetings.MCP_URL))
+                for url in ('https://example.invalid/mcp/', 'http://127.0.0.1:9000/mcp/'):
+                    with pytest.raises(ValueError, match='local'):
+                        await guard(httpx.Request('POST', url))
+    asyncio.run(run())
+
 @pytest.mark.parametrize('failure',['missing-session','wrong-id','truncated-sse','redirect'])
 def test_bad_handshake_fails_closed_without_retry(failure):
     import httpx

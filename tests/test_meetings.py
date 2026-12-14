@@ -38,8 +38,22 @@ def test_current_invitations(url, provider):
 ])
 def test_browser_links_unsupported_by_joinly(url, provider):
     assert meeting_provider(url, browser_only=True) == provider
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match='presenter'):
         meeting_provider(url)
+
+
+@pytest.mark.parametrize('url', [
+    'https://meet.google.com/abc-defg-hij',
+    'https://teams.microsoft.com/meet/1234567890?p=fixture',
+])
+def test_separate_passcodes_never_sent_to_providers_that_ignore_them(url):
+    async def run():
+        engine = MockClient()
+        session = MeetingSession(lambda _: engine)
+        with pytest.raises(ValueError, match='Zoom'):
+            await session.start(url, 'Nova', True, 'private-code')
+        assert session.task is None and not engine.calls
+    asyncio.run(run())
 
 
 @pytest.mark.parametrize('url', [

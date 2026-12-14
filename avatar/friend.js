@@ -131,25 +131,35 @@ function build(scene,code,atlas){
   const ears=[],eyes=[],pupils=[],brows=[],arms=[];
   const helpers={line,mesh,group,oval,lock};
   if(kind===5){
-    const skin=[0xffdbcc,0xf9b895,0xd88969,0xa0604a,0x764537][fur];
+    const skin=[0xffdbc9,0xf2b48e,0xd98e6c,0xa76750,0x784934][fur];
 
     const cut=Number(code[9]);
-    head.position.y=.476;
-    head.scale.setScalar(.948);
+    head.position.y=.547;
+    head.scale.setScalar(style===1?.891:.857);
     const face=sculptFace(head,helpers,skin,hair,irises[iris],accessory,style,outfit,cut);
     sculptHair(head,lockGeometry,hair,cut,accessory,style);
-    const neck=new THREE.CylinderGeometry(.226,.279,.531,36,16);
+    const neck=new THREE.CylinderGeometry(.227,.292,.638,48,24);
     const tones=[];
     for(let i=0;i<neck.attributes.position.count;i++){
-      const lift=clamp((.122-neck.attributes.position.getY(i))*4.38);
-      tones.push(.39+lift*.53,.259+lift*.58,.286+lift*.55);
+      const position=neck.attributes.position;
+      const y=position.getY(i),x=position.getX(i);
+      const flare=Math.pow(clamp((-.053-y)*5.3),2);
+      position.setX(i,x*((style===3?1.02:.976)+.232*flare));
+      // Contact shade rolls off from the centre of the chin toward the ears.
+      const lift=clamp((.044-y+.95*x*x)*4.18);
+      const collar=clamp((-y-.097)*9.5);
+      const light=lift*(1-.27*collar);
+      tones.push(.31+light*.61,.166+light*.655,.185+light*.622);
     }
+    neck.computeVertexNormals();
     neck.setAttribute('color',new THREE.Float32BufferAttribute(tones,3));
     const neckMesh=new THREE.Mesh(neck,softlyLit(skin,atlas,'skin',true));
-    neckMesh.position.set(0,-.055,-.033);
+    neckMesh.position.set(0,.004,-.043);
     root.add(neckMesh);
-    const jacket=wardrobe(root,helpers,fabric,outfit,true);
-    const hem=sleeves(root,helpers,jacket,skin,arms);
+    const body=group(root,0,0,0);
+    body.scale.x=style===3?1.172:style===1?1.02:1.081;
+    const jacket=wardrobe(body,helpers,fabric,outfit,true);
+    const hem=sleeves(body,helpers,jacket,skin,arms);
     return {root,head,arms,kind,hem,...face};
   }
 
@@ -358,7 +368,7 @@ export function createFriend(mount,initial){
     attention=approach(attention,Number(listening));
     const breath=Math.sin(t*2.12);
     const tilt=human&&!reduced?.012*breath-.023*joy+.013*attention:0;
-    head.rotation.set(pitch+tilt,yaw+(human?.098:0),roll+(human?.021:0));
+    head.rotation.set(pitch+tilt,yaw+(human?.154:0),roll+(human?.034:0));
     root.position.y=-.34+(human?.011:.021)*breath;
     if(human)rig.hem.constant=1.39-root.position.y;
     gesture=reduced?0:Math.max(0,gesture-dt*.79);
@@ -372,10 +382,10 @@ export function createFriend(mount,initial){
         const eye=eyes[i];
         // Offset the closing lids by a few milliseconds and lift the
         // eyebrows slightly in anticipation of a glance.
-        eye.lid.value=blink(s*.005);
+        eye.lid.value=Math.max(blink(s*.005),.048+.011*s-.043*attention+.031*beat);
         eye.joy.value=joy;
         eye.surprise.value=surprised;
-        eye.gaze.value.set(.224*eyeX-.36*yaw-s*.054-.029,-eyeY*.139+.164*pitch);
+        eye.gaze.value.set(.249*eyeX-.36*yaw-s*.062-.111,-eyeY*.175+.191*pitch+.045);
       }else{
         eyes[i].scale.y=Math.max(.046,(1-blink(0))*(1-.18*joy+.1*surprised));
         eyes[i].rotation.y=s*.27;
@@ -383,9 +393,8 @@ export function createFriend(mount,initial){
       }
       if(human){
         const lift=.065*surprised+.028*joy+.028*nod+(i===1?.058*attention:0);
-        brows[i].position.y=.495+lift+s*.009-.013*eyes[i].lid.value-.021*eyeY;
-        brows[i].position.z=.006-.128*lift;
-        brows[i].rotation.z=s*(.043-.129*joy-.107*emphasis-.084*attention);
+        brows[i].set(lift+s*.014-.013*eyes[i].lid.value-.021*eyeY,
+          -.026-.035*joy-.049*emphasis-.032*attention);
       }else{
         brows[i].position.y=.72+.072*surprised+.041*joy+.035*nod+(i===1?.063*attention:0);
         brows[i].rotation.z=s*(.08-.25*joy-.12*emphasis);
@@ -397,7 +406,7 @@ export function createFriend(mount,initial){
       if(human){
         const {shoulder,elbow,hand}=arms[i];
         const lift=i===1?wave:0;
-        shoulder.rotation.z=s*(-.039+.896*lift+.034*emphasis);
+        shoulder.rotation.z=s*(-.039+.812*lift+.034*emphasis);
         elbow.rotation.order='ZXY';
         elbow.rotation.z=s*(-3.10+1.95*lift+.142*emphasis);
         elbow.rotation.x=.219+.245*lift+.1*emphasis;

@@ -1,18 +1,22 @@
-# OpenPresence · 0.31.0 developer preview
+# OpenPresence · 0.32.0 developer preview
 
 OpenPresence is a free, open-source desktop companion. Design a character, plan your day and talk through your work. The optional Windows Starter build runs a small model on your PC without an account. You can connect another model and keep a separate library, task list and voice for each companion.
 
 [Windows setup](#get-started-on-windows) · [Starter build](docs/STARTER.md) · [Voice guide](docs/VOICES.md) · [Test results](BENCHMARKS.md) · [Release checklist](ACCEPTANCE.md)
 
-![Nova with the Ink character and optional voice features in the private Windows test build](docs/ink-windows.png)
+![Nova with the Cat look and optional voice features in the private Windows test build](docs/ink-windows.png)
 
 **Windows developer preview.** The image shows the local test configuration. The [Studio build](docs/STARTER.md#studio-build) includes an English voice pack and a larger local model. The microphone buttons require a separate recognizer. This test build is on hold for redistribution review.
 
-**Give each character a voice.** Open the voice control beside the message box. Try Ink with a playful personality, a “Meow!” opening and a blend of Heart and Bella. Switch to Presenter with a different voice and tone. Each remembers your choices across outfits. The greeting is for the first private reply only. [Audition voices, set up optional packs and compare models](docs/VOICES.md).
+**One assistant, 15 looks.** Nova is the assistant's default name. Cat, Presenter and the other looks change the appearance and can carry their own voice and personality. Your conversation stays with your assistant.
+
+![The look chooser with Nova wearing the Cat look](docs/looks-windows.png)
+
+**Give each character a voice.** Open the voice control beside the message box. Try Cat with a playful personality, a “Meow!” opening and a blend of Heart and Bella. Switch to Presenter with a different voice and tone. Each remembers your choices across outfits. The greeting is for the first private reply only. [Audition voices, set up optional packs and compare models](docs/VOICES.md).
 
 **Describe the voice you want.** With the optional [Voice Design setup](docs/VOICE_DESIGN.md), try “Speak softly, like a friend at the next desk. A little amused, with a pause before the question.” Listen, adjust the direction, then save it for this character. Private playback starts as audio arrives. This experimental add-on uses Qwen3-TTS on an NVIDIA GPU. The standard build runs without it.
 
-![Ink with a custom Voice Design direction and a private greeting](docs/voice-design-windows.png)
+![Cat with a custom Voice Design direction and a private greeting](docs/voice-design-windows.png)
 
 **Bring your companion into a call.** In **Meetings**, start a [direct call](docs/DIRECT_CALLS.md) with one person on your local network. Invite the AI after you connect. Your guest decides whether it joins. Pick the details it can use, review its answer and approve speech. Either person can remove it.
 
@@ -30,7 +34,7 @@ Tasks live in the local SQLite file. Each companion has a separate list. Reminde
 
 ![Human, animal and mythical options in Character studio](docs/studio-3d.png)
 
-**Create a 3D companion** in Character studio. Choose Ink, a longhaired cat with animated ears and fur, or a human, fox, bear, rabbit, dragon or unicorn. Customize colors, accessories and human hairstyles. Choose **Wave hello**, try **Preview voice**, then **Save profile**. Try the listening, thinking and smile previews. These are original stylized characters. Gaze follows the pointer inside the stage without using a camera.
+**Create a 3D companion** in Character studio. Choose Cat, a longhaired cat with animated ears and fur, or a human, fox, bear, rabbit, dragon or unicorn. Customize colors, accessories and human hairstyles. Choose **Wave hello**, try **Preview voice**, then **Save profile**. Try the listening, thinking and smile previews. These are original stylized characters. Gaze follows the pointer inside the stage without using a camera.
 
 The Windows package includes the renderer. For a source checkout, install Node.js and run `npm ci --ignore-scripts`, `npm run vendor` and `python scripts/collect_avatar_notices.py` at the repository root. WebGL 2 is required. If it is unavailable the studio shows Miso while retaining your 3D selection. Windows speech can use native viseme events. Unsupported voices retain audio-level animation. See [GPU and speech measurements](BENCHMARKS.md).
 

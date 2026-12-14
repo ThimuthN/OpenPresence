@@ -19,6 +19,13 @@ CHAT_LIMITS = {'Google Meet': 500, 'Zoom': 1024}
 
 def meeting_provider(url: str, *, browser_only: bool = False) -> str:
     """Allow direct invitation paths. Joinly supports fewer hosts than a normal browser."""
+    provider, supported = _invitation(url)
+    if not (supported or browser_only):
+        raise ValueError(f'Joinly cannot open this {provider} domain. Join in your browser and use the presenter if everyone agrees.')
+    return provider
+
+
+def _invitation(url: str) -> tuple[str, bool]:
     try:
         u = urlsplit(url)
         host = u.hostname or ''
@@ -27,18 +34,18 @@ def meeting_provider(url: str, *, browser_only: bool = False) -> str:
                 or any(c.isspace() for c in url) or '\\' in url):
             raise ValueError
         if host == 'meet.google.com' and re.fullmatch(r'/[a-z]{3}-[a-z]{4}-[a-z]{3}/?',u.path):
-            return 'Google Meet'
+            return 'Google Meet', True
         zoom = re.fullmatch(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)?zoom\.(us|com)', host)
-        if zoom and (browser_only or zoom[1] == 'us'):
+        if zoom:
             if re.fullmatch(r'/(?:j/[0-9]+|wc/(?:join/[0-9]+|[0-9]+(?:/join)?)|my/[A-Za-z0-9_-][A-Za-z0-9_.-]*)/?', u.path):
-                return 'Zoom'
-        if host in {'teams.microsoft.com','teams.live.com'} or (browser_only and host == 'teams.cloud.microsoft'):
+                return 'Zoom', zoom[1] == 'us'
+        if host in {'teams.microsoft.com','teams.live.com','teams.cloud.microsoft'}:
             if re.fullmatch(r'/meet/[0-9]+/?', u.path):
-                return 'Microsoft Teams'
+                return 'Microsoft Teams', host != 'teams.cloud.microsoft'
             match = re.fullmatch(r'/l/meetup-join/([^/]+)(?:/([^/]+))?/?', u.path)
             if match and all(re.fullmatch(r'[a-zA-Z0-9_-][a-zA-Z0-9_.:@~-]*', unquote(part))
                              for part in match.groups() if part):
-                return 'Microsoft Teams'
+                return 'Microsoft Teams', host != 'teams.cloud.microsoft'
     except ValueError:
         pass
     raise ValueError('Paste an HTTPS Google Meet, Zoom or Microsoft Teams invitation link.')
@@ -58,7 +65,22 @@ def make_client(name):
             # transport error must never be confused with a waiting-room response.
             return await super().call_tool(name, arguments, raise_on_error=False)
 
-    return JoinlyClient(StreamableHttpTransport(url=MCP_URL, headers={'joinly-settings':json.dumps({'name':name})}))
+    def local_http(headers=None, timeout=None, auth=None, **_):
+        # FastMCP 2.x can enable redirects even when supplied a custom factory.
+        # Keep request-level overrides and proxy variables away from meeting data.
+        import httpx
+
+        async def local_only(request):
+            if request.url != httpx.URL(MCP_URL):
+                raise ValueError('Only the trusted local Joinly endpoint is allowed.')
+
+        return httpx.AsyncClient(headers=headers, timeout=timeout or httpx.Timeout(120, connect=5),
+                                 auth=auth, trust_env=False, follow_redirects=False,
+                                 event_hooks={'request': [local_only]})
+
+    return JoinlyClient(StreamableHttpTransport(
+        url=MCP_URL, headers={'joinly-settings': json.dumps({'name': name})},
+        httpx_client_factory=local_http))
 
 
 def transcript_text(resource):
@@ -205,6 +227,8 @@ class MeetingSession:
 
     async def start(self,url,name,consent,passcode=None):
         provider=meeting_provider(url)
+        if passcode and provider != 'Zoom':
+            raise ValueError('Only Zoom uses a separate meeting passcode here. Clear it and paste the full meeting link.')
         parsed = urlsplit(url)
         url = parsed._replace(netloc=parsed.hostname).geturl()
         name=' '.join(name.split())

@@ -2,9 +2,13 @@
 
 Use the [presenter](PRESENTER.md) to share the character and an approved reply from your own call. To invite a separate participant that can listen, use the optional local Joinly connector. The bot joins as a browser guest with an **(AI)** label. It does not inherit your signed-in browser session.
 
-Get explicit agreement from everyone **before joining**. Explain that Joinly processes meeting audio and produces a transcript on this computer. Its [session code](https://github.com/joinly-ai/joinly/blob/v0.5.4/joinly/session.py) starts transcription after its join step and can unmute on the first segment. The OpenPresence admission and visibility checks control access to actions and transcripts. They cannot pause the upstream audio processor. Withdrawing consent means leaving the meeting. Muting the bot only concerns its speech.
+Get explicit agreement from the organizer and everyone present **before joining**. Explain that Joinly processes meeting audio and produces a transcript on the machine running the engine. This is your computer by default. With the optional [Linux host](MEETING_HOST.md), that other computer also receives the invitation, passcode, participant names and replies. Its administrator can access them. Disclose that arrangement and obtain agreement to remote processing.
+
+Joinly's [session code](https://github.com/joinly-ai/joinly/blob/v0.5.4/joinly/session.py) starts transcription after its join step and can unmute on the first segment. The OpenPresence admission and visibility checks control access to actions and transcripts. They cannot pause the upstream audio processor. Withdrawing consent means leaving the meeting. Muting the bot only concerns its speech.
 
 ## If Windows cannot start the meeting engine
+
+You can [run Joinly on a trusted Linux machine](MEETING_HOST.md) using an explicit SSH session while the app stays on Windows. This requires a prepared host you control. No account or machine is provisioned. Otherwise, use the [presenter](PRESENTER.md) if the meeting permits screen sharing.
 
 When the local endpoint is down, `python -m scripts.meeting_preflight --health` can distinguish an absent Windows hypervisor from a generic container failure. A firmware virtualization flag alone does not prove WSL 2 is running. Check `wsl --status` and whether your own WSL 2 distribution starts, then check `docker version` for a Linux server response. If WSL cannot start despite firmware virtualization and Virtual Machine Platform being enabled, review [Microsoft's WSL troubleshooting guide](https://learn.microsoft.com/windows/wsl/troubleshooting) with the machine administrator. The checker does not change boot settings, enable features or restart the PC.
 
@@ -24,7 +28,7 @@ Paste the direct invitation at the hidden prompt. Keep real links out of command
 | Microsoft Teams | `teams.microsoft.com` or `teams.live.com` with `/meet/…` or `/l/meetup-join/…` | [Teams guest policy](https://support.microsoft.com/en-us/teams/meetings/join-a-meeting-without-an-account-in-microsoft-teams) may require an account or an email code. Neither can be supplied through Joinly. |
 | Zoom | `zoom.us` or a single subdomain with `/j/…`, `/wc/…` or `/my/…` | [Zoom web guest access](https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0067293) can require sign-in. Use the meeting passcode field if required. Never enter an account password. |
 
-The pinned connector recognizes a narrower set of hosts than the presenter. `teams.cloud.microsoft` and `zoom.com` links can be opened through the presenter workflow. Do not rewrite a host, remove security checks or use a different meeting link without confirming it with the organizer. If a policy blocks the guest, ask whether an explicitly disclosed presenter is permitted.
+The pinned connector recognizes a narrower set of hosts than the presenter. `teams.cloud.microsoft` and `zoom.com` links can be opened through the presenter workflow. Only Zoom accepts a separate meeting passcode through this connector. For Teams and Meet, paste the complete direct invitation and clear the passcode field. Do not rewrite a host, remove security checks or use a different meeting link without confirming it with the organizer. If a policy blocks the guest, ask whether an explicitly disclosed presenter is permitted.
 
 ## Check the local engine
 

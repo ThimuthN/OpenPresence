@@ -26,21 +26,32 @@ function silk(hair,style){
         float f=coords.x*6.283185;
         float t=coords.y;
         float sweep=f+.067*sin(5.*t+.7*cos(4.*f));
-        float ridge=.042*sin(sweep*16.+2.*sin(t*6.));
+        float ridge=.026*sin(sweep*16.+2.*sin(t*6.));
         // Fade fine strands when the lock is smaller than a pixel.
         float detail=1.-smoothstep(.016,.081,fwidth(sweep));
-        ridge+=detail*(.083*sin(sweep*46.+5.*t)+.091*sin(sweep*89.-4.*t));
+        ridge+=detail*(.059*sin(sweep*46.+5.*t)+.049*sin(sweep*89.-4.*t));
         float band=dot(n,normalize(vec3(-.3,.46,.78)))+ridge*.15;
-        float light=clamp(.744+.473*band+.11*point.y+ridge,.30,1.52);
-        vec3 highlight=mix(vec3(.398,.289,.222),vec3(.238,.26,.321),step(1.5,style));
+        float light=clamp(.611+.584*band+.087*point.y+ridge,.213,1.47);
+        vec3 highlight=mix(vec3(.516,.349,.232),vec3(.292,.269,.341),step(1.5,style));
         float gloss=1.-abs(n.y-.38+ridge*.48+.19*sin(t*11.+f));
         float sheen=pow(max(0.,band),16.)*.364+pow(max(0.,gloss),9.)*.377;
         if(style==1.){
           light=.53+.46*smoothstep(.02,.12,band)+.18*smoothstep(.67,.74,band);
           sheen=smoothstep(.337,.48,sheen)*.51;
         }
-        vec3 color=base*light+highlight*sheen;
-        color*=.65+.35*smoothstep(-.263,.714,point.z);
+        // A broad anisotropic band crosses neighbouring locks. Break
+        // its edges up in the fibre direction to avoid a plastic rim.
+        float sweepHeight=1.184-.41*point.x*point.x+.114*point.x+ridge*.506;
+        float strip=(point.y-sweepHeight)*7.4;
+        float bounce=(point.y-.317-.246*point.x+ridge*.4)*5.1;
+        float broad=.473*exp(-strip*strip)+.191*exp(-bounce*bounce);
+        vec3 color=base*light+highlight*(sheen*.85+broad*(.64+.281*band));
+        color*=.56+.44*smoothstep(-.263,.714,point.z);
+        // Keep the broad masses darker under the small locks.
+        float core=sin(f);
+        color*=.916+.179*abs(core);
+        float silkLight=pow(max(0.,dot(n,normalize(vec3(.53,.69,-.06)))),3.);
+        color+=vec3(.605,.419,.252)*silkLight*smoothstep(.24,1.18,point.y);
         color+=mix(vec3(.24,.239,.332),vec3(.596,.419,.286),smoothstep(-.67,.64,n.x))*pow(1.-abs(n.z),3.21);
         gl_FragColor=vec4(color,1.);
       }`
@@ -68,9 +79,9 @@ function groom(hair){
       const loose=j<4;
       const angle=loose?(j%2)*Math.PI:random()*Math.PI;
       const phase=random()*Math.PI*2;
-      const weight=.001+random()*.0021;
+      const weight=.00085+random()*.00143;
       const tint=base.clone().multiplyScalar(.45+random()*.71);
-      if(random()>.45)tint.lerp(shine,.032+random()*.113);
+      if(random()>.45)tint.lerp(shine,.02+random()*.052);
       for(let i=0;i<=steps;i++){
         const t=i/steps;
         const taper=Math.sin(Math.PI*t);
@@ -101,7 +112,10 @@ function groom(hair){
   return {sweep,finish};
 }
 
-export function sculptHair(head,lockGeometry,hair,cut,accessory,style){
+export function sculptHair(parent,lockGeometry,hair,cut,accessory,style){
+  const head=new THREE.Group();
+  head.scale.x=cut===2?.985:cut===0?.951:.965;
+  parent.add(head);
   const material=silk(hair,style);
   const fibres=groom(hair);
   function strand(coords,width,depth){
@@ -130,9 +144,9 @@ export function sculptHair(head,lockGeometry,hair,cut,accessory,style){
       for(let i=0;i<4;i++){
         const x=.873+i*.025;
         const z=.245-i*.156;
-        const tip=end+.037*i+.073*Math.sin(i*2);
-        strand([[s*.24,1.285,.02],[s*.766,1.075,z-.03],[s*x,.576,z],[s*(x+.05),.066,z+.088],
-          [s*(x-.05),tip*.526,z+.14],[s*(x-.008),tip*.868,z+.175],[s*(x-.115),tip,z+.225]],.15,.173);
+        const tip=end+.04*i+.093*Math.sin(i*2+s);
+        strand([[s*.24,1.285,.02],[s*.766,1.075,z-.03],[s*x,.576,z],[s*(x+.038+.051*Math.sin(s+i)),.066,z+.088],
+          [s*(x-.041+.046*Math.cos(i)),tip*.526,z+.14],[s*(x+.026*s),tip*.868,z+.175],[s*(x-.134),tip,z+.225]],.144+.039*Math.sin(i*1.133),.168);
       }
       if(long){
         for(let j=0;j<3;j++){
@@ -167,12 +181,13 @@ export function sculptHair(head,lockGeometry,hair,cut,accessory,style){
     if(style===1){
       for(let i=-3;i<=3;i++){
         const x=i*.183;
-        const end=[.573,.706,.661,.582,.769,.721,.544][i+3];
+        const end=[.547,.73,.681,.667,.804,.756,.542][i+3];
         const wave=i<1?-.118:.134;
         strand([[x*.12+.106,1.421,.032],[x*.728+.054,1.268,.469],[x,.965,.728-.57*x*x],
           [x+wave*.217,end+.131,.788-.64*x*x],[x+wave,end,.789-.63*x*x]],.137,.114);
       }
-      strand([[-.044,1.372,.182],[-.14,1.568,.092],[.109,1.585,.108],[.226,1.469,.148]],.019,.018);
+      strand([[-.215,1.375,.257],[-.124,1.48,.246],[.123,1.462,.268],[.323,1.334,.364]],.028,.034);
+      strand([[.051,1.399,.194],[-.181,1.355,.311],[-.45,1.196,.383],[-.665,.829,.43]],.165,.14);
       strand([[.119,1.372,.317],[.041,1.147,.681],[-.227,.817,.787],[-.409,.691,.699]],.051,.047);
       strand([[-.076,1.391,.212],[-.038,1.406,.421],[.267,1.134,.666],[.429,.742,.636]],.038,.035);
     }else{
@@ -185,6 +200,16 @@ export function sculptHair(head,lockGeometry,hair,cut,accessory,style){
         [-.724,1.147,.451],[-.849,.934,.297]],.037,.032);
       strand([[.188,1.181,.456],[.39,1.124,.589],[.683,.871,.534],[.768,.526,.329],[.79,.238,.331]],.176,.147);
       strand([[.214,1.242,.364],[.431,1.312,.382],[.806,1.031,.26],[.952,.514,.191]],.161,.171);
+      strand([[.307,1.181,.38],[.233,1.381,.496],[-.119,1.466,.528],
+        [-.594,1.31,.392],[-.888,1.027,.221],[-.932,.787,.234]],.112,.108);
+      strand([[.204,1.241,.683],[.116,1.172,.812],[-.228,.907,.847],
+        [-.549,.804,.765],[-.771,.711,.527]],.067,.069);
+      strand([[.199,1.208,.754],[.021,1.014,.871],[-.319,.843,.864],
+        [-.589,.68,.664],[-.644,.519,.571]],.029,.023);
+      strand([[.141,1.184,.623],[.085,1.129,.762],[-.08,.895,.86],
+        [-.381,.775,.769],[-.553,.569,.641]],.036,.035);
+      strand([[.214,1.245,.512],[.462,1.124,.64],[.694,.799,.551],
+        [.662,.441,.461],[.541,.293,.489]],.043,.054);
       strand([[.131,1.147,.716],[.028,.906,.778],[-.387,.735,.759],[-.623,.55,.626]],.015,.016);
       strand([[.297,1.233,.612],[.51,.859,.718],[.749,.578,.487],[.639,.081,.428]],.023,.019);
     }
@@ -192,6 +217,14 @@ export function sculptHair(head,lockGeometry,hair,cut,accessory,style){
     if(style===3){
       // A fitted undercut covers the scalp where the two sweeps part.
       mass(.287,1.146,.309,.269,.171,.241);
+      strand([[.431,1.235,.473],[.312,1.415,.544],[.02,1.523,.466],
+        [-.273,1.509,.397],[-.549,1.385,.394],[-.778,1.064,.23]],.133,.145);
+      strand([[.428,1.226,.507],[.311,1.353,.617],[.005,1.427,.639],
+        [-.347,1.372,.549],[-.556,1.257,.497]],.064,.077);
+      strand([[.396,1.21,.487],[.291,1.427,.472],[-.096,1.483,.38],
+        [-.409,1.378,.467],[-.624,1.238,.39]],.063,.08);
+      strand([[.347,1.163,.63],[.122,1.2,.764],[-.193,1.051,.767],
+        [-.449,1.02,.68],[-.677,.803,.437]],.075,.071);
       strand([[.411,1.082,.507],[.284,1.041,.663],[-.04,.876,.778],
         [-.386,.859,.691],[-.579,.711,.555]],.061,.068);
       strand([[.302,1.031,.653],[.115,.928,.757],[-.216,.81,.771],
@@ -214,11 +247,11 @@ export function sculptHair(head,lockGeometry,hair,cut,accessory,style){
       // Stagger curls across the crown so the hairline reads as a
       // swept fringe and individual tips fall at different heights.
       for(let i=-5;i<=5;i++){
-        const x=i*.141,y=1.298-.668*x*x+.065*Math.cos(i*3.7),z=.45-.395*x*x;
+        const x=i*.143,y=1.317-.713*x*x+.089*Math.cos(i*3.7),z=.45-.395*x*x;
         const curl=.112+.042*Math.sin(i*2.103);
         strand([[x-.106,y-.204,z-.156],[x-.18,y+.046,z+.036],
           [x+.041,y+.094,z+.124],[x+curl,y-.081,z+.16],
-          [x+.035,y-.191,z+.226],[x-.085,y-.154,z+.258],[x-.122,y-.284,z+.195]],.148,.144);
+          [x+.035,y-.191,z+.226],[x-.085,y-.154,z+.258],[x-.122,y-.284,z+.195]],.146+.039*Math.sin(i*2.61),.158);
       }
       strand([[.356,1.294,.367],[.267,1.239,.694],[.077,1.036,.805],
         [-.186,.961,.758],[-.265,.822,.693],[-.204,.731,.681],[-.158,.762,.684]],.116,.107);
@@ -227,7 +260,7 @@ export function sculptHair(head,lockGeometry,hair,cut,accessory,style){
       strand([[-.049,1.199,.791],[-.21,1.033,.779],[-.31,.876,.685],[-.278,.746,.739]],.032,.028);
     }
     for(const s of [-1,1]){
-      strand([[s*.654,1.076,.251],[s*.829,.902,.265],[s*.783,.537,.249],[s*.719,.228,.247]],.108,.147);
+      strand([[s*.654,1.076,.251],[s*.809,.902,.265],[s*.751,.533,.249],[s*.713,.226,.247]],.108,.147);
       if(style!==3)strand([[s*.739,1.17,.149],[s*.907,.842,.12],[s*.881,.654,.111],[s*.962,.674,.122]],.091,.112);
     }
   }

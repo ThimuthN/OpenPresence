@@ -31,15 +31,55 @@ function crest(parent,mesh,x,y,z,size){
   mesh(parent,new THREE.ExtrudeGeometry(star,{depth:.013,bevelSize:.004,bevelThickness:.006,bevelSegments:2}),0xffdc92,x,y,z,true);
 }
 
+// Raised folds use an independent piece of cloth so the crease shading
+// never changes the overlapping jacket, sleeves or pale shirt.
 function lapel(parent,mesh,s,color,z,points){
   const geometry=new THREE.BufferGeometry();
-  const vertices=points.flatMap(([x,y])=>[s*x,y,z]);
+  const folded=points[0].length>2;
+  const vertices=points.flatMap(([x,y,,height=0])=>[s*x,y,z+height]);
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
   const outline=points.map(([x,y])=>new THREE.Vector2(s*x,y));
   geometry.setIndex(THREE.ShapeUtils.triangulateShape(outline,[]).flat());
   geometry.computeVertexNormals();
-  const shape=mesh(parent,geometry,color,0,0,0);
-  shape.material.side=THREE.DoubleSide;
+  if(folded){
+    const values=points.flatMap(([,,light])=>[light,light,light]);
+    geometry.setAttribute('color',new THREE.Float32BufferAttribute(values,3));
+    parent.add(new THREE.Mesh(geometry,new THREE.MeshLambertMaterial({
+      color,vertexColors:true,side:THREE.DoubleSide
+    })));
+  }else{
+    const shape=mesh(parent,geometry,color,0,0,0);
+    shape.material.side=THREE.DoubleSide;
+  }
+}
+
+function tailoredShirt(suit,mesh,line,fabric){
+  // Rounded open collar and layered shirt fronts. The rolled edge of
+  // each lapel is higher than its seam and catches the overhead light.
+  const cotton=0xe7eaf4;
+  lapel(suit,mesh,1,cotton,.495,[
+    [-.273,-.142,.55],[-.161,-.203,.67],[-.063,-.233,.75],
+    [.016,-.293,.83],[.061,-.244,.73],[.171,-.195,.67],[.267,-.148,.53],
+    [.168,-.611,.87],[.021,-1.038,.74],[-.141,-.632,1.13]
+  ]);
+  for(const s of [-1,1]){
+    lapel(suit,mesh,s,darken(fabric,.56),.523,[
+      [.236,-.119,.68],[.45,-.257,.91,.015],[.47,-.303,1.04,.014],
+      [.377,-.381,.71],[.48,-.453,1.1],[.293,-.732,.968,.015],
+      [.006,-1.10,.74],[.126,-.631,.52],[.203,-.3,.65]
+    ]);
+    lapel(suit,mesh,s,0xa8a2ae,.552,[
+      [.237,-.137,.54],[.294,-.261,.52],[.13,-.489,.814],[.015,-.299,.65]
+    ]);
+    lapel(suit,mesh,s,0xfffcf6,.559,[
+      [.235,-.117,.58],[.293,-.219,.76],[.277,-.272,.84,.017],
+      [.134,-.471,.94,.024],[.011,-.287,.69,.009],[.103,-.219,1.1,.028],[.185,-.17,.935,.022]
+    ]);
+    line(suit,0xcac5c9,[[s*.02,-.291,.573],[s*.135,-.465,.589],[s*.268,-.283,.582]],.004);
+    line(suit,darken(fabric,.336),[[s*.449,-.298,.54],[s*.371,-.381,.55],[s*.456,-.451,.553]],.006);
+  }
+  line(suit,0xbabac3,[[.039,-.339,.511],[.036,-.516,.511],[.034,-.851,.511]],.004);
+  line(suit,0xfffaf6,[[.031,-.349,.51],[.028,-.502,.51],[.026,-.838,.51]],.005);
 }
 
 export function wardrobe(root,helpers,fabric,outfit,human){
@@ -52,6 +92,16 @@ export function wardrobe(root,helpers,fabric,outfit,human){
       [-.89,.746,.478,0,0],[-.558,.844,.428,0,0],[-.371,.77,.359,0,0],
       [-.263,.492,.315,0,0],[-.219,.341,.288,0,0],[-.153,.251,.218,0,0]
     ]);
+    if(outfit===1){
+      // Recess the neckline under the shirt fronts where the collar opens.
+      const p=torso.attributes.position;
+      for(let i=0;i<p.count;i++){
+        const edge=THREE.MathUtils.smoothstep(Math.abs(p.getX(i)),.025,.285);
+        const y=p.getY(i),drop=Math.max(0,y+.348)*.885*(1-edge);
+        p.setY(i,y-drop);
+      }
+      torso.computeVertexNormals();
+    }
     mesh(root,torso,jacket,0,0,0);
   }
   if(outfit===0){
@@ -83,25 +133,23 @@ export function wardrobe(root,helpers,fabric,outfit,human){
     ]),jacket,0,0,0);
   }
   if(outfit===1){
-    // The torso is front-facing and the layers share a plane so fabric
-    // never pokes through the buttons or the folded collar.
+    // Keep each folded layer in front of the torso at its deepest point.
     const suit=helpers.group(root,0,human?0:.016,human?0:.28);
     if(!human)suit.scale.set(.967,.795,1);
     const cotton=0xf2e6d5;
     if(human){
-      lapel(suit,mesh,1,0xe1d1c3,.511,[[-.241,-.124],[-.137,-.137],[0,-.146],
-        [.137,-.137],[.241,-.124],[.125,-.4],[-.125,-.4]]);
-      line(suit,0xc4b6a7,[[.041,-.307,.521],[.041,-.538,.521],[.041,-.816,.521]],.005);
-    }
-    lapel(suit,mesh,1,cotton,.514,[[-.242,-.17],[-.135,-.618],[0,-1.036],
-      [.135,-.618],[.242,-.17],[0,-.267]]);
-    for(const s of [-1,1]){
-      lapel(suit,mesh,s,darken(fabric,.64),.527,[
-        [.23,-.137],[.492,-.346],[.397,-.403],[.492,-.487],[.006,-1.10],[.122,-.672]
-      ]);
-      lapel(suit,mesh,s,0xfff9ea,.54,[[.235,-.125],[.295,-.247],[.136,-.478],
-        [0,-.283],[.186,-.195]]);
-      line(suit,0xc3b9af,[[s*.014,-.294,.549],[s*.136,-.472,.549],[s*.291,-.246,.549]],.006);
+      tailoredShirt(suit,mesh,line,fabric);
+    }else{
+      lapel(suit,mesh,1,cotton,.514,[[-.242,-.17],[-.135,-.618],[0,-1.036],
+        [.135,-.618],[.242,-.17],[0,-.267]]);
+      for(const s of [-1,1]){
+        lapel(suit,mesh,s,darken(fabric,.64),.527,[
+          [.23,-.137],[.492,-.346],[.397,-.403],[.492,-.487],[.006,-1.10],[.122,-.672]
+        ]);
+        lapel(suit,mesh,s,0xfff9ea,.54,[[.235,-.125],[.295,-.247],[.136,-.478],
+          [0,-.283],[.186,-.195]]);
+        line(suit,0xc3b9af,[[s*.014,-.294,.549],[s*.136,-.472,.549],[s*.291,-.246,.549]],.006);
+      }
     }
     for(let i=0;i<3;i++)oval(suit,0xac966f,0,-.425-i*.163,.526,.018,.02,.012,true);
     if(!human){

@@ -5,9 +5,10 @@ import {loadAster} from './aster.js';
 import {SpeechQueue,streamingSpeechQueue} from './speech-segments.js';
 import {VoiceTurn,SpeechInterrupt,isVoiceStop} from './voice-turn.js';
 import {presentationFrame,parseVisemes,visemeAt,mouthPath,wardrobe,dressCharacter} from './presentation-channel.js';
-import {characterKey,availableEngines,voiceLabel,helloSample,setupCharacterVoice,spokenSettings,voiceName,playDesignStream} from './character-voice.js';
+import {characterKey,lookName,availableEngines,voiceLabel,helloSample,setupCharacterVoice,spokenSettings,voiceName,playDesignStream} from './character-voice.js';
 import {fetchMeetingSpeech} from './meeting-speech.js';
 const $=id=>document.getElementById(id);
+let importedAvatar=false;
 let activeAgent='default', profiles=[], profileBusy=false, documentBusy=false;
 const fields=['name','personality','accent','reduceMotion','provider','endpoint','model','speak','speechRate','voiceProvider','neuralVoice','knowledgeMode'];
 let config={}, hadLegacyConfig=false;try{const raw=localStorage.getItem('op.config');hadLegacyConfig=!!raw;config=JSON.parse(raw||'{}')}catch{}
@@ -50,7 +51,7 @@ function clearMismatchedKey(){if($('key').value&&keyDestination!==inferenceDesti
 $('key').addEventListener('input',()=>{keyDestination=$('key').value?inferenceDestination():null;$('credentialHint').textContent='Keys are kept for the current endpoint only and cleared when the destination changes.';});
 $('endpoint').addEventListener('input',clearMismatchedKey);
 function credential(){clearMismatchedKey();return $('key').value||null;}
-function save(){clearMismatchedKey();for(const id of fields){const el=$(id);config[id]=el.type==='checkbox'?el.checked:el.value}try{localStorage.setItem('op.config',JSON.stringify(config))}catch{}document.documentElement.style.setProperty('--accent',$('accent').value);document.body.classList.toggle('reduce-motion',$('reduceMotion').checked);$('avatarName').textContent=$('name').value||'Nova';$('prompt').placeholder='Message '+$('avatarName').textContent+'…';const bundled=$('provider').value==='bundled';
+function save(){clearMismatchedKey();for(const id of fields){const el=$(id);config[id]=el.type==='checkbox'?el.checked:el.value}try{localStorage.setItem('op.config',JSON.stringify(config))}catch{}document.documentElement.style.setProperty('--accent',$('accent').value);document.body.classList.toggle('reduce-motion',$('reduceMotion').checked);$('avatarName').textContent=$('name').value||'Nova';$('avatarSub').textContent=importedAvatar?'AI companion':('AI companion · '+lookName(characterKey(config.character||'nova'))+' look');$('prompt').placeholder='Message '+$('avatarName').textContent+'…';const bundled=$('provider').value==='bundled';
   for(const id of ['endpoint','model','key'])$(id).disabled=bundled;
   $('starterInfo').hidden=!bundled;
   if($('openSetup'))$('openSetup').hidden=bundled;
@@ -135,6 +136,13 @@ async function prepareSpeech(text,run,options){
   const decoded=await ctx.decodeAudioData(buffer);if(run!==epoch||signal?.aborted)return;
   return {ctx,decoded,timeline:parseVisemes(r.headers.get('X-OP-Visemes'),decoded.duration)};
 }
+// Only the saved local direction is needed to prepare the synthetic voice.
+// Preparation is optional. Playback still reports real generation failures.
+function prepareDesign(options){
+  if(options?.voice_provider!=='qwen'||!voiceReady(options))return;
+  void fetch('/api/speech/prepare',{method:'POST',headers:headers(),redirect:'error',
+    body:JSON.stringify(options)}).catch(()=>{});
+}
 async function requestDesign(text,options,signal){
   if(!voiceReady(options))throw Error('Voice Design is unavailable. Choose an installed voice in Voice & personality.');
   if(!analyser)setState('preparing');
@@ -195,6 +203,7 @@ const voiceSettings=voiceOptions();
 // Generate a short private greeting with the first sentence. Otherwise the
 // designer would need a separate inference just for "Meow!".
 const designed=voiceSettings.voice_provider==='qwen';
+if(designed&&$('speak').checked)prepareDesign(voiceSettings);
 let firstLine=true;
 const current=()=>run===epoch&&!controller?.signal.aborted;
 const queue=!$('speak').checked?null:designed?streamingSpeechQueue((text,signal)=>{
@@ -392,7 +401,7 @@ function animate(now=performance.now()){
   }
   vrm?.update(visualState,openness,reduced,expression,mouthPose,gazeX,gazeY);requestAnimationFrame(animate);
 }animate();
-let avatarEpoch=0, importedAvatar=false;
+let avatarEpoch=0;
 function showPortraitControls(human){
   $('friendOptions').hidden=true;
   $('friendStatus').hidden=true;
@@ -544,13 +553,13 @@ async function selectInk(name='ink'){
     const mod=await import('/assets/vendor/vrm.js');
     if(revision!==avatarEpoch)return;
     inkRenderer=vrm=mod.createInk($('avatarMount'),name);
-    $('vrmStatus').textContent='Ink is ready.';
+    $('vrmStatus').textContent='Cat look ready.';
   }catch{
     if(revision!==avatarEpoch)return;
     $('character').innerHTML=characters.miso;
     $('character').removeAttribute('hidden');
     feedback.hidden=false;
-    feedback.textContent='Ink needs the 3D renderer and WebGL 2. Showing Miso for now.';
+    feedback.textContent='The cat needs the 3D renderer and WebGL 2. Showing the illustrated fox for now.';
     $('vrmStatus').textContent=feedback.textContent;
   }
 }
@@ -577,7 +586,7 @@ async function openAvatarChooser(){
       reduced:()=>motionPreference.matches||$('reduceMotion').checked,
       onSave:saveAvatarChoice
     });
-    if(!$('avatarChooser').open)avatarChooser.open(activeAgent,config.character,importedAvatar);
+    if(!$('avatarChooser').open)avatarChooser.open(activeAgent,config.character,importedAvatar,$('avatarName').textContent);
   }catch{error('Could not open the character chooser. Reload and try again.')}
 }
 for(const id of ['openAvatarChooser','studioAvatarChooser'])$(id).addEventListener('click',openAvatarChooser);
@@ -784,6 +793,7 @@ setupCharacterVoice({
     try{
       const settings=await libraryRequest('/'+agent+'/characters/'+key,data?'PUT':'DELETE',data);
       profiles=profiles.map(p=>p.id===agent?{...p,character_settings:settings}:p);
+      prepareDesign(data?.voice);
       save();
       profileMessage(data?'Character voice and personality saved.':'Character uses agent defaults.');
     }finally{profileBusy=false}

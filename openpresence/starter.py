@@ -11,6 +11,7 @@ import threading
 from pathlib import Path
 
 from .starter_manifest import FILES, QWEN_4B_DIGEST, QWEN_4B_SIZE
+from .weight_check import verified
 
 ROOT = Path(__file__).resolve().parents[1] / 'starter'
 EXE = 'llama-completion.exe'
@@ -19,14 +20,10 @@ END = '[end of text]'
 MAX_CONTEXT = 16384
 OUTPUT_TOKENS = 384
 SPOKEN_GUIDANCE = (
-    'Answer the latest request directly in the user’s language. Respect the requested length and format. '
-    'Usually one or two sentences are enough. For advice, offer one action they can try now. '
-    'When helping someone find a story, ask about a small telling moment. '
-    'When drafting for someone, give only the words they can say. Write as the user in first person '
-    '(I, my, we) unless told otherwise. For a story, use the relationship and the exact details from '
-    'the user’s own memory. Stay literal. Keep who did what for whom, the setting, objects, numbers '
-    'and quotes. Put the most specific action or fact first and let it stand on its own. '
-    'Avoid invented details, greetings, clichés, metaphors and commentary.'
+    "Use the user's language and requested format. For advice, offer one practical step. "
+    'For drafts give only what to say in first person (I, my, we). Lead with the most specific '
+    'number or action from the conversation. Keep who did what for whom, relationships and '
+    'quotes exact. Avoid inventions, greetings and clichés.'
 )
 
 
@@ -59,8 +56,9 @@ def verify_model():
         identity = (path, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
         if identity != _verified_model:
             expected = QWEN_4B_DIGEST if info.st_size == QWEN_4B_SIZE else FILES[MODEL]
+            receipts = ROOT if os.getenv('OPENPRESENCE_QWEN_QUICK_START') == '1' else None
             with path.open('rb') as file:
-                if hashlib.file_digest(file, 'sha256').hexdigest() != expected:
+                if not verified(file, expected, receipts=receipts):
                     raise RuntimeError('Model verification failed. Reinstall from a trusted copy.')
             _verified_model = identity
 
@@ -135,6 +133,12 @@ def _runner(prompt, tokens, options):
         env['GGML_VK_VISIBLE_DEVICES'] = ''
         device_args = ['--device', 'none', '--gpu-layers', '0', '--no-op-offload',
                        '--no-kv-offload', '--no-repack']
+        # The CPU prompt pass benefits from SMT on the tested desktop. Leave
+        # a logical CPU free, and keep llama.cpp's defaults for generation,
+        # larger machines and the explicitly limited background primer.
+        cpus = getattr(os, 'process_cpu_count', os.cpu_count)()
+        if cpus and 4 <= cpus <= 12 and '--threads-batch' not in options:
+            device_args += ['--threads-batch', str(cpus - 1)]
     # The text-file reader drops a final newline from the non-thinking prefix.
     # Binary mode preserves exactly the UTF-8 bytes emitted by format_prompt.
     return subprocess.Popen(
@@ -156,10 +160,10 @@ _NOVA_SYSTEM = (
 _NOVA_PREFIX = format_prompt([{'role': 'system', 'content': _NOVA_SYSTEM}]).removesuffix(format_prompt([]))
 
 
-# Pinned b13171 CPU session for this exact 200-token Qwen3 4B prefix.
+# Pinned b13171 CPU session for this exact 117-token Qwen3 4B prefix.
 # A different format or token count falls back to uncached inference.
-_SESSION_HEADER = b'nsgg' + (11).to_bytes(4, 'little') + (200).to_bytes(4, 'little')
-_SESSION_BYTES = 29_347_841
+_SESSION_HEADER = b'nsgg' + (11).to_bytes(4, 'little') + (117).to_bytes(4, 'little')
+_SESSION_BYTES = 17_107_665
 
 
 def _cache_enabled():

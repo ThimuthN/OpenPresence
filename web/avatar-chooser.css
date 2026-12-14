@@ -18,6 +18,7 @@
   display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:29px 30px 20px
 }
 #avatarChooserTitle,#avatarChooserName {
+  overflow-wrap:anywhere;
   display:block;font:460 35px/1.13 'Newsreader',Georgia,serif;letter-spacing:-.045em;margin:0
 }
 #avatarChooserInfo,#avatarChooserStatus,#avatarChooserDescription {

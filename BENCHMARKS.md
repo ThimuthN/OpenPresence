@@ -1,5 +1,21 @@
 # Benchmarks and measurement protocol
 
+## 0.32 on Windows x64
+
+Local development measurements on an i5-10400F with an RTX 3060 Ti (8 GB), using a USB hard drive on I:. Synthetic English inputs and isolated test profiles. No call to a commercial meeting service. These are observations from individual runs. Storage cache state, simultaneous recordings and memory pressure vary.
+
+| Measurement | Result | What it covers |
+| --- | --- | --- |
+| Voice file verification | 11.181 s for a full read with OS caching, 0.040 s with a matching receipt | Verification only. A separate cold verification took about 157 s. |
+| Bundled 4B GGUF verification | 18.113 s full, 0.009 s with a matching receipt | A fresh Python verification state each time on the same file. Excludes loading for inference. |
+| GPU time to first nonquiet packet | 0.357-0.480 s for six repeat-direction requests | Warm worker, fixed synthetic cue retained. Three new directions took 0.917-1.127 s. The first request with full verification before the cross-interpreter receipt fix took 97.827 s. |
+| Packaged chat to first scheduled sound | 20.476 s, 4.235 s, 5.394 s | Three successive private turns in one test. Local 4B text generation then streamed Voice Design. The last two turns had buffer gaps up to 112 ms. No acoustic measurement. |
+| Local direct-call draft | 71.448 s | Question submitted to reviewable text on an early run. Speech preparation and host review were separate. |
+
+The Windows preview used a synthetic microphone file, a selected Today note, an actual bundled 4B answer and an approved WAV received by a second local browser context over WebRTC. The guest granted consent and later removed Nova. Both a voice audition and presenter test timed out in a subsequent busy-drive session before extending the receipt optimization to the GGUF. These results do not establish conversational latency or isolated causality.
+
+A separate paired, fixed-seed CPU test measured first text from the source runner. Two default Nova turns changed from 7.608 and 10.076 s to 3.733 and 3.949 s. Custom profile turns changed from 6.069 and 6.057 s to 4.178 and 4.902 s. Meeting prompts changed from 5.868 and 5.441 s to 5.620 and 4.557 s. The new runner shortens the guidance and changes prompt-processing parallelism. Do not extrapolate these small samples to end-to-end conversation.
+
 ## 0.31 on Windows x64
 
 ### VoiceDesign on an RTX 3060 Ti

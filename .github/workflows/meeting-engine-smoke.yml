@@ -6,6 +6,10 @@ on:
     paths:
       - '.github/workflows/meeting-engine-smoke.yml'
       - 'scripts/meeting_engine_smoke.py'
+      - 'scripts/meeting_host.py'
+      - 'scripts/meeting_tunnel.py'
+      - 'scripts/meeting_preflight.py'
+      - 'tests/test_meeting_tunnel.py'
       - 'openpresence/joinly_http.py'
       - 'openpresence/meetings.py'
 permissions:
@@ -27,12 +31,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m pip install -r requirements.txt
-      - name: Start real local meeting engine (no call)
+      - run: python -m pip install -r requirements.txt 'pytest>=8,<10'
+      - name: Pull the pinned meeting engine
         run: |
           set -euo pipefail
           docker pull "$JOINLY_IMAGE"
           docker image inspect "$JOINLY_IMAGE" --format '{{json .RepoDigests}}' | tee joinly-image.json
+      - name: Verify Linux engine binding and cleanup with simulated SSH input (no call)
+        env:
+          OPENPRESENCE_REQUIRE_MEETING_HOST: '1'
+        run: python -m pytest -q tests/test_meeting_tunnel.py -k linux_docker
+      - name: Start real local meeting engine (no call)
+        run: |
+          set -euo pipefail
           docker run -d --name op-smoke-joinly -p 127.0.0.1:8000:8000 "$JOINLY_IMAGE" --stt whisper --tts kokoro
           ready=false
           for attempt in $(seq 1 90); do
@@ -58,5 +69,6 @@ jobs:
       - name: Clean up local engine
         if: always()
         run: |
+          docker rm -f openpresence-meetings || true
           docker logs --tail 80 op-smoke-joinly || true
           docker rm -f op-smoke-joinly || true

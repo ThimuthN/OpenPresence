@@ -1,4 +1,10 @@
-# OpenPresence 0.31.0 developer handoff
+# OpenPresence 0.32.0 developer handoff
+
+Based on `218fbbc`. The assistant's name and the look label have separate jobs. Keep saved keys such as `ink` and `nova` stable. The chooser calls these Cat and Classic. If you edit a face, inspect the idle profile, round vowels and smile on the rendered rig. Rebuild the renderer and refresh chooser portraits together.
+
+The optional launcher enables a local Windows weight receipt and background synthesis preparation. A fixed synthetic line supplies speaker context. No conversations or user recordings go into that context. Recheck the streaming and WAV paths before upgrading the pinned inference libraries. See [measurements](BENCHMARKS.md). For a trusted, separately provisioned Linux meeting host, see the [tunnel instructions](docs/MEETING_HOST.md).
+
+## 0.31.0 history
 
 Based on `67e1a98`. Review [Voice Design](docs/VOICE_DESIGN.md), [meeting checks](docs/MEETINGS.md) and [release gates](ACCEPTANCE.md).
 

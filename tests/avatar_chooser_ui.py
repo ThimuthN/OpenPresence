@@ -19,6 +19,9 @@ def exercise(page, library):
     dialog.wait_for()
     page.wait_for_selector('#avatarChooserPreview[data-ready=true][data-look=fox]')
     assert page.locator('#avatarChoices [role=radio]').count() == 15
+    assert page.inner_text('#avatarChooserTitle') == 'Choose a look for ' + page.inner_text('#avatarName')
+    assert page.inner_text('#avatarChoices [data-look=ink]') == 'Cat'
+    assert page.inner_text('#avatarChoices [data-look=nova]') == 'Classic'
     assert page.locator('#avatarChoices [data-look=fox]').evaluate('el=>el===document.activeElement')
     assert page.inner_text('#avatarChooserDescription') == 'Your custom look'
     page.keyboard.press('ArrowRight')

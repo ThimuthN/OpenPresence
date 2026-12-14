@@ -295,6 +295,15 @@ async def speech(data: Speech, request: Request):
     except Exception:
         raise HTTPException(503, 'Local speech generation failed. Check the selected voice engine, dependencies and model files.') from None
 
+@app.post('/api/speech/prepare', dependencies=[Depends(authorized)])
+def prepare_speech(data: VoiceSelection):
+    if data.voice_provider != 'qwen':
+        raise HTTPException(422, 'Voice preparation requires VoiceDesign.')
+    if os.getenv('OPENPRESENCE_QWEN_PRELOAD') != '1' or not qwen_voice.available_voices():
+        return {'prepared': False}
+    return {'prepared': qwen_voice.prepare(data.voice, data.voice_design)}
+
+
 @app.post('/api/speech/stream', dependencies=[Depends(authorized)])
 async def stream_speech(data: Speech):
     if data.voice_provider != 'qwen':

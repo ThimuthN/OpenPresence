@@ -2,15 +2,15 @@
 
 For an NVIDIA GPU on Windows, [install Voice Design](VOICE_DESIGN.md) to describe the sound in your own words. Leave the personality field for the way your companion answers.
 
-## Make Ink your own
+## Make Cat your own
 
-1. Choose **Change look → Ink → Save look**. Open the voice control beside the message box.
+1. Choose **Change look → Cat → Save look**. Open the voice control beside the message box.
 2. Choose **Playful** or write your own instructions. Try “Keep the jokes gentle. If I sound worried, help me pick one thing I can do in two minutes.”
 3. Keep “Meow!” in **First reply in a private chat** or clear it. Try **Studio → Heart**, blend in **Bella** at **35%** and set the pace to **0.96×**. Use **Hear a sample** to watch and listen. The preview uses a short example line. It never sends a message to the model.
-4. Choose **Save for Ink**. Enable **Speak replies** for audible chat. Start an empty conversation to hear the opening. It is added to the first reply only. Returning to a conversation with history keeps that history.
-5. Switch to Presenter and try **Direct**, Michael and “All right.” Return to Ink to recover the earlier choices. Changing clothes keeps the same settings. **Use agent defaults** removes this character's overrides.
+4. Choose **Save for this look**. Enable **Speak replies** for audible chat. Start an empty conversation to hear the opening. It is added to the first reply only. Returning to a conversation with history keeps that history.
+5. Switch to Presenter and try **Direct**, Michael and “All right.” Return to Cat to recover the earlier choices. Changing clothes keeps the same settings. **Use agent defaults** removes this character's overrides.
 
-![Ink in the Windows voice editor](voice-studio-windows.png)
+![Cat in the Windows voice editor](voice-studio-windows.png)
 
 The personality controls the wording requested from the text model. The voice, blend and pace control the sound. The tone buttons supply editable writing suggestions. They do not train a model or guarantee an emotion. Studio interpolates two voices with the same accent. At 35%, the second contributes 35% of the voice vector. There is no voice cloning or microphone capture in this editor.
 

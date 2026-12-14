@@ -1,5 +1,7 @@
 # Windows Starter preview
 
+The [optional Voice Design launcher](VOICE_DESIGN.md) can reuse a verification receipt for an unchanged local GGUF on Windows NTFS. Executables and DLLs still receive full verification. Use the ordinary launcher for full model hashing at startup.
+
 Starter is an optional Windows x64 portable build. The standard GitHub Actions installer continues to ship without weights. Both use the same app code.
 
 ## Optional Voice Design

@@ -1,23 +1,24 @@
+import {lookName} from './character-voice.js';
 import {loadAster} from './aster.js';
 import {characters} from './characters.js';
 import {wardrobe,dressCharacter} from './presentation-channel.js';
 
 const choices=[
-  ['ink','Ink','Longhair cat','ink'],
-  ['fox','Fox','Cinnamon coat','f1-00010'],
-  ['human','Human','Chestnut waves','f1-5201010'],
-  ['anime','Anime','Midnight bob','f1-5122001-10'],
-  ['cyber','Humanoid','Synthetic features','f1-5331002-21'],
-  ['bear','Bear','Cocoa coat','f1-11211'],
-  ['presenter','Presenter','Short hair','f1-5130002-31'],
-  ['rabbit','Rabbit','Vanilla coat','f1-22422'],
-  ['dragon','Dragon','Storm scales','f1-33110'],
-  ['unicorn','Unicorn','Rainbow mane','f1-42200'],
-  ['aster','Aster','Low-poly robot','aster'],
-  ['nova','Nova','Original illustration','nova'],
-  ['orbit','Orbit','Illustrated sphere','orbit'],
-  ['miso','Miso','Illustrated fox','miso'],
-  ['sage','Sage','Illustrated portrait','sage']
+  ['ink','Longhair cat','ink'],
+  ['fox','Cinnamon coat','f1-00010'],
+  ['human','Chestnut waves','f1-5201010'],
+  ['anime','Midnight bob','f1-5122001-10'],
+  ['cyber','Synthetic features','f1-5331002-21'],
+  ['bear','Cocoa coat','f1-11211'],
+  ['presenter','Short hair','f1-5130002-31'],
+  ['rabbit','Vanilla coat','f1-22422'],
+  ['dragon','Storm scales','f1-33110'],
+  ['unicorn','Rainbow mane','f1-42200'],
+  ['aster','Low-poly robot','aster'],
+  ['nova','Original illustration','nova'],
+  ['orbit','Illustrated sphere','orbit'],
+  ['miso','Illustrated fox','miso'],
+  ['sage','Illustrated portrait','sage']
 ];
 
 // Vector markup comes from the same bundled source as the stage. An isolated
@@ -28,7 +29,8 @@ function vectorImage(markup){
   return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
 }
 function looksFor(current){
-  const list=choices.map(([id,name,description,code])=>{
+  const list=choices.map(([id,description,code])=>{
+    const name=lookName(id);
     const target=wardrobe(code),active=wardrobe(current);
     const styled=target&&active&&target.style===active.style&&target.base.slice(0,4)===active.base.slice(0,4)&&code!==current;
     const vector=['nova','orbit','miso','sage'].includes(id);
@@ -126,7 +128,7 @@ export function setupAvatarChooser({reduced,onSave}){
       void select(index);
     };
   }
-  function open(id,current,imported){
+  function open(id,current,imported,name){
     agent=id;
     looks=looksFor(current);
     grid.replaceChildren();
@@ -143,8 +145,9 @@ export function setupAvatarChooser({reduced,onSave}){
       button.addEventListener('click',()=>{if(index!==i)select(i)});
       grid.append(button);
     }
+    $('avatarChooserTitle').textContent='Choose a look for '+name;
     $('avatarChooserInfo').textContent=imported?'Saving replaces the imported avatar on this device.':
-      'Your chats stay with you. Saved voices and personalities follow each character.';
+      'Your chats stay with this assistant. Each look can have its own voice and personality.';
     index=Math.max(0,looks.findIndex(item=>item.code===current));
     grid.children[index].autofocus=true;
     dialog.showModal();
