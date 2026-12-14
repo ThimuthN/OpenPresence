@@ -82,6 +82,12 @@ Python 3.11+ and eSpeak/eSpeak NG for OS voice. Run `./start.sh` or install `req
 
 ### What your companion remembers
 
+Choose **Introduce yourself** on the opening screen. Start with a name, a project, a preference or a goal. Skip this step whenever you want. You can chat without creating a profile first.
+
+For a longer introduction, choose **Memory → Learn from notes**. Paste up to 1,000,000 UTF-16 units or use your retained messages from the current chat. Pasting more than the chat box can hold opens this review without changing the draft. Use **Focus on** to narrow the list by topic. Review up to 24 suggestions, correct names and speaker attribution, and tick only the details you want saved. For a related note, choose whether to keep both or replace the saved version. Nothing is preselected.
+
+The browser ranks excerpts locally. Only selected details and any originals you explicitly replace are submitted for saving. The English patterns can miss important facts, misunderstand speakers or include sensitive text. Avoid pasting secrets. Closing the review clears its fields. The original chat or draft remains separate.
+
 Say or type **Remember that I keep Fridays for deep work**. Review the proposed text and press **Remember**. Voice mode stops for this review. Open **Memory → Personal memories** to add, edit or forget a fact. A profile can keep 200 entries of up to 500 characters each. Switch looks on the same companion to keep its memories. Switch profiles to keep them separate.
 
 Private chat with the included model recalls up to five saved facts within a 1,000-byte budget. Only notes with matching topic words are included, with newer entries breaking ties. English weekdays match singular and plural forms. Ask “What do you remember about me?” to request a recent sample across topics. Edit outdated notes directly. Indirect questions can miss relevant facts, and a shared word can still surface an unrelated note. Documents remain separate under Library. A saved chat stores its own copy of the conversation. No automatic recording or permanent transcript is required.

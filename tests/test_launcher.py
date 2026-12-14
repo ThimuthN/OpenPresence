@@ -56,6 +56,25 @@ def test_windowed_browser_failure_stops_service(monkeypatch):
         assert server.should_exit
 
 
+def test_packaged_conversation_preserves_explicit_choices(monkeypatch):
+    server = Server()
+    monkeypatch.setattr(run.sys, 'frozen', True, raising=False)
+    monkeypatch.setattr(run.sys, 'argv', ['run.py','--no-browser','--port','0','--conversation'])
+    monkeypatch.setattr(run.uvicorn, 'Server', lambda config: server)
+    server.should_exit = True
+    monkeypatch.setenv('OPENPRESENCE_KEEP_MODEL', 'cpu')
+    monkeypatch.delenv('OPENPRESENCE_WARM_RECOGNITION', raising=False)
+    monkeypatch.delenv('OPENPRESENCE_QWEN_QUICK_START', raising=False)
+    try:
+        run.main()
+        assert run.os.environ['OPENPRESENCE_KEEP_MODEL'] == 'cpu'
+        assert run.os.environ['OPENPRESENCE_WARM_RECOGNITION'] == '1'
+        assert run.os.environ['OPENPRESENCE_QWEN_QUICK_START'] == '1'
+    finally:
+        run.os.environ.pop('OPENPRESENCE_WARM_RECOGNITION', None)
+        run.os.environ.pop('OPENPRESENCE_QWEN_QUICK_START', None)
+
+
 def test_explicit_windowed_browser_uses_stop_dialog(monkeypatch):
     server = Server()
     monkeypatch.setattr(run, 'windowed', lambda: True)

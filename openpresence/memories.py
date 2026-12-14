@@ -52,6 +52,56 @@ def save(agent_id: str, fact: Fact):
         return {'id': key, 'text': fact.text}
 
 
+class PreviousFact(Fact):
+    id: str = Field(pattern=r'^[0-9a-f]{32}$')
+
+
+class Selection(Fact):
+    replace: PreviousFact | None = None
+
+
+class Review(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    items: list[Selection] = Field(min_length=1, max_length=24)
+
+
+def _identity(text):
+    return ' '.join(text.casefold().split())
+
+
+@router.post('/review')
+def remember_selected(agent_id: str, review: Review):
+    """Only receive reviewed facts. Compare revisions and apply the entire batch together."""
+    with library.db() as conn:
+        try:
+            library.check_agent(conn, agent_id)
+        except KeyError:
+            raise HTTPException(404, 'Companion unavailable.') from None
+        # library.db already holds a SQLite write transaction.
+        current = {row['id']:row['text'] for row in rows(conn, agent_id)}
+        updated = 0
+        for item in review.items:
+            if item.replace:
+                if current.pop(item.replace.id, None) != item.replace.text:
+                    raise HTTPException(409, 'A memory changed. Review the latest version and try again.')
+                updated += 1
+        if len(current) + len(review.items) > LIMIT:
+            raise HTTPException(409, 'Not enough space. Choose fewer memories or forget an old one.')
+        seen = {_identity(text) for text in current.values()}
+        for item in review.items:
+            key = _identity(item.text)
+            if key in seen:
+                raise HTTPException(409, 'This selection repeats a memory. Review your choices.')
+            seen.add(key)
+            if item.replace:
+                uid = item.replace.id
+                conn.execute('UPDATE memories SET text=? WHERE id=? AND agent_id=?',
+                             (private_store.seal(item.text, agent_id, uid), uid, agent_id))
+            else:
+                insert(conn, agent_id, item.text)
+        return {'added':len(review.items)-updated, 'updated':updated}
+
+
 @router.put('/{key}')
 def edit(agent_id: str, key: str, fact: Fact):
     with library.db() as conn:

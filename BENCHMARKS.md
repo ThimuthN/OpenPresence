@@ -1,5 +1,11 @@
 # Benchmarks and measurement protocol
 
+## Longer conversations and first use
+
+On the Windows development PC with the staged 4B package on drive I, a new test profile and the conversation launch option reached HTTP health in 3.20 s and worker readiness in 12.30 s. Restarting with that profile took 1.14 s and 3.20 s respectively. Studio speech was selected without opening settings. A typed question after restart recalled both approved fictional facts. The weights shared an NTFS file with a previous preview. This was not a clean install or a controlled cold boot.
+
+A synthetic 5,456-byte formatted prompt repeated “Adjust the schedule.” 255 times and asked for the single word RIVER. First text from an already initialized v2 GPU worker took 7.029 s on the initial trial. A separate process measured 0.280, 0.262 and 0.265 s in succession, followed by 9.556 s for the previous one-shot path with the resident worker closed. All returned RIVER. The runs are ordered, small and susceptible to caching. These numbers exclude recognition, speech generation, audio buffering and playback. A 10,101-byte token-heavy prompt triggered the fallback signal and the same worker answered the next short prompt.
+
 ## Playback continuity on the external Windows drive
 
 Same fictional Friday scheduling question, Qwen3 4B GPU mode, Studio Heart, simulated browser microphone and a real WebRTC guest on one PC. A gap inside the reply means consecutive samples below the 480-unit threshold for over 350 ms. The question-to-reply times include approximately two seconds of organizer review.

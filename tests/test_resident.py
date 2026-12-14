@@ -78,6 +78,27 @@ def test_large_requests_use_existing_runner():
     asyncio.run(exercise())
 
 
+def test_extended_worker_checks_tokens_before_fallback(monkeypatch, tmp_path):
+    proc = fake_process(b''.join(map(frame, [
+        b'ready-v2', b'fit', b'yes', b'', b'overflow', b'again', b''])))
+    monkeypatch.setattr(resident.subprocess, 'Popen', lambda *args, **kwargs: proc)
+    monkeypatch.setenv('SystemRoot', str(tmp_path))
+
+    async def fallback():
+        yield 'long'
+
+    async def exercise():
+        worker = resident.Resident()
+        await worker.prepare(tmp_path, lambda: None, 'gpu')
+        for prompt, expected in [(b'word '*900,'yes'),(b'0 '*5000,'long'),
+                                 (b'x'*16385,'long'),(b'ok','again')]:
+            assert [s async for s in worker.stream(prompt, fallback)] == [expected]
+        assert not proc.stopped
+        assert proc.stdin.getvalue() == frame(b'word '*900)+frame(b'0 '*5000)+frame(b'ok')
+        worker.close()
+    asyncio.run(exercise())
+
+
 def test_resident_requires_opt_in_and_installed_helper(monkeypatch, tmp_path):
     monkeypatch.setattr(starter, 'ROOT', tmp_path / 'starter')
     monkeypatch.setattr(starter, 'available', lambda: True)

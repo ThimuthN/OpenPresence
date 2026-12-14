@@ -1,5 +1,6 @@
 """Loopback application launcher with an optional native WebView host."""
 import argparse
+import os
 import re
 from urllib.parse import urlsplit
 import socket
@@ -181,7 +182,13 @@ def main():
     parser.add_argument('--native',action='store_true',help='Use the optional native WebView desktop host')
     parser.add_argument('--browser',action='store_true',help='Force the external browser instead of the native host')
     parser.add_argument('--global-shortcut',action='store_true',help='Opt in to Ctrl+Alt+O to show the Windows native window; does not activate audio')
+    parser.add_argument('--conversation', action='store_true',
+                        help='Warm bundled speech and keep the installed model ready for conversation')
     args=parser.parse_args()
+    if args.conversation and getattr(sys, 'frozen', False):
+        os.environ.setdefault('OPENPRESENCE_KEEP_MODEL', 'gpu')
+        os.environ.setdefault('OPENPRESENCE_WARM_RECOGNITION', '1')
+        os.environ.setdefault('OPENPRESENCE_QWEN_QUICK_START', '1')
     with socket.socket() as sock:
         try:sock.bind(('127.0.0.1',args.port))
         except OSError:

@@ -1,0 +1,57 @@
+#learn {
+  width:min(640px,95vw);max-width:none;max-height:93dvh;overflow:auto;
+  padding:22px clamp(16px,4vw,34px) 24px;color:var(--text);background:var(--panel);
+  border:1px solid var(--line);border-radius:26px;box-shadow:0 24px 100px #0002;
+}
+#learn [hidden] {display:none!important}
+#learn[open] {display:flex;flex-direction:column}
+#learn::backdrop {background:#111b174d;backdrop-filter:blur(9px)}
+#learn :is(header,footer,.learn-kicker,.learn-tools,.learn-actions,label) {
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+}
+#learn header {padding:0;border:0;background:none;height:auto}
+#learn .learn-kicker {color:var(--muted);font-size:13px;letter-spacing:.02em;font-weight:600}
+#learnClose {font:24px/1 sans-serif;padding:5px;width:36px;height:36px;border-radius:50%}
+#learn h2 {font:400 clamp(30px,5vw,40px)/1.1 Newsreader,Georgia,serif;letter-spacing:-.035em;margin:22px 0 8px}
+#learnIntro,#learnStatus,#learnCount,#learn label span {
+  color:var(--muted);font-size:13px;line-height:1.5;font-weight:400;letter-spacing:normal;
+}
+#learnIntro {margin:0 0 18px;max-width:64ch;font-size:14px}
+#learnStarts {display:flex;gap:6px;flex-wrap:wrap;margin:0 0 17px}
+#learnStarts[hidden] {display:none}
+#learnStarts button {border-radius:22px;border:1px solid var(--line);color:var(--text);background:transparent;font-size:13px;padding:8px 12px}
+#learnStarts button:hover {background:var(--subtle)}
+#learnEntry,#learnReview {overflow:auto;overscroll-behavior:contain;margin:0 -6px;padding:5px 6px;min-height:110px}
+#learn label {font-size:14px;font-weight:600;margin:0 0 7px;color:var(--text);text-transform:none;letter-spacing:normal}
+#learn :is(textarea,input[type=text]) {
+  display:block;width:100%;background:var(--input);border:1px solid var(--line);
+  color:var(--text);font:inherit;font-size:15px;line-height:1.5;padding:10px 14px;border-radius:13px;
+}
+#learn textarea {resize:vertical;min-height:60px}
+#learn .learn-tools {margin:8px 0 14px}
+#learnCount {margin-left:auto}
+#learnChat {padding:6px 9px;font-size:13px}
+#learn footer {margin-top:17px;border-top:1px solid var(--line);padding:16px 0 0}
+#learnStatus {flex:1 1 140px}
+#learn .learn-actions {margin-left:auto}
+#learn button {white-space:normal}
+#learnItems {padding:0;margin:0;list-style:none}
+#learnItems li {display:block;padding:15px 12px;border-top:1px solid var(--line)}
+#learnItems li:has(:checked[type=checkbox]) {background:var(--subtle)}
+#learnItems label {justify-content:flex-start;cursor:pointer}
+#learnItems label span,#learnItems select {margin-left:auto}
+#learnItems input {appearance:auto;accent-color:var(--action);width:19px;height:19px;margin:0}
+#learnItems textarea {padding:6px 8px;background:transparent;border:1px solid transparent;border-radius:8px}
+#learnItems textarea:is(:hover,:focus) {background:var(--input);border-color:var(--line)}
+#learn .learn-prior {margin:6px 0 0 9px;border-left:2px solid var(--line);padding-left:12px}
+#learn .learn-prior :is(p,label,select) {font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+#learn .learn-prior p {color:var(--muted);margin:0}
+#learn .learn-prior select {width:auto;max-width:100%;padding:6px 8px}
+@media(max-width:510px),(max-height:600px){
+  #learn {padding:12px 16px;max-height:96dvh}
+  #learn h2 {margin-top:10px;font-size:28px}
+  #learnIntro {font-size:13px;margin-bottom:8px}
+  #learn footer {margin-top:6px;padding-top:8px;gap:6px}
+  #learn .learn-actions {gap:4px}
+  #learn .learn-actions button {padding:10px;font-size:13px}
+}

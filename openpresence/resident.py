@@ -29,6 +29,7 @@ class Resident:
     def __init__(self):
         self.process = None
         self.lock = asyncio.Lock()
+        self.extended = False
         self.state = 'loading'
 
     def close(self):
@@ -58,7 +59,9 @@ class Resident:
                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                     creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
                 async with asyncio.timeout(180):
-                    if await asyncio.to_thread(read_packet, self.process.stdout) != b'ready':
+                    hello = await asyncio.to_thread(read_packet, self.process.stdout)
+                    self.extended = hello == b'ready-v2'
+                    if not self.extended and hello != b'ready':
                         raise RuntimeError('Local model did not confirm startup.')
                 self.state = 'ready'
             finally:
@@ -69,7 +72,7 @@ class Resident:
         # Wait for the one running preload. Larger contexts retain the original runtime.
         async with self.lock:
             proc = self.process
-            if proc is None or proc.poll() is not None or len(prompt) > 3584:
+            if proc is None or proc.poll() is not None or len(prompt) > (16384 if self.extended else 3584):
                 if proc and proc.poll() is not None:
                     self.close()
                 async with aclosing(fallback()) as response:
@@ -79,6 +82,17 @@ class Resident:
             complete = False
             try:
                 await asyncio.to_thread(send_prompt, proc.stdin, prompt)
+                # v2 acknowledges long prompts after tokenization, before decoding.
+                if len(prompt) > 3584:
+                    admission = await asyncio.to_thread(read_packet, proc.stdout)
+                    if admission == b'overflow':
+                        complete = True
+                        async with aclosing(fallback()) as response:
+                            async for token in response:
+                                yield token
+                        return
+                    if admission != b'fit':
+                        raise RuntimeError('Invalid local model admission.')
                 decoder = codecs.getincrementaldecoder('utf-8')('replace')
                 for _ in range(385):
                     part = await asyncio.to_thread(read_packet, proc.stdout)

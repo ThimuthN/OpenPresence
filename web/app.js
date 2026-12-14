@@ -751,6 +751,7 @@ init().then(()=>{
   meetingPoll=setInterval(refreshMeeting,2500);
   profileReady.finally(()=>{
     profileLoaded=true;
+    if($('introduce'))$('introduce').disabled=false;
     $('voiceSetup').disabled=state!=='idle'||handsFree;
     $('studioCustomize').disabled=false;
     $('openAvatarChooser').disabled=$('studioAvatarChooser').disabled=false;
@@ -1133,7 +1134,40 @@ function renderSources(answer,sources){const parent=answer.parentElement;parent.
 
 // Explicit snapshots: no implicit persistence or restore. Secrets and meeting transcripts are not included.
 let memoryBusy=false;
-function openMemories(prefill=''){
+$('introduce').onclick=()=>learnFromNotes('',true);
+async function learnFromNotes(initial,intro=false){
+  if(!token||profileBusy||privacyBusy||documentBusy||memoryBusy||state!=='idle'||handsFree){
+    error('Finish the current turn and exit voice mode before reviewing notes.');
+    return;
+  }
+  const agent=activeAgent,path='/'+agent+'/memories';
+  document.querySelector('.memory-menu').open=false;
+  memoryBusy=true;
+  try{
+    const {reviewNotes}=await import('./memory-review.js');
+    reviewNotes({
+      initial,intro,name:$('name').value,protection:storageNotice(),
+      chat:history.filter(m=>m.role==='user').map(m=>m.content).join('\n'),
+      list:()=>libraryRequest(path),
+      commit:items=>libraryRequest(path+'/review','POST',{items}),
+      finished:result=>{
+        memoryBusy=false;
+        if(result&&agent===activeAgent)openMemories('',result.added+' added, '+result.updated+' updated.');
+      }
+    });
+  }catch(e){memoryBusy=false;error(e.message);}
+}
+$('learnNotes').onclick=()=>learnFromNotes($('prompt').value);
+$('prompt').addEventListener('paste',event=>{
+  const field=event.currentTarget;
+  const text=event.clipboardData?.getData('text/plain');
+  if(text&&text.length+field.value.length-(field.selectionEnd-field.selectionStart)>field.maxLength){
+    event.preventDefault();
+    void learnFromNotes(text);
+  }
+});
+
+function openMemories(prefill='',notice=''){
   if(state!=='idle'||profileBusy||privacyBusy||memoryBusy||!token){
     error('Finish the current turn before opening memories.');
     return;
@@ -1212,7 +1246,7 @@ function openMemories(prefill=''){
     void refresh(()=>libraryRequest(path+(editing?'/'+editing:''),editing?'PUT':'POST',{text}),'Remembered.');
   };
   dialog.showModal();
-  void refresh();
+  void refresh(null,notice);
 }
 $('openMemories').onclick=()=>openMemories();
 

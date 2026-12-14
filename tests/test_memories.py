@@ -65,3 +65,33 @@ def test_recall_only_matches_relevant_notes_and_edits(client):
     assert memories.recall('default','What is Friday for?') == []
     assert memories.recall('default','What do you remember about me?') == [
         'My private hiking spot is Fern Ridge.', 'Mondays are for writing.']
+
+
+def test_review_batch_is_atomic_and_conflict_aware(client):
+    old = client.post(PATH, json={'text':'I prefer tea.'}).json()
+    other = client.post(PATH, json={'text':'I live in Oslo.'}).json()
+    url = PATH+'/review'
+    change = {'text':'I prefer coffee.', 'replace':old}
+    data = {'items':[{'text':'My dog is named Ash.'}, change]}
+    assert client.post(url,json=data).json() == {'added':1,'updated':1}
+    assert client.post(url,json={'items':[{'text':'Uncommitted'},change]}).status_code == 409
+    rows = client.get(PATH).json()
+    assert len(rows) == 3 and other in rows
+    assert old not in rows and 'Uncommitted' not in str(rows)
+    assert client.post(url,json={'items':[{'text':'i   LIVE in OSLO.'}]}).status_code == 409
+    assert client.post(url,json={'items':[{'text':'Same'},{'text':'same'}]}).status_code == 409
+    assert client.post(url,json={'items':[]}).status_code == 422
+    assert client.post(url,json={'items':[{'text':'test'}]*25}).status_code == 422
+    assert client.post(url,json={'items':[{'text':'not valid','replace':{'id':'x'}}]}).status_code == 422
+
+
+def test_review_cannot_overwrite_another_profile_or_exceed_capacity(client,monkeypatch):
+    note = client.post(PATH,json={'text':'First'}).json()
+    pwd = 'temporary fixture password'
+    other = backup.restore_agent(backup.export_agent('default',pwd),pwd)['id']
+    data = {'items':[{'text':'Replacement','replace':note}]}
+    assert client.post(PATH.replace('default',other)+'/review',json=data).status_code == 409
+    monkeypatch.setattr(memories,'LIMIT',1)
+    assert client.post(PATH+'/review',json={'items':[{'text':'Second'}]}).status_code == 409
+    assert client.post(PATH+'/review',json=data).json() == {'added':0,'updated':1}
+    assert [r['text'] for r in memories.read(other)] == ['First']

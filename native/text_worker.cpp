@@ -72,15 +72,23 @@ int main(int argc, char** argv) {
     llama_token warm = 42;
     if (llama_decode(ctx, llama_batch_get_one(&warm, 1))) return 5;
     llama_memory_clear(llama_get_memory(ctx), true);
-    if (!packet("ready", 5)) return 6;
+    if (!packet("ready-v2", 8)) return 6;
     uint32_t length;
     while (fread(&length, sizeof(length), 1, stdin) == 1) {
-        if (!length || length > 3584) return 7;
+        if (!length || length > 16384) return 7;
         std::vector<char> input(length);
         if (fread(input.data(), 1, length, stdin) != length) return 7;
         std::vector<llama_token> tokens(length + 2);
         int n = llama_tokenize(vocab, input.data(), length, tokens.data(), int(tokens.size()), false, true);
         if (n < 1) return 8;
+        // Long UTF-8 prompts often fit the existing context. Reserve all output tokens.
+        if (length > 3584) {
+            if (n > 4096 - 384) {
+                if (!packet("overflow", 8)) return 8;
+                continue;
+            }
+            if (!packet("fit", 3)) return 8;
+        }
         auto sampler = llama_sampler_init_greedy();
         for (int i = 0; i < n; i += 512) {
             if (llama_decode(ctx, llama_batch_get_one(tokens.data()+i, (n-i < 512 ? n-i : 512)))) return 9;

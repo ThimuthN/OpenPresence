@@ -7,6 +7,9 @@
 
 ## Protected memory and startup
 
+- [x] Introduce yourself, retain an unsent draft across a large paste, review unchecked excerpts, compare an existing memory, reject stale replacements atomically and recall approved details after restarting the bundled app.
+- [ ] Verify first-time setup and permission prompts with new users on clean Windows systems, including low-memory PCs and machines without dedicated graphics.
+
 - [x] Windows DPAPI migration for existing personal facts and conversation snapshots, scope mismatch, corruption, portable restore and a packaged recall test on a copied fixture.
 - [x] Model verification progress and digest mismatch tests. Automatic private drafting, visible AI consent and teardown tested in a direct call. Mock engine lifecycle covers Google Meet, Teams and Zoom.
 - [ ] Repeatable cold launch, subsecond private speech, continuity under resource pressure, physical headset conversation, independent provider calls and trusted production signing. Keep human approval before meeting speech.

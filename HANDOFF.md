@@ -1,5 +1,11 @@
 # OpenPresence 0.32.0 developer handoff
 
+## Getting started and longer conversations
+
+For an internal Windows package with the optional verified worker, Studio, recognition and included model installed, a shortcut can target `OpenPresence.exe --conversation`. This selects the GPU worker, unchanged-weight receipts and a silent recognition warmup. Explicit environment overrides win. It does not download components, turn on the microphone or install GPU drivers. Rebuild the native worker together with the Python client. Older workers retain the 3,584-byte cutoff. The v2 worker tokenizes up to 16,384 bytes before deciding whether there is room for the full 384-token response.
+
+Run `python tests/memory_review_ui.py` with Playwright and the repository on PYTHONPATH. It uses an isolated database. The review worker takes inspiration from [diversity reranking](https://aclanthology.org/X98-1025/) and the [LongMemEval](https://arxiv.org/abs/2410.10813) focus on updates and abstention. This is a lexical approximation. No LongMemEval score is claimed. Connectors and background ingestion are outside this flow.
+
 ## Conversation continuity
 
 Rebuild the pinned Windows text worker for GPU weight mapping. CPU mode keeps the previous eager read. Keep both the installed receipt and executable verification checks. Two experiments illustrate why timing only the worker can mislead. A mapped worker reported ready after 15.06 s but took another 11.50 s to produce a first token. An independent copy took 65.43 s to become ready, then 84 ms to its first token. Record launch, readiness, first token and guest audio separately. No storage performance guarantee follows from repeated launches.

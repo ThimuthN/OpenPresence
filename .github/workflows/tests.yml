@@ -42,6 +42,7 @@ jobs:
           export PYTHONPATH=.
           python tests/offline_ui.py
           python tests/profile_ui.py
+          python tests/memory_review_ui.py
           python tests/daily_ui.py
           python tests/aster_ui.py
           python tests/voice_ui.py
