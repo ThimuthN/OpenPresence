@@ -4,7 +4,7 @@ import uuid
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from . import library
+from . import library, private_store
 
 router = APIRouter(prefix='/api/agents/{agent_id}/tasks')
 MAX_TASKS = 200
@@ -32,14 +32,17 @@ def check_owner(conn, agent_id):
 
 
 def insert_task(conn, agent_id, task):
+    key = uuid.uuid4().hex
     conn.execute('INSERT INTO tasks (id,agent_id,title,due,done) VALUES (?,?,?,?,?)',
-                 (uuid.uuid4().hex, agent_id, task.title, task.due, task.done))
+                 (key, agent_id, private_store.seal(task.title, agent_id, 'task:'+key), task.due, task.done))
 
 
 def rows(conn, agent_id):
     result = conn.execute('''SELECT id,title,due,done,revision FROM tasks
         WHERE agent_id=? ORDER BY done,due IS NULL,due,rowid''', (agent_id,))
-    return [dict(row, done=bool(row['done'])) for row in result]
+    return [dict(row, done=bool(row['done']),
+                 title=private_store.unseal(row['title'], agent_id, 'task:'+row['id']))
+            for row in result]
 
 
 @router.get('')
@@ -70,7 +73,7 @@ def update_task(agent_id: str, task_id: str, data: Task, revision: int = Query(g
         check_owner(conn, agent_id)
         require_current(conn.execute('''UPDATE tasks SET title=?,due=?,done=?,revision=revision+1
             WHERE id=? AND agent_id=? AND revision=?''',
-            (data.title, data.due, data.done, task_id, agent_id, revision)))
+            (private_store.seal(data.title, agent_id, 'task:'+task_id), data.due, data.done, task_id, agent_id, revision)))
         return rows(conn, agent_id)
 
 

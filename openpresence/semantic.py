@@ -13,7 +13,7 @@ import struct
 from urllib.parse import urlsplit, urlunsplit
 import httpx
 from .model_admission import model_admission
-from . import library
+from . import library, private_store
 
 EMBED_URL = 'http://127.0.0.1:11434/api/embed'
 MODEL = 'nomic-embed-text'
@@ -41,6 +41,7 @@ def _snapshot(agent_id):
         result = []
         ids = []
         for row in rows:
+            row = library.read_document(row, agent_id)
             ids.append(row['id'])
             for offset in range(0, len(row['body']), 900):
                 result.append({'id': row['id'], 'title': row['title'], 'offset': offset,
@@ -65,7 +66,8 @@ def _fingerprint(row):
 def index_status(agent_id):
     with library.db() as conn:
         library.check_agent(conn, agent_id)
-        total = conn.execute('SELECT coalesce(sum((length(body)+899)/900),0) FROM documents WHERE agent_id=?', (agent_id,)).fetchone()[0]
+        docs = conn.execute('SELECT id,body FROM documents WHERE agent_id=?', (agent_id,))
+        total = sum((len(private_store.unseal(body, agent_id, 'body:'+key))+899)//900 for key, body in docs)
         cached = conn.execute('SELECT count(*) FROM semantic_vectors JOIN documents ON documents.id=semantic_vectors.doc_id WHERE documents.agent_id=?', (agent_id,)).fetchone()[0]
         return {'total_passages': total, 'cached_passages': cached, 'limit': MAX_PASSAGES, 'model': MODEL}
 
@@ -105,7 +107,7 @@ def _cached_vectors(agent_id, candidates, revision):
         saved = cached.get((row['id'],row['offset']))
         if not saved or saved[0] != _fingerprint(row):
             continue
-        raw = saved[1]
+        raw = private_store.unseal_bytes(saved[1], agent_id, _vector_key(row, revision))
         if not isinstance(raw, bytes) or not 4<=len(raw)<=4*MAX_DIMENSIONS or len(raw)%4:
             continue
         try:
@@ -113,6 +115,10 @@ def _cached_vectors(agent_id, candidates, revision):
         except (RuntimeError,struct.error):
             continue
     return result
+
+
+def _vector_key(row, revision):
+    return f"vector:{row['id']}:{row['offset']}:{revision}:{_fingerprint(row)}"
 
 
 def _finish_snapshot(agent_id, ids, generation, revision, candidates, updates):
@@ -128,8 +134,10 @@ def _finish_snapshot(agent_id, ids, generation, revision, candidates, updates):
             return  # an explicit clear wins over an in-flight search
         for i, vec in updates.items():
             row = candidates[i]
+            packed = struct.pack(f'<{len(vec)}f', *vec)
+            protected = private_store.seal_bytes(packed, agent_id, _vector_key(row, revision))
             conn.execute('INSERT INTO semantic_vectors VALUES(?,?,?,?,?) ON CONFLICT(doc_id,offset) DO UPDATE SET revision=excluded.revision,content_hash=excluded.content_hash,vector=excluded.vector',
-                         (row['id'],row['offset'],revision,_fingerprint(row),struct.pack(f'<{len(vec)}f',*vec)))
+                         (row['id'],row['offset'],revision,_fingerprint(row),protected))
 
 
 async def _bounded_json(response, limit):

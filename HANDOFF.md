@@ -1,5 +1,13 @@
 # OpenPresence 0.32.0 developer handoff
 
+## Windows privacy, voice and face checks
+
+The current Windows build migrates legacy document titles, bodies and task titles inside the normal transaction. The first open can take longer for large libraries. Keep a password-protected backup before opening a real library or moving profiles. Check SECURITY.md for metadata exclusions. To verify persistence without opening personal data, point OP_MEETING_PACKAGE at a trusted conversation build and run `python tests/private_package.py`. It uses a fresh temporary database, checks three process launches and needs no physical mic.
+
+Headphone interruption keeps the delayed recording as fallback. In supporting browsers an audio worklet holds a local 600 ms ring and begins forwarding PCM only after the existing gate triggers or a buffered turn is handed off. Recognition can begin during silence. Periodic previews are bounded by the existing turn limit. Resumed speech invalidates an earlier result. Verify the new headphone-capture.js file ships beside voice-turn.js. The ordinary voice and meeting paths retain their previous endpoint rules.
+
+Run npm run vendor after editing the human rig. The face now receives up to two samples per axis within the same 1024 pixel cap. Check frame pacing on integrated graphics. Human approval before public speech remains mandatory under AGENTS.md. Check actual guest admission in consented provider rooms before claiming integration.
+
 ## Spoken corrections in private chat
 
 Reproduce the earlier over-allocation with a stated budget, a single expense and a request to plan the remainder. In the bundled private chat, explicit English requests with a supported currency now go through decimal subtraction. The first sentence reports the balance. For positive balances the model can suggest a qualitative next step, with a fallback question if it produces figures. This is a narrow guard, not a general verifier. No ledger is stored. Only adjacent explicit user corrections can replace the expense. Model replies, retrieval excerpts and saved notes supply no amounts. Ambiguous or unsupported requests still go to ordinary chat.
@@ -36,7 +44,7 @@ For direct speech, Studio and Kitten can prepare complete phrases during review.
 
 ## Windows account protection and validation
 
-Use the current Windows account to open the new build. Existing SQLite personal facts and saved chats migrate on library access. Export a password-protected backup before moving or downgrading. Documents and tasks remain plaintext. See SECURITY.md for scope and the manual signing gate.
+Use the current Windows account to open the new build. SQLite facts, saved chats, document titles and bodies, and task titles migrate on library access. Existing document vectors are dropped during migration and regenerated under Windows protection on the next semantic search. Export a password-protected backup before moving or downgrading. Profile settings, task status and dates remain plaintext. See SECURITY.md for scope and the manual signing gate.
 
 The startup indicator now reports measured hash progress. Session discovery runs outside the async event loop. A packaged test migrated a copy of the three fictional notes, recalled Friday and produced a guest-audible answer. Never benchmark while installing a second package or testing another GPU worker if you want an isolated latency result.
 

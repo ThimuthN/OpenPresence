@@ -5,13 +5,13 @@ import * as THREE from 'three';
 // The front profile is also used to seat eyelids, lips and eyebrows.
 const sections=[
   [-.606,.001,.001,.586,.583],
-  [-.598,.082,.148,.642,.423],
-  [-.577,.163,.244,.709,.304],
-  [-.521,.289,.394,.749,.088],
-  [-.441,.431,.532,.779,-.139],
-  [-.318,.577,.643,.802,-.301],
-  [-.192,.689,.709,.789,-.464],
-  [-.043,.759,.743,.792,-.538],
+  [-.598,.082,.122,.642,.423],
+  [-.577,.163,.202,.709,.304],
+  [-.521,.29,.335,.749,.088],
+  [-.441,.428,.489,.779,-.139],
+  [-.318,.563,.638,.802,-.301],
+  [-.192,.668,.695,.789,-.464],
+  [-.043,.744,.726,.792,-.538],
   [.096,.777,.768,.779,-.613],
   [.235,.768,.766,.758,-.703],
   [.338,.765,.761,.747,-.749],
@@ -58,10 +58,10 @@ export function faceSurface(style){
     const nose=bell(a/.122,(y+.023)/.091);
     const wing=bell((a-.104)/.046,(y+.071)/.044);
     const nostril=bell((a-.076)/.032,(y+.091)/.021);
-    return -.054*eye+.037*brow-.011*temple+.078*bone
-      -(masculine?.017:.01)*hollow+.043*muzzle+(masculine?.047:.027)*chin
+    return -.052*eye+.034*brow-.014*temple+.066*bone
+      -(masculine?.032:.015)*hollow+.043*muzzle+(masculine?.047:.027)*chin
       -(masculine?.012:.002)*cleft-.009*upperLip
-      +(anime?.547:masculine?1.093:1)*(.089*bridge+.03*side+.143*nose+.049*wing-.016*nostril);
+      +(anime?.547:masculine?1.13:.97)*(.089*bridge+.03*side+.143*nose+.049*wing-.016*nostril);
   }
   function front(x,y,w,face,back){
     // A flatter midface turns more sharply into the temples than a sphere.

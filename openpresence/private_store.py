@@ -1,4 +1,4 @@
-"""Protect personal facts and saved chats with the current Windows user's DPAPI."""
+"""Protect private library records with the current Windows user's DPAPI."""
 import ctypes
 import sys
 
@@ -39,18 +39,32 @@ def _scope(agent_id, key):
     return f'OpenPresence/v1/{agent_id}/{key}'.encode()
 
 
+def seal_bytes(data, agent_id, key):
+    if not WINDOWS:
+        return data
+    return _PREFIX + _protect(data, _scope(agent_id, key), False)
+
+
+def unseal_bytes(value, agent_id, key):
+    if not WINDOWS:
+        return value
+    if not isinstance(value, bytes) or not value.startswith(_PREFIX):
+        raise LockedData('Open the original Windows profile and export an encrypted backup.')
+    return _protect(value[len(_PREFIX):], _scope(agent_id, key), True)
+
+
 def seal(text, agent_id, key=''):
     if not WINDOWS:
         return text
-    return _PREFIX + _protect(text.encode(), _scope(agent_id, key), False)
+    return seal_bytes(text.encode(), agent_id, key)
 
 
 def unseal(value, agent_id, key=''):
     if isinstance(value, str) and not WINDOWS:
         return value
-    if not WINDOWS or not isinstance(value, bytes) or not value.startswith(_PREFIX):
+    if not WINDOWS:
         raise LockedData('Open the original Windows profile and export an encrypted backup.')
-    return _protect(value[len(_PREFIX):], _scope(agent_id, key), True).decode()
+    return unseal_bytes(value, agent_id, key).decode()
 
 
 def migrate(conn):
@@ -63,3 +77,16 @@ def migrate(conn):
     for owner, text in conn.execute(
             "SELECT agent_id,messages FROM conversations WHERE typeof(messages)='text'").fetchall():
         conn.execute('UPDATE conversations SET messages=? WHERE agent_id=?', (seal(text, owner), owner))
+    for key, owner, title in conn.execute(
+            "SELECT id,agent_id,title FROM tasks WHERE typeof(title)='text'").fetchall():
+        conn.execute('UPDATE tasks SET title=? WHERE id=?', (seal(title, owner, 'task:'+key), key))
+    # Read one legacy document at a time. Rebuild the old derived cache on demand.
+    ids = conn.execute("SELECT id FROM documents WHERE typeof(title)='text' OR typeof(body)='text'").fetchall()
+    for (key,) in ids:
+        owner, title, body = conn.execute(
+            'SELECT agent_id,title,body FROM documents WHERE id=?', (key,)).fetchone()
+        if not isinstance(title, str) or not isinstance(body, str):
+            raise LockedData('Document protection is inconsistent.')
+        conn.execute('DELETE FROM semantic_vectors WHERE doc_id=?', (key,))
+        conn.execute('UPDATE documents SET title=?,body=? WHERE id=?',
+                     (seal(title, owner, 'title:'+key), seal(body, owner, 'body:'+key), key))

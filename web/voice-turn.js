@@ -73,7 +73,8 @@ export function isVoiceStop(text) {
 // Start local recognition while the end-of-turn timer is still running.
 // The transcript is never published early. Resuming speech invalidates it.
 // Only WebM has a supported incremental container here. Other formats,
-// delayed interruption streams and manual stops use the finalized recording.
+// manual stops and missed previews use the finalized recording. For a delayed
+// stream a live PCM snapshot can reach recognition before the encoder catches up.
 export class PauseTranscript {
   constructor(recognize) {
     this.recognize = recognize;
@@ -81,7 +82,7 @@ export class PauseTranscript {
     this.pending = null;
     this.boundary = null;
   }
-  observe(turn, now, parts, type) {
+  observe(turn, now, parts, type, snapshot=null) {
     if (turn.lastSpeech !== this.boundary) {
       this.boundary = turn.lastSpeech;
       this.candidate = null;
@@ -95,9 +96,9 @@ export class PauseTranscript {
     const wait = this.remaining === 1 && !this.extended ? 450 : 300;
     if (!turn.detected || this.pending || this.candidate || !this.remaining ||
         now - this.boundary < wait || now - this.boundary >= turn.silence ||
-        !type?.startsWith('audio/webm') || !parts.length) return;
-    const clip = new Blob(parts,{type});
-    if (clip.size < 512 || clip.size > 12000000) return;
+        (!snapshot && (!type?.startsWith('audio/webm') || !parts.length))) return;
+    const clip = snapshot ? snapshot() : new Blob(parts,{type});
+    if (!clip || clip.size < 512 || clip.size > 12000000) return;
     this.remaining--;
     this.candidate = this.pending = this.recognize(clip).catch(() => null)
       .finally(() => { this.pending = null; });
@@ -107,4 +108,68 @@ export class PauseTranscript {
     const text = automatic && this.candidate ? await this.candidate : null;
     return text?.trim() ? text : this.recognize(clip);
   }
+}
+
+// AudioContext may be shared by many turns. Unsupported browsers keep the
+// delayed MediaRecorder, which also remains the authoritative fallback.
+const captureModules = new WeakMap();
+export async function headphonePreview(ctx, source) {
+  if (!ctx.audioWorklet || ctx.sampleRate > 96000) return null;
+  if (!captureModules.has(ctx)) {
+    captureModules.set(ctx, ctx.audioWorklet.addModule('/assets/headphone-capture.js'));
+  }
+  await captureModules.get(ctx);
+  const node = new AudioWorkletNode(ctx, 'headphone-capture', {
+    numberOfOutputs:0, channelCount:1, channelCountMode:'explicit'
+  });
+  const chunks = [];
+  let size = 0, started = null, closed = false;
+  function discard() {
+    if (closed) return;
+    closed = true;
+    chunks.length = 0;
+    node.port.postMessage('discard');
+    node.port.close();
+    try { source.disconnect(node); } catch {}
+  }
+  node.onprocessorerror = discard;
+  node.port.onmessage = ({data}) => {
+    if (closed || started === null || !data) return;
+    if (size + data.byteLength > 11999956) return discard();
+    if (!chunks.length) started -= data.length / ctx.sampleRate;
+    chunks.push(data);
+    size += data.byteLength;
+  };
+  source.connect(node);
+  return {
+    start() {
+      if (closed || started !== null) return;
+      started = ctx.currentTime;
+      node.port.postMessage('start');
+    },
+    snapshot() {
+      // Never submit an incomplete tail if the audio thread fell behind.
+      if (closed || !size || ctx.currentTime - started - size/(2*ctx.sampleRate) > .1) return null;
+      return pcmWave(chunks, size, ctx.sampleRate);
+    },
+    discard
+  };
+}
+
+export function pcmWave(chunks, size, rate) {
+  const header = new DataView(new ArrayBuffer(44));
+  header.setUint32(0, 0x52494646); // RIFF
+  header.setUint32(4, 36 + size, true);
+  header.setUint32(8, 0x57415645); // WAVE
+  header.setUint32(12, 0x666d7420); // fmt
+  header.setUint32(16, 16, true);
+  header.setUint16(20, 1, true);
+  header.setUint16(22, 1, true);
+  header.setUint32(24, rate, true);
+  header.setUint32(28, rate * 2, true);
+  header.setUint16(32, 2, true);
+  header.setUint16(34, 16, true);
+  header.setUint32(36, 0x64617461); // data
+  header.setUint32(40, size, true);
+  return new Blob([header, ...chunks], {type:'audio/wav'});
 }

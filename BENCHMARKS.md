@@ -1,5 +1,11 @@
 # Benchmarks and measurement protocol
 
+## Interruption recognition and protected startup
+
+On the RTX 3060 Ti Windows Studio 4B build, repeat the same simulated France interruption as below with a live WAV preview alongside the 600 ms delayed MediaRecorder fallback. Three two-channel recordings measured 231, 236 and 209 ms to stop and 1.430, 1.385 and 1.469 s from the end of the question to audible Paris. The original ocean story took 2.094, 2.001 and 1.818 s to begin. All three follow-ups used WAV input. These figures include recognition, model generation and Studio synthesis. The three runs do not establish a general bound or physical headset latency.
+
+The local 4B staging step took 40.38 s including runtime and weight verification. The first subsequent process reported model ready in 9.37 s. A separate isolated database smoke test measured 3.43, 3.46 and 3.79 s with caches potentially warm, reopening protected data after restart. These are separate from installation on a clean PC and time to the first spoken reply.
+
 ## Budget correction with simulated speech
 
 The 4B preview initially suggested allocations totaling $800 when only $600 remained. After introducing a narrow decimal calculation for explicit budget questions, the packaged Windows app recognized a $900 budget and 300 spent, returned $600 with a qualitative suggestion, then returned $500 when the speaker interrupted to replace 300 with 400. Chrome, Studio Heart and headphone interruption were enabled. A 48 kHz two-channel recording using the same threshold as below measured 255 ms from the onset of the interruption until playback stopped. The first response began 1.512 s after the initial question and the correction began 1.622 s after the revised question. This single run measures a supported calculation with simulated input. General chat still depends on inference and neither test measures physical hardware latency.

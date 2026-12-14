@@ -145,10 +145,30 @@ def check_agent(c, agent_id):
     if not c.execute('SELECT 1 FROM agents WHERE id=?',(agent_id,)).fetchone(): raise KeyError(agent_id)
 
 
+def insert_document(conn, agent_id, title, body, created=None):
+    key = uuid.uuid4().hex
+    conn.execute('INSERT INTO documents(id,agent_id,title,body,created) VALUES(?,?,?,?,coalesce(?,CURRENT_TIMESTAMP))',
+                 (key, agent_id, private_store.seal(title, agent_id, 'title:'+key),
+                  private_store.seal(body, agent_id, 'body:'+key), created))
+    return key
+
+
+def read_document(row, agent_id):
+    key = row['id']
+    return dict(row, title=private_store.unseal(row['title'], agent_id, 'title:'+key),
+                body=private_store.unseal(row['body'], agent_id, 'body:'+key))
+
+
 def documents(agent_id):
     with db() as c:
         check_agent(c,agent_id)
-        return [dict(r) for r in c.execute('SELECT id,title,length(body) AS characters,created FROM documents WHERE agent_id=? ORDER BY created DESC,id',(agent_id,))]
+        rows = c.execute('SELECT id,title,body,created FROM documents WHERE agent_id=? ORDER BY created DESC,id', (agent_id,))
+        result = []
+        for row in rows:
+            doc = read_document(row, agent_id)
+            doc['characters'] = len(doc.pop('body'))
+            result.append(doc)
+        return result
 
 
 def add_document(agent_id,title,body):
@@ -157,8 +177,7 @@ def add_document(agent_id,title,body):
     with db() as c:
         check_agent(c,agent_id)
         if c.execute('SELECT count(*) FROM documents WHERE agent_id=?',(agent_id,)).fetchone()[0]>=MAX_DOCUMENTS: raise ValueError('Maximum 100 documents per agent.')
-        did=uuid.uuid4().hex
-        c.execute('INSERT INTO documents(id,agent_id,title,body) VALUES(?,?,?,?)',(did,agent_id,title,body))
+        did=insert_document(c,agent_id,title,body)
         return {'id':did,'title':title,'characters':len(body)}
 
 
@@ -181,6 +200,7 @@ def retrieve(agent_id,question,limit=3):
     if not query:return []
     ranked=[]
     for row in rows:
+        row=read_document(row,agent_id)
         body=row['body']
         for start in range(0,len(body),900):
             excerpt=body[start:start+1100]

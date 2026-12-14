@@ -98,10 +98,16 @@ def export_agent(agent_id,password):
     try:
         with library.db() as c:
             library.check_agent(c,agent_id)
-            size=c.execute('SELECT coalesce(sum(length(cast(body AS BLOB))),0) FROM documents WHERE agent_id=?',(agent_id,)).fetchone()[0]
-            if size>MAX_BYTES:raise ValueError('Agent library is too large for one backup.')
+            size = 0
             p=library.agent_record(c.execute(library._AGENT_QUERY+' WHERE agents.id=?',(agent_id,)).fetchone());p.pop('id');p.pop('engine_settings',None)
-            docs=[dict(r) for r in c.execute('SELECT title,body,created FROM documents WHERE agent_id=? ORDER BY created,id',(agent_id,))]
+            docs=[]
+            for row in c.execute('SELECT id,title,body,created FROM documents WHERE agent_id=? ORDER BY created,id',(agent_id,)):
+                doc = library.read_document(row, agent_id)
+                size += len(doc['body'].encode())
+                if size > MAX_BYTES:
+                    raise ValueError('Agent library is too large for one backup.')
+                doc.pop('id')
+                docs.append(doc)
             row=c.execute('SELECT messages,updated FROM conversations WHERE agent_id=?',(agent_id,)).fetchone()
             chat={'messages':json.loads(private_store.unseal(row['messages'],agent_id)),'updated':row['updated']} if row else None
             policy=c.execute('SELECT chat_retention_days FROM privacy WHERE agent_id=?',(agent_id,)).fetchone()
@@ -138,7 +144,8 @@ def restore_agent(blob,password):
                 library.write_characters(c, aid, {k: v.model_dump(exclude_none=True) for k, v in p.character_settings.items()})
             if p.voice_settings is not None:library.write_voice_preferences(c,aid,p.voice_settings.model_dump())
             c.execute('INSERT INTO privacy VALUES(?,?)',(aid,data.chat_retention_days))
-            c.executemany('INSERT INTO documents(id,agent_id,title,body,created) VALUES(?,?,?,?,?)',[(uuid.uuid4().hex,aid,d.title,d.body,d.created) for d in data.documents])
+            for doc in data.documents:
+                library.insert_document(c, aid, doc.title, doc.body, doc.created)
             for fact in data.memories:
                 personal_memory.insert(c, aid, fact.text)
             for task in data.tasks:

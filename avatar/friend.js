@@ -302,13 +302,18 @@ export function createFriend(mount,initial){
     if(code===value)return;
     const next=build(scene,value,atlas);
     if(rig)release(rig.root);
+    const wasHuman=rig?.kind===5;
     code=value;rig=next;dirty=true;
+    if(wasHuman!==(rig.kind===5))resize();
     canvas.setAttribute('aria-label','Animated 3D '+['fox','bear','rabbit','dragon','unicorn','human'][rig.kind]);
   }
   function resize(){
     const w=mount.clientWidth,h=mount.clientHeight;
     if(!w||!h)return;
-    const d=Math.min(devicePixelRatio||1,1.5,1024/Math.max(w,h));
+    // Small faces have subpixel lashes, flyaways and lip contours. Render
+    // those at a higher sampling density within the existing texture cap.
+    const density=rig?.kind===5?2:Math.min(devicePixelRatio||1,1.5);
+    const d=Math.min(density,1024/Math.max(w,h));
     renderer.setSize(Math.round(w*d),Math.round(h*d),false);
     const extent=Math.max(2.035,1.68*h/w);
     camera.top=extent;camera.bottom=-extent;camera.left=-extent*w/h;camera.right=-camera.left;
@@ -385,14 +390,15 @@ export function createFriend(mount,initial){
         eye.lid.value=Math.max(blink(s*.005),.048+.011*s-.043*attention+.031*beat);
         eye.joy.value=joy;
         eye.surprise.value=surprised;
-        eye.gaze.value.set(.249*eyeX-.36*yaw-s*.062-.111,-eyeY*.175+.191*pitch+.045);
+        eye.gaze.value.set(.249*eyeX-.36*yaw-s*.045-.087,-eyeY*.175+.191*pitch+.045);
       }else{
         eyes[i].scale.y=Math.max(.046,(1-blink(0))*(1-.18*joy+.1*surprised));
         eyes[i].rotation.y=s*.27;
         pupils[i].position.set(eyeX*.015,-eyeY*.01,0);
       }
       if(human){
-        const lift=.065*surprised+.028*joy+.028*nod+(i===1?.058*attention:0);
+        const lift=.065*surprised+.028*joy+.028*nod+.023*emphasis
+          +.013*open+(i===1?.043*attention:.012*attention);
         brows[i].set(lift+s*.014-.013*eyes[i].lid.value-.021*eyeY,
           -.026-.035*joy-.049*emphasis-.032*attention);
       }else{

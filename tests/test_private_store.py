@@ -57,3 +57,44 @@ def test_model_progress_never_substitutes_for_verification():
     assert not weight_check.verified(io.BytesIO(data), 'bad', progress=counts.append)
     assert counts == [len(data)-1, len(data)]
     assert weight_check.verified(io.BytesIO(data), hashlib.sha256(data).hexdigest())
+
+
+def test_documents_tasks_and_search_survive_protected_restore(store):
+    from openpresence import daily, semantic
+    title = 'Orchid confidentiality'
+    text = 'Zephyr schedule 🐾' * 58
+    task = 'Return prototype to Alexandra'
+    with library.db() as conn:
+        conn.execute("INSERT INTO documents(id,agent_id,title,body) VALUES('old','default',?,?)",
+                     (title, text))
+        conn.execute("INSERT INTO tasks(id,agent_id,title,done) VALUES('old','default',?,0)", (task,))
+    doc = library.documents('default')[0]
+    assert doc['title'] == title and doc['characters'] == len(text)
+    assert library.retrieve('default', 'Zephyr')[0]['title'] == title
+    assert daily.list_tasks('default')[0]['title'] == task
+    candidates, ids, generation = semantic._snapshot('default')
+    assert semantic.index_status('default')['total_passages'] == len(candidates) == 2
+    semantic._finish_snapshot('default', ids, generation, 'rev', candidates, {0:[1.,0.]})
+    password = 'temporary-fixture-password'
+    restored = backup.restore_agent(backup.export_agent('default', password), password)['id']
+    assert library.documents(restored)[0]['characters'] == len(text)
+    assert daily.list_tasks(restored)[0]['title'] == task
+    assert semantic.passages(restored)[0]['excerpt'] == text
+    daily.update_task('default','old',daily.Task(title='new secret action'),revision=1)
+    if private_store.WINDOWS:
+        with sqlite3.connect(store) as db:
+            for table, field in [('tasks','title'),('documents','title'),('documents','body'),
+                                 ('semantic_vectors','vector')]:
+                data = db.execute(f'SELECT {field} FROM {table}').fetchall()
+                assert data and all(isinstance(r[0], bytes) and len(r[0]) > 32 for r in data)
+        for value in (title, text[:10], task, 'new secret action'):
+            assert value.encode() not in store.read_bytes()
+
+
+@pytest.mark.skipif(not private_store.WINDOWS, reason='requires Windows DPAPI')
+def test_swapped_document_columns_cannot_decrypt(store):
+    library.add_document('default','Private name','Protected document')
+    with sqlite3.connect(store) as db:
+        db.execute('UPDATE documents SET body=title')
+    with pytest.raises(private_store.LockedData):
+        library.retrieve('default','protected')

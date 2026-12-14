@@ -3,7 +3,7 @@ import {CameraRenderer} from './camera-output.js';
 import {characters} from './characters.js';
 import {loadAster} from './aster.js';
 import {SpeechQueue,streamingSpeechQueue} from './speech-segments.js';
-import {VoiceTurn,SpeechInterrupt,isVoiceStop,PauseTranscript} from './voice-turn.js';
+import {VoiceTurn,SpeechInterrupt,isVoiceStop,PauseTranscript,headphonePreview} from './voice-turn.js';
 import {presentationFrame,parseVisemes,visemeAt,mouthPath,wardrobe,dressCharacter} from './presentation-channel.js';
 import {characterKey,lookName,availableEngines,voiceLabel,helloSample,setupCharacterVoice,spokenSettings,voiceName,playDesignStream} from './character-voice.js';
 import {startLocalClip,bufferReply,fetchMeetingSpeech} from './meeting-speech.js';
@@ -86,12 +86,12 @@ function error(msg){$('error').textContent=msg||'';$('error').hidden=!msg}
 function bootstrap(){let key='';try{key=new URLSearchParams(location.hash.slice(1)).get('op')||sessionStorage.getItem('op.bootstrap')||'';if(key){sessionStorage.setItem('op.bootstrap',key);if(location.hash.startsWith('#op='))window.history.replaceState(null,'',location.pathname+location.search)}}catch{}return key}
 function storageNotice(){
   return session?.protected_memory
-    ? 'Windows protects saved chats and memories for this account. Export a backup before moving devices.'
-    : 'Saved chats and memories are not encrypted on this device.';
+    ? 'Windows protects saved chats, memories, document contents and task titles for this account. Export a backup before moving devices.'
+    : 'Saved chats, memories, documents and tasks are not encrypted on this device.';
 }
 async function init(){try{const r=await fetch('/api/session',{headers:{'x-op-bootstrap':bootstrap()}});if(!r.ok)throw Error('Open OpenPresence using its launcher to authorize this window.');session=await r.json();token=session.token;
 $('chatProtection').textContent=storageNotice();
-$('dataProtection').textContent=storageNotice()+' Documents and tasks are unencrypted. Backups use a separate password.';
+$('dataProtection').textContent=storageNotice()+' Profiles, dates and completion status remain visible. Backups use a separate password.';
 if(typeof session.version==='string')$('appVersion').textContent='Developer preview · '+session.version;$('voiceStatus').textContent=`Local speech: ${session.speech?'available':'not installed'} · Neural voice: ${session.neural_speech_installed?'installed':'optional'} · Transcription: ${session.transcription_installed?'installed':'optional dependency missing'}`;$('remoteHint').textContent=session.remote_enabled?'Remote HTTPS endpoints enabled for this process.':'Remote endpoints disabled. Restart with OPENPRESENCE_ALLOW_REMOTE=1 to opt in.';setState('idle');$('diagnose').disabled=false;if($('openSetup'))$('openSetup').disabled=false}catch(e){error(e.message||'Local service is unavailable. Restart OpenPresence.')}}
 function addMessage(role,text){$('messages').querySelector('.empty')?.remove();let box=document.createElement('div');box.className='message '+role;let label=document.createElement('small');label.textContent=role==='user'?'You':$('name').value||'Nova';let body=document.createElement('div');body.textContent=text;box.append(label,body);$('messages').append(box);scroll();return body}
 function scroll(){$('messages').scrollTop=$('messages').scrollHeight}
@@ -288,6 +288,7 @@ function microphoneConstraints(){const selected=$('micDevice').value;return {aud
 function discardMonitor(m){
   if(!m)return;
   clearInterval(m.timer);
+  m.preview?.discard();
   for(const node of [m.node,m.meter,m.delay]){try{node?.disconnect()}catch{}}
   for(const stream of [m.output?.stream,m.stream])stream?.getTracks().forEach(t=>t.stop());
 }
@@ -326,6 +327,10 @@ async function startInterruptMonitor(run){
       }
     },20);
     monitor.detector=detector;monitor.timer=timer;interruptMonitor=monitor;
+    headphonePreview(ctx,node).then(preview=>{
+      if(current())monitor.preview=preview;
+      else preview?.discard();
+    }).catch(()=>{}); // Delayed recording still works without AudioWorklet.
     $('interruptMonitorStatus').textContent='Listening for interruption · 0.6 seconds buffered locally.';
   }catch(e){discardMonitor(monitor);if(current())$('interruptMonitorStatus').textContent='Automatic interruption unavailable. Use Interrupt and listen.';}
 }
@@ -345,6 +350,9 @@ async function recordVoice(automatic=false,monitor=null){
     if(run!==epoch){stream.getTracks().forEach(t=>t.stop());return}
     micStream=stream;const capture=new MediaRecorder(stream);recorder=capture;const recorded=[];
     const early=automatic&&!buffered;
+    const live=buffered && monitor.preview;
+    if(live)live.start();
+    else monitor?.preview?.discard();
     let endedOnPause=false;
     const request=controller=new AbortController();
     const preview=new PauseTranscript(async clip=>{
@@ -393,7 +401,7 @@ async function recordVoice(automatic=false,monitor=null){
         micMeter.getFloatTimeDomainData(buffer);let sum=0;for(const v of buffer)sum+=v*v;
         const now=performance.now();
         const progress=turn.observe(Math.sqrt(sum/buffer.length),now);
-        if(early)preview.observe(turn,now,recorded,capture.mimeType);
+        if(early||live)preview.observe(turn,now,recorded,capture.mimeType,live?.snapshot);
         if(progress==='timeout'){stop();error('No speech detected. Start voice mode when you are ready.');}
         else if(progress==='complete'&&capture.state==='recording'){endedOnPause=true;clearInterval(voiceTimer);capture.stop()}
       },40);

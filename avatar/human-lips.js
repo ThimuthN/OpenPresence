@@ -5,7 +5,7 @@ import * as THREE from 'three';
 export function sculptLips(head,style,skin,depth,landmarks){
   const pigment=new THREE.Color(skin);
   const presenter=style===3;
-  const tint=pigment.clone().lerp(new THREE.Color(presenter?0x943e36:0xb54a51),presenter?.516:.681);
+  const tint=pigment.clone().lerp(new THREE.Color(presenter?0x943e36:0xb54a51),presenter?.642:.755);
   const lower=tint.clone().lerp(pigment,.187);
   const crease=new THREE.Color(presenter?0x6e3830:0x601f2d);
   const enamel=new THREE.Color(0xede1cf);
@@ -55,10 +55,10 @@ export function sculptLips(head,style,skin,depth,landmarks){
   const bulge=[0,.015,.03,.031,.022,.01,.01,.01,.01,
     .01,.01,.01,.01,.01,.019,.032,.041,.033,.014,0];
   const widthBase=[.241,.205,.247,.263][style];
-  const rest=[.041,.032,.043,.031][style];
+  const rest=[.046,.035,.043,.042][style];
   const bias=[.013,-.006,.014,-.01][style];
   const smile=[.036,.039,.032,.028][style];
-  const fullness=[1.02,.842,1.121,.784][style];
+  const fullness=[1.12,.894,1.121,.921][style];
   const center=style===1?-.262:-.271;
   const tooth=[.247,.277,.224,.196][style];
   let lastOpen,lastWidth,lastJoy,lastTeeth;
@@ -86,7 +86,7 @@ export function sculptLips(head,style,skin,depth,landmarks){
       const top=seam+(.275+.225*pucker)*gap;
       const bottom=top-gap;
       const cupid=round*volume*(.051+.007*peak-.01*Math.exp(-24*u*u));
-      const border=.005*round;
+      const border=.007*round;
       const toothHeight=tooth+.036*joy+.394*teeth-.009*Math.cos(8*Math.PI*u);
       const bite=top-gap*toothHeight*round*(1-pucker);
       const tongue=bottom+gap*.177*round*(1-teeth);

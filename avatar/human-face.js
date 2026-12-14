@@ -71,7 +71,7 @@ function skinMaterial(skin,hair,style,outfit,cut){
         float key=dot(n,normalize(vec3(-.7,.642,.953)));
         float wrap=clamp(.54+.46*key,0.,1.);
         float rim=pow(1.-clamp(n.z,0.,1.),2.64);
-        float light=.237+.892*wrap;
+        float light=.313+.793*wrap;
         if(style==1.)light=mix(light,.796+.236*smoothstep(.383,.758,wrap),.487);
         vec3 color=base*light*vec3(1.,.788+.212*wrap,.757+.243*wrap);
         float flush=(flushScale+.102*smile)*bell(p,vec2(.439,.055),vec2(.239,.191));
@@ -97,7 +97,7 @@ function skinMaterial(skin,hair,style,outfit,cut){
         color+=vec3(.043,.056,.092)*smoothstep(.195,.941,n.x);
         float grain=fract(sin(dot(point.xy,vec2(97.329,188.379)))*11594.9);
         color+=(grain-.5)*.023;
-        color+=vec3(.152,-.09,-.026)*front*(flush+.432*nose+.172*lids);
+        color+=vec3(.133,-.062,-.019)*front*(flush+.432*nose+.172*lids);
         float alar=bell(p,vec2(.135,-.062),vec2(.014,.024));
         float tear=bell(p,vec2(.156,.244),vec2(.076,.086));
         float philtrum=bell(p,vec2(.012,-.166),vec2(.049,.057));
@@ -189,7 +189,7 @@ function humanEye(head,side,depth,iris,style){
         // The upper lid travels farther than the lower lid. At full
         // closure both curves converge on the same swept lash line.
         float curve=pow(max(0.,1.-uv.x*uv.x),anime?.584:.729);
-        float rest=anime?.779:style==3.?.676:.716;
+        float rest=anime?.779:style==3.?.724:.74;
         float up=(rest+.252*surprise-.042*joy-.013*outer+.144*gaze.y+.021*side)*curve;
         float down=(-.646+.163*joy-.103*surprise-.069*outer+.041*gaze.y)*curve;
         float upper=mix(up,-.193*curve,lid);
@@ -233,21 +233,21 @@ function humanEye(head,side,depth,iris,style){
         vec2 p=uv-gaze;
         p.y+=outer*.115-.047;
         p.x*=anime?1.271:style==3.?1.482:1.389;
-        float radius=length(p)/((anime?.929:.883)+.027*joy);
+        float radius=length(p)/((anime?.915:.817)+.027*joy);
         float theta=atan(p.y,p.x);
         float ray=.059*sin(theta*29.+sin(theta*16.+radius*4.))+.068*sin(53.*theta-2.*radius);
-        vec3 color=iris*(.692-.506*p.y+ray);
+        vec3 color=iris*(.658-.408*p.y+ray);
         float glow=1.-smoothstep(.11,.712,length(p-vec2(.103,-.526)));
         color+=glow*vec3(.123,.146,.11);
         float amber=smoothstep(.439,.561,radius)*(1.-smoothstep(.556,.859,radius));
-        color+=vec3(.331,.211,.087)*amber;
+        color+=vec3(.239,.152,.074)*amber;
         if(style==2.){
           color+=vec3(.092,.627,.635)*(1.-smoothstep(.013,.066,abs(radius-.733)));
           color+=vec3(.07,.289,.278)*smoothstep(.83,1.,sin(theta*26.))*smoothstep(.691,.798,radius);
         }
         color=mix(color,ink*.71,smoothstep(.741,.962,radius));
         color=mix(vec3(.046,.028,.052),color,smoothstep(.455,.517,radius));
-        vec3 white=mix(vec3(.759,.564,.516),vec3(.959,.925,.908),pow(curve,.605));
+        vec3 white=mix(vec3(.759,.564,.516),vec3(.924,.909,.905),pow(curve,.605));
         color=mix(color,white,smoothstep(.923,1.035,radius));
         color*=.394+.606*smoothstep(.0,.671,upper-uv.y);
         vec2 panel=p+gaze*.278-vec2(-.272,.285);
@@ -259,7 +259,7 @@ function humanEye(head,side,depth,iris,style){
         color+=vec3(.51,.63,.75)*(1.-smoothstep(.023,.091,length(p-vec2(.375,-.381))));
         color+=vec3(.97,.878,.747)*(1.-smoothstep(.023,.068,length(p-vec2(-.504,.144))));
         float meniscus=1.-smoothstep(.019,.089,uv.y-lower);
-        color+=vec3(.35,.351,.312)*meniscus*smoothstep(-.542,.121,outer);
+        color+=vec3(.23,.231,.212)*meniscus*smoothstep(-.542,.121,outer);
         float rim=(radius-.719)*13.;
         color+=vec3(.124,.128,.152)*exp(-rim*rim)*smoothstep(.065,.545,-p.y);
         color=mix(color,ink,smoothstep(-.073,.001,uv.y-upper));
