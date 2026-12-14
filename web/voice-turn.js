@@ -72,8 +72,15 @@ export class PauseTranscript {
       this.boundary = turn.lastSpeech;
       this.candidate = null;
     }
+    // A longer question may exhaust three attempts on natural pauses.
+    // Allow one more after six seconds of input, never on trailing silence.
+    if (!this.extended && this.boundary - turn.start >= 6000) {
+      this.extended = true;
+      this.remaining++;
+    }
+    const wait = this.remaining === 1 && !this.extended ? 450 : 300;
     if (!turn.detected || this.pending || this.candidate || !this.remaining ||
-        now - this.boundary < 300 || now - this.boundary >= turn.silence ||
+        now - this.boundary < wait || now - this.boundary >= turn.silence ||
         !type?.startsWith('audio/webm') || !parts.length) return;
     const clip = new Blob(parts,{type});
     if (clip.size < 512 || clip.size > 12000000) return;

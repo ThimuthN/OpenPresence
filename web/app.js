@@ -140,6 +140,9 @@ async function prepareSpeech(text,run,options){
 // Preparation is optional. Playback still reports real generation failures.
 function prepareDesign(options){
   if(options?.voice_provider!=='qwen'||!voiceReady(options))return;
+  prepareVoiceEngine(options);
+}
+function prepareVoiceEngine(options){
   void fetch('/api/speech/prepare',{method:'POST',headers:headers(),redirect:'error',
     body:JSON.stringify(options)}).catch(()=>{});
 }
@@ -238,7 +241,11 @@ const queue=!$('speak').checked?null:designed?streamingSpeechQueue(
 speechQueue=queue;try{const r=await fetch('/api/chat',{method:'POST',headers:headers(),signal:controller.signal,body:JSON.stringify({provider:$('provider').value,endpoint:$('endpoint').value,model:$('model').value,name:$('name').value,personality:replyPersonality(character),key:credential(),messages:recentContext(history,true).messages,agent_id:activeAgent,use_knowledge:useKnowledge,knowledge_mode:$('knowledgeMode').value,allow_external_knowledge:allowExternal})});if(!r.ok){const d=await r.json();throw Error(typeof d.detail==='string'?d.detail:`Request failed (${r.status}).`)}let reader=r.body.getReader(),decoder=new TextDecoder(),pending='',doneEvent=false;while(true){const {value,done}=await reader.read();if(run!==epoch)return;if(done)break;pending+=decoder.decode(value,{stream:true});const lines=pending.split('\n');pending=lines.pop();for(const line of lines){if(!line.trim())continue;const e=JSON.parse(line);if(e.error)throw Error(e.error);if(e.sources)renderSources(answer,e.sources);if(e.done)doneEvent=true;if(e.delta){
   const chunk=(!result&&opening?opening+' ':'')+e.delta;
   result+=chunk;answer.textContent=result;queue?.push(e.delta);scroll()
-}}}if(!doneEvent||!result.trim())throw Error('Model returned an incomplete or empty answer.');daily?.attachTaskAction(answer);scroll();history.push({role:'assistant',content:result});const retained=recentContext(history);history=retained.messages;if(retained.omitted)noteContextTrim();pendingHistory=null;pendingAnswer=null;if(queue)await queue.finish()}catch(e){if(run===epoch&&e.name!=='AbortError'){queue?.cancel();controller?.abort();haltAudio();if(pendingHistory){history=oldHistory;pendingHistory=null;answer.textContent=result?result+' [Incomplete response]':'No response received.'}error(e.message)}}finally{if(run===epoch){stopInterruptMonitor();pendingAnswer=null;speechQueue=null;controller=null;setState('idle')}}}
+}}}if(!doneEvent||!result.trim())throw Error('Model returned an incomplete or empty answer.');daily?.attachTaskAction(answer);scroll();history.push({role:'assistant',content:result});const retained=recentContext(history);history=retained.messages;if(retained.omitted)noteContextTrim();pendingHistory=null;pendingAnswer=null;if(queue)await queue.finish();
+  // Keep the headphones input open across the playback boundary. An older
+  // reply must never detach the monitor belonging to a newer turn.
+  if(run===epoch&&handsFree&&interruptMonitor)return stopInterruptMonitor(true);
+}catch(e){if(run===epoch&&e.name!=='AbortError'){queue?.cancel();controller?.abort();haltAudio();if(pendingHistory){history=oldHistory;pendingHistory=null;answer.textContent=result?result+' [Incomplete response]':'No response received.'}error(e.message)}}finally{if(run===epoch){stopInterruptMonitor();pendingAnswer=null;speechQueue=null;controller=null;setState('idle')}}}
 $('composer').addEventListener('submit',e=>{e.preventDefault();submit($('prompt').value)});$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit($('prompt').value)}});
 for(const b of document.querySelectorAll('[data-prompt]'))b.addEventListener('click',()=>submit(b.dataset.prompt));
 function previewVoice(){
@@ -289,10 +296,11 @@ async function startInterruptMonitor(run){
       if(!current()){if(generation===interruptMonitorGeneration)stopInterruptMonitor();return;}
       meter.getFloatTimeDomainData(buffer);let sum=0;for(const v of buffer)sum+=v*v;
       if(detector.observe(Math.sqrt(sum/buffer.length),performance.now())){
+        monitor.interrupted=true;
         interruptAndListen(stopInterruptMonitor(true));
       }
     },40);
-    monitor.timer=timer;interruptMonitor=monitor;
+    monitor.detector=detector;monitor.timer=timer;interruptMonitor=monitor;
     $('interruptMonitorStatus').textContent='Listening for interruption · 0.6 seconds buffered locally.';
   }catch(e){discardMonitor(monitor);if(current())$('interruptMonitorStatus').textContent='Automatic interruption unavailable. Use Interrupt and listen.';}
 }
@@ -304,10 +312,14 @@ async function recordVoice(automatic=false,monitor=null){
   try{
     $('interruptMonitorStatus').textContent='';
     recordingMonitor=monitor;
-    const stream=monitor?.output.stream||await navigator.mediaDevices.getUserMedia(microphoneConstraints());
+    // Reuse the live track when quiet. If speech began just before playback
+    // ended, preserve its onset without treating a single spike as a turn.
+    const buffered=monitor&&(monitor.interrupted||monitor.detector.last!==null);
+    const stream=monitor?(buffered?monitor.output.stream:monitor.stream)
+      :await navigator.mediaDevices.getUserMedia(microphoneConstraints());
     if(run!==epoch){stream.getTracks().forEach(t=>t.stop());return}
     micStream=stream;const capture=new MediaRecorder(stream);recorder=capture;const recorded=[];
-    const early=automatic&&!monitor;
+    const early=automatic&&!buffered;
     let endedOnPause=false;
     const request=controller=new AbortController();
     const preview=new PauseTranscript(async clip=>{
@@ -336,16 +348,21 @@ async function recordVoice(automatic=false,monitor=null){
         $('interruptMonitorStatus').textContent='Voice mode ended. The microphone is off.';
         return;
       }
-      await submit(transcript);
+      const nextInput=await submit(transcript);
       // A user interruption owns the newer capture. An older turn may finish later.
-      if(epoch>run+1)return;
-      if(handsFree&&state==='idle'&&$('error').hidden&&voiceModeAllowed())void recordVoice(true);else if(handsFree)stop();
+      if(epoch>run+1){discardMonitor(nextInput);return;}
+      if(handsFree&&state==='idle'&&$('error').hidden&&voiceModeAllowed()){
+        void recordVoice(true,nextInput);
+      }else{
+        discardMonitor(nextInput);
+        if(handsFree)stop();
+      }
     };
     if(automatic){
       const ctx=ensureAudio();await ctx.resume();if(run!==epoch)return;
       if(monitor){micNode=monitor.node;micMeter=monitor.meter;}
       else{micNode=ctx.createMediaStreamSource(stream);micMeter=ctx.createAnalyser();micMeter.fftSize=512;micNode.connect(micMeter);}
-      const buffer=new Float32Array(micMeter.fftSize),turn=new VoiceTurn(performance.now(),{interrupted:!!monitor});
+      const buffer=new Float32Array(micMeter.fftSize),turn=new VoiceTurn(performance.now(),{interrupted:!!monitor?.interrupted});
       voiceTimer=setInterval(()=>{
         if(run!==epoch||!voiceModeAllowed()){if(run===epoch)stop();return;}
         micMeter.getFloatTimeDomainData(buffer);let sum=0;for(const v of buffer)sum+=v*v;
@@ -362,7 +379,11 @@ async function recordVoice(automatic=false,monitor=null){
   }catch(e){if(run===epoch){stop();error('Microphone unavailable: '+e.message+'. Check the selected input in AI engine settings.')}}
 }
 $('mic').addEventListener('click',()=>{if(handsFree)return;if(state==='recording'){recorder?.stop();return}void recordVoice()});
-$('voiceMode').addEventListener('click',()=>{if(handsFree){stop();return}if(!voiceModeAllowed()){error('Enable local inference and speech, install transcription, and leave any meeting before starting voice mode.');return}handsFree=true;setState('idle');ensureAudio();void recordVoice(true)});
+$('voiceMode').addEventListener('click',()=>{if(handsFree){stop();return}if(!voiceModeAllowed()){error('Enable local inference and speech, install transcription, and leave any meeting before starting voice mode.');return}handsFree=true;setState('idle');ensureAudio();
+  const options=voiceOptions();
+  if(options.voice_provider==='kitten')prepareVoiceEngine(options);
+  void recordVoice(true)
+});
 $('interruptVoice').addEventListener('click',()=>{if(!handsFree||!['thinking','preparing','speaking'].includes(state)||!voiceModeAllowed())return;interruptAndListen()});
 function microphoneActive(){return handsFree||['requesting','recording','transcribing'].includes(state);}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&microphoneActive())stop()});

@@ -2,6 +2,9 @@
 
 ## Follow-up on main
 
+- [x] Reproduce and test microphone reuse after a normal headphone reply. Verify no extra request on silence, track cleanup on Escape, bounded recognition on longer questions and authenticated Kitten preparation.
+- [ ] Check short overlapping words right at the end of playback with real headphones and a physical microphone. Verify first syllables, false triggers, noise and playback bleed.
+
 - [x] Test a hands-free follow-up in the Windows preview with synthetic speech, real recognition, resident Qwen3 4B and Studio output. Test interrupted generation separately in Chromium with controlled responses. Check that the next turn retains the question and excludes the partial reply.
 - [x] Verify solo Zoom browser sharing with tab audio selected. Recover from a disconnected controller, approve a private draft, check speaking and caption clearing, stop sharing and end the meeting.
 - [ ] Verify conversational accuracy across varied corrections and timing questions. Repeat cold starts under load and measure acoustic response time and interruption accuracy with physical devices.

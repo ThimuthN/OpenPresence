@@ -110,6 +110,16 @@ with sync_playwright() as p:
     assert page.evaluate('!voiceStats.recordings.includes(voiceStats.bufferedTracks[0])')
     page.keyboard.press('Escape')
     assert page.evaluate("voiceStats.tracks.concat(voiceStats.bufferedTracks).every(t=>t.readyState==='ended')")
+    # A normal reply hands the open headphones input to the next turn.
+    # Quiet playback must not count as an interruption or send a blank turn.
+    page.evaluate("Object.assign(voiceStats,{mic:0,stt:0,chat:0,delays:[],bufferedTracks:[]})")
+    page.locator('#voiceMode').click()
+    page.wait_for_function("voiceStats.streamDone && voiceStats.chat===1 && document.querySelector('#stage').dataset.state==='recording'",timeout=15000)
+    assert page.evaluate("voiceStats.mic===2 && voiceStats.recordings.at(-1)===voiceStats.tracks.at(-1)")
+    page.wait_for_timeout(1050)
+    assert page.evaluate("voiceStats.stt===1 && voiceStats.chat===1")
+    page.keyboard.press('Escape')
+    assert page.evaluate("voiceStats.tracks.concat(voiceStats.bufferedTracks).every(t=>t.readyState==='ended')")
     # Hands-free stop is local and must not restart capture or submit to the model.
     page.evaluate("Object.assign(voiceStats,{mic:0,chat:0,stt:0,transcript:'Can you pause for a moment?'})")
     page.locator('#voiceMode').click()

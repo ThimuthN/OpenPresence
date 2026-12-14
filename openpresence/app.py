@@ -317,8 +317,10 @@ async def design_status(response: Response):
 
 @app.post('/api/speech/prepare', dependencies=[Depends(authorized)])
 def prepare_speech(data: VoiceSelection):
+    if data.voice_provider == 'kitten':
+        return {'prepared': kitten_voice.prepare(data.voice)}
     if data.voice_provider != 'qwen':
-        raise HTTPException(422, 'Voice preparation requires VoiceDesign.')
+        raise HTTPException(422, 'Voice preparation requires Kitten or VoiceDesign.')
     if os.getenv('OPENPRESENCE_QWEN_PRELOAD') != '1' or not qwen_voice.available_voices():
         return {'prepared': False}
     return {'prepared': qwen_voice.prepare(data.voice, data.voice_design)}

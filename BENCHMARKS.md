@@ -1,5 +1,21 @@
 # Benchmarks and measurement protocol
 
+## Private conversation with headphone interruption enabled
+
+A packaged Windows preview used resident Qwen3 4B on an RTX 3060 Ti. Chrome received local synthetic English input in place of a hardware microphone. The first question supplied Maya as demo lead and Priya for questions, then asked who was doing the demo. The second asked "And what about the questions?" The user then said "Please stop listening." Both voices answered Maya and Priya in order and the session ended without a third chat request.
+
+| Voice | First question | Follow-up |
+| --- | ---: | ---: |
+| Studio Heart | 2.118 s | 2.281 s |
+| Kitten Bella | 1.940 s | 1.984 s |
+| Kitten Bella repeat | 1.761 s | 1.904 s |
+
+The browser captured synthetic input and generated output on separate channels of one 48 kHz Web Audio recording. Gaps run from the last input sample to the first output sample exceeding 500 absolute signed 16-bit units. Moving that threshold to 280 or 900 changed each gap by less than 45 ms. Bella starts with a breath. The first word takes longer. These recordings do not measure physical audio or meeting transport.
+
+In a prior run with headphone interruption off, three earlier pauses exhausted the recognition attempts. Studio measured 2.692 and 2.104 seconds. Reserving the third attempt for a 450 ms pause alone measured 2.760 and 2.319 seconds. Bella without preparation measured 4.081 and 1.774 seconds. Those are individual observations under different loads, not a controlled speedup. In the updated Studio run, the first recognition request for the final clause overlapped the end of the recording. It took 463 ms. Chat request to first synthesis request took 355 ms and synthesis took 984 ms. The updated first Bella synthesis request took 383 ms.
+
+The new package required 29.27 seconds to report model readiness on first verification and about 3.3 seconds on subsequent launches. Reboot performance, accumulated thermal load and real headphone echo remain open.
+
 ## Private hands-free conversation
 
 Windows preview on RTX 3060 Ti, resident Qwen3 4B, Studio Heart, Chrome with muted output. Synthetic speech entered a Web Audio stream in place of a microphone. Recognition, chat and synthesis were local. The time from the input buffer ending to the browser starting the reply buffer was **4.96 s and 3.96 s** on the final run, and **7.04 s and 4.18 s** in an earlier run. These are scheduling measurements. The input includes trailing silence and the measurement excludes output-device latency. Do not compare directly to the WebRTC waveform measurement below.

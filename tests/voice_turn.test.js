@@ -87,3 +87,33 @@ test('headphone conversation tolerates a syllable gap without counting silence',
   for(let t=0;t<1000;t+=40)assert.equal(gate.observe(t%80?0:.08,t),false);
   assert.equal(gate.observe(.08,1200),false);
 });
+
+test('several short pauses leave room to recognize the last clause',async()=>{
+  const calls=[];
+  const job=new PauseTranscript(async clip=>{calls.push(clip.size);return String(clip.size)});
+  const turn={detected:true,lastSpeech:0,silence:750,start:0};
+  for(let n=1;n<=4;n++){
+    turn.lastSpeech=n*1800;
+    for(const delay of [320,400,480]){
+      job.observe(turn,turn.lastSpeech+delay,[new Uint8Array(n*1024)],'audio/webm');
+      if(job.pending)await job.pending;
+      if(n<4 && delay===320)break;
+    }
+  }
+  assert.equal(await job.finish(new Blob(['fallback']),true),'4096');
+  assert.ok(calls.length<=3);
+});
+
+test('only a long question gets a fourth attempt, and a fifth clause falls back',async()=>{
+  const calls=[];
+  const job=new PauseTranscript(async clip=>{calls.push(clip.size);return String(clip.size)});
+  const turn={detected:true,lastSpeech:0,silence:750,start:100};
+  for(const t of [1000,2800,4900,6500,8200]){
+    turn.lastSpeech=t;
+    job.observe(turn,t+500,[new Uint8Array(t)],'audio/webm');
+    await job.pending;
+    if(t===6500)assert.equal(await job.candidate,'6500');
+  }
+  assert.deepEqual(calls,[1000,2800,4900,6500]);
+  assert.equal(await job.finish(new Blob(['complete']),true),'8');
+});

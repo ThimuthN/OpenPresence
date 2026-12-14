@@ -236,3 +236,38 @@ def test_worker_handshake_follows_graph_warmup_and_sync(monkeypatch):
     worker.main()
     assert phases == ['graphs', 'sync']
     assert output.getvalue().strip() == '{"ready": true}'
+
+
+def test_kitten_preparation_is_local_authenticated_and_nonblocking(monkeypatch):
+    from openpresence import kitten_voice as kitten
+
+    calls = []
+    monkeypatch.setattr(kitten, 'available_voices', lambda: ('kt_bella',))
+    monkeypatch.setattr(kitten, '_engine', lambda root: calls.append('load'))
+    monkeypatch.setattr(kitten.local_voice, '_lexicon', lambda *args: None)
+    monkeypatch.setattr(kitten, 'synthesize', lambda *args: pytest.fail('No audio on prepare'))
+    path = '/api/speech/prepare'
+    data = dict(voice_provider='kitten', voice='kt_bella')
+    with TestClient(app) as client:
+        assert client.post(path, json=data).status_code == 403
+        client.headers.update({'x-op-token': TOKEN})
+        with kitten._lock:
+            assert client.post(path, json=data).json() == {'prepared': False}
+        assert client.post(path, json={**data, 'voice': 'kt_jasper'}).json() == {'prepared': False}
+        assert not calls
+        assert client.post(path, json=data).json() == {'prepared': True}
+        assert calls == ['load']
+
+
+def test_kitten_prepare_failure_releases_engine(monkeypatch):
+    from openpresence import kitten_voice as kitten
+
+    monkeypatch.setattr(kitten, 'available_voices', lambda: ('kt_bella',))
+    monkeypatch.setattr(kitten.local_voice, '_lexicon', lambda *args: None)
+
+    def fail(root):
+        raise RuntimeError('bad asset')
+
+    monkeypatch.setattr(kitten, '_engine', fail)
+    assert not kitten.prepare('kt_bella')
+    assert not kitten._lock.locked()

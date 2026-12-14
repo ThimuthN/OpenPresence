@@ -102,6 +102,23 @@ def _tokens(phones):
     return [0, *(_IDS[c] for c in sequence), 0]
 
 
+def prepare(voice):
+    """Load the selected local engine without synthesizing or opening devices."""
+    if voice not in VOICES or not _lock.acquire(blocking=False):
+        return False
+    try:
+        if voice not in available_voices():
+            return False
+        local_voice._lexicon(local_voice._root(), 'us')
+        _engine(_root())
+        return True
+    except Exception:
+        # A real request retries and reports engine or asset errors.
+        return False
+    finally:
+        _lock.release()
+
+
 def synthesize(text, rate=165, voice='kt_jasper'):
     if voice not in VOICES or not isinstance(rate, (int, float)) or not 100 <= rate <= 300:
         raise ValueError('Choose a supported Kitten voice and rate.')

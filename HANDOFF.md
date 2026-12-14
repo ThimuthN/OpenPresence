@@ -2,6 +2,10 @@
 
 ## Private voice follow-ups
 
+Headphones mode now passes an open microphone from the end of playback into the next private question. Quiet handoffs use the live track. Speech already crossing the playback boundary uses the delayed track. A handoff alone does not qualify as speech. Escape must stop both tracks. Default mode still releases the microphone during playback.
+
+Voice mode starts loading Kitten Nano when selected. Preparation authenticates like synthesis, uses only the installed engine and dictionary, produces no audio and skips a busy engine. Do not switch the selected voice on failure. Pause recognition keeps the 750 ms endpoint. It reserves the third attempt for a longer pause on short turns. Speech continuing past six seconds permits one extra local attempt. A resumed question still invalidates earlier transcripts. The tradeoff is an additional transcription on some long questions.
+
 Choose Voice mode in Companion. Ask a question, wait for the answer, then ask a related question without restating the subject. Say "stop listening" on its own. With headphones, enable the session-only interruption control in AI Engine to speak over a reply. A deliberate interruption during generation preserves the user question paired with an interruption marker. Ordinary cancellation still rolls back the unfinished turn. The private gate counts 200 ms of voiced samples and tolerates one quiet 40 ms sample. Meeting thresholds and approval rules are unchanged. Studio synthesizes the configured greeting with the first phrase to avoid a separate opening playback and a long pause.
 
 ## Opt-in resident model
