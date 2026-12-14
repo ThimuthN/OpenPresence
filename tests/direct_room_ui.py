@@ -258,8 +258,9 @@ def exercise(browser, address, key, temp, live=False):
         if not live:
             host.route('**/api/speech',lambda route: route.fulfill(content_type='audio/wav',body=tone_wav()))
             host.route('**/api/meetings/partner-answer',lambda route: route.fulfill(
-                json={'text':'Priya leads the demo.', 'agent_id':'default','name':'Nova','used_transcript':False}))
-        guest.fill('#drQuestion','When is the launch, and who is running the demo?')
+                json={'text':"Hey Nova, we're launching on June 18. Priya leads the demo.",
+                      'agent_id':'default','name':'Nova','used_transcript':False}))
+        guest.fill('#drQuestion','Hey, Nova! When is the launch, and who is running the demo?')
         guest.press('#drQuestion', 'Enter')
         host.wait_for_selector('#drAsked')
         assert 'When is the launch' in host.inner_text('#drAsked')
@@ -268,6 +269,10 @@ def exercise(browser, address, key, temp, live=False):
         assert prepared.value.ok
         host.wait_for_selector('#drSpeak:enabled',timeout=65000)
         reply=host.input_value('#drReply')
+        if not live:
+            assert host.inner_text('#drAsked').startswith('Hey, Nova!')
+            assert reply == "We're launching on June 18. Priya leads the demo."
+            assert prepared.value.request.post_data_json['text'] == reply
         guest.wait_for_timeout(350)
         assert 'Priya' in reply and 'Priya' not in guest.content()
         assert guest.evaluate('window.remotePeak') < .01 and not guest.inner_text('#drSpoken')

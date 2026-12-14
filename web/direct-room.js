@@ -1,3 +1,13 @@
+// A local model can echo the caller's greeting and address itself. Keep the
+// transcript intact and only trim a repeated salutation from a fresh draft.
+function trimEchoedGreeting(question, answer, name) {
+  const greeting = /^(?:hey|hello|hi),?\s+([^,!?\n]+)[,!?]\s+(\S.*)$/is;
+  const matches = [greeting.exec(question), greeting.exec(answer)];
+  const companion = name.trim().toLowerCase();
+  if (!companion || !matches.every(match => match?.[1].trim().toLowerCase() === companion)) return answer;
+  return matches[1][2].replace(/^[a-z]/, letter => letter.toUpperCase());
+}
+
 // Shared call controller. The standalone guest has no application token or model access.
 export function startDirectRoom(dialog, Peer, partner = null, createMic = partner?.createMic) {
   const host = Boolean(partner);
@@ -490,7 +500,7 @@ export function startDirectRoom(dialog, Peer, partner = null, createMic = partne
     try {
       const answer = await partner.draft(lastQuestion,el('Context').value,job.controller.signal);
       if (activeJob !== job) return;
-      el('Reply').value = answer;
+      el('Reply').value = trimEchoedGreeting(lastQuestion, answer, agentName);
       el('Notes').open = false;
       say('Review the details. Nothing has been spoken yet.');
       cancelJob();
