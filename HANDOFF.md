@@ -8,7 +8,7 @@ For regression, test one dictated and two typed guest questions with different c
 
 ## Guest questions after cf2cb2f
 
-The microphone factory belongs to the local app. Both installed callers can use their own recognizer. The exported HTML guest has no access to the transcription endpoint. Keep raw voice separate from WebRTC, require an explicit send and keep the organizer's approval gate. A private organizer turn interrupts guest dictation. Cancellation during removal must leave the shared output muted until the organizer acknowledges withdrawal.
+Both installed callers use their own recognizer. Ask by voice explicitly starts a single spoken question. A guest shares only the resulting text on pause. An organizer gets a private draft. Dictate & review and typed input still require manual submission. The exported HTML guest has no transcription endpoint. Keep the organizer's approval gate. A private organizer turn interrupts guest dictation. Cancellation during removal must leave the shared output muted until the organizer acknowledges withdrawal.
 
 Run `tests/direct_room_ui.py` with the synthetic device for guest and offline page coverage. Also run the meeting mic and direct call race tests. Use separate, isolated local services to verify real guest recognition. Testing one PC leaves physical device, provider and acoustic behavior unverified.
 

@@ -3,9 +3,10 @@ import {VoiceTurn} from './voice-turn.js';
 // One deliberate recording into an editable field. Never accepts a call
 // stream, submits a question, or resumes recording after an interruption.
 export function createMeetingMic({button, field, status, headers, allowed,
-  constraints, onBusy = () => {}, onCapture, onTranscript,
+  constraints, onBusy = () => {}, onCapture, onTranscript, directButton, onVoiceQuestion,
   reviewMessage = 'Review your question before asking.'}) {
   const idle = button.textContent;
+  const directLabel = directButton?.textContent;
   const supported = !!(navigator.mediaDevices?.getUserMedia && globalThis.MediaRecorder && globalThis.AudioContext);
   let current = null, disposed = false;
 
@@ -14,9 +15,15 @@ export function createMeetingMic({button, field, status, headers, allowed,
   }
   function refresh() {
     if (current && !eligible()) cancel();
-    button.disabled = !eligible();
-    button.textContent = current ? (current.recording ? 'Finish' : 'Cancel') : idle;
-    button.setAttribute('aria-pressed', String(!!current?.recording));
+    for (const control of [button, directButton]) {
+      if (!control) continue;
+      const active = current?.control === control;
+      control.disabled = !eligible() || (!!current && !active) ||
+        (control === directButton && !current && !!field.value.trim());
+      control.textContent = active ? (current.recording ? 'Finish' : 'Cancel') :
+        (control === button ? idle : directLabel);
+      control.setAttribute('aria-pressed', String(active && !!current.recording));
+    }
     if (!supported) status.textContent = 'Microphone input is unavailable here. Type your question instead.';
   }
   function releaseAudio(job) {
@@ -81,10 +88,14 @@ export function createMeetingMic({button, field, status, headers, allowed,
       if (field.maxLength >= 0 && next.length > field.maxLength)
         return end(job, 'That question is too long. Try a shorter one.');
       field.value = next;
-      end(job, reviewMessage);
+      const direct = directButton && job.control === directButton;
+      end(job, direct ? '' : reviewMessage);
       field.dispatchEvent(new Event('input', {bubbles:true}));
       field.focus();
-      if (eligible() && !current && field.value === next) onTranscript?.(next);
+      if (eligible() && !current && field.value === next) {
+        if (direct) onVoiceQuestion?.(next);
+        else onTranscript?.(next);
+      }
     } catch {
       end(job, 'Local transcription failed. Check voice setup or type your question.');
     }
@@ -97,9 +108,9 @@ export function createMeetingMic({button, field, status, headers, allowed,
     releaseAudio(job);
     refresh();
   }
-  async function start() {
-    if (!eligible()) return;
-    const job = current = {before:field.value, parts:[], controller:new AbortController()};
+  async function start(control) {
+    if (!eligible() || (control === directButton && field.value.trim())) return;
+    const job = current = {control, before:field.value, parts:[], controller:new AbortController()};
     status.textContent = 'Waiting for microphone access…';
     onBusy(true);
     refresh();
@@ -148,8 +159,10 @@ export function createMeetingMic({button, field, status, headers, allowed,
       end(job, 'Microphone unavailable. Check permissions or type your question.');
     }
   }
-  function toggle() {
-    if (!current) void start();
+  function toggle(event) {
+    const control = event?.currentTarget || button;
+    if (!current) void start(control);
+    else if (current.control !== control) return;
     else if (current.recording) finish(current);
     else cancel();
   }
@@ -163,12 +176,16 @@ export function createMeetingMic({button, field, status, headers, allowed,
     disposed = true;
     cancel();
     button.removeEventListener('click', toggle);
+    directButton?.removeEventListener('click', toggle);
+    if (directButton) field.removeEventListener('input', refresh);
     document.removeEventListener('keydown', escape, true);
     document.removeEventListener('visibilitychange', refresh);
     window.removeEventListener('pagehide', cancel);
     refresh();
   }
   button.addEventListener('click', toggle);
+  directButton?.addEventListener('click', toggle);
+  if (directButton) field.addEventListener('input', refresh);
   document.addEventListener('keydown', escape, true);
   document.addEventListener('visibilitychange', refresh);
   window.addEventListener('pagehide', cancel);

@@ -52,7 +52,6 @@ export function startDirectRoom(dialog, Peer, partner = null, createMic = partne
     catch { shutdown('The call connection failed. Start a new call.'); return false; }
   }
   if (!host) {
-    el('Dictate').textContent = 'Dictate question';
     el('Question').rows = 2;
   }
   el('Question').onkeydown = event => {
@@ -61,6 +60,12 @@ export function startDirectRoom(dialog, Peer, partner = null, createMic = partne
     if (!event.repeat && !el('Ask').disabled) el('AskForm').requestSubmit();
   };
   const dictation = createMic?.({
+    directButton:el('VoiceAsk'),
+    onVoiceQuestion() {
+      if (el('Ask').disabled) return;
+      el('AskForm').requestSubmit();
+      if (host && turn && lastQuestion) el('Draft').click();
+    },
     reviewMessage:host ? 'Review your question before asking.' : 'Review before sending. Only the text is shared.',
     button:el('Dictate'), field:el('Question'), status:el('DictationStatus'),
     allowed:() => connected && !closed && !!inviteID && stage === 'joined' &&
@@ -83,9 +88,7 @@ export function startDirectRoom(dialog, Peer, partner = null, createMic = partne
       const status = el('DictationStatus');
       if (!joined || turn) status.textContent = '';
       else if (microphone || openingMic) status.textContent = 'Mute your call microphone to dictate.';
-      else if (!status.textContent || status.dataset.mic === 'on')
-        status.textContent = host ? 'Call audio pauses while you dictate on this device.' :
-          'Call audio pauses. Check the text before sending.';
+      else if (status.dataset.mic === 'on') status.textContent = '';
       status.dataset.mic = microphone || openingMic ? 'on' : 'off';
       dictation.refresh();
     }
@@ -327,6 +330,9 @@ export function startDirectRoom(dialog, Peer, partner = null, createMic = partne
   el('Decline').onclick = el('Remove').onclick = revoke;
   function joined() {
     stage = 'joined';
+    el('VoiceHint').textContent = host
+      ? 'Call audio pauses. Ask by voice drafts a private reply.'
+      : 'Call audio pauses. Ask by voice sends text to ' + other + ' when you pause.';
     el('AIName').textContent = agentName;
     el('AskLabel').textContent = host ? 'Ask ' + agentName + ' privately' : 'Question for ' + agentName + ' · shared with ' + other;
     el('Ask').textContent = host ? 'Ask' : 'Send';

@@ -2,6 +2,8 @@
 
 ## Follow-up on main
 
+- [x] Check direct voice questions after consent, guest transmission on pause, organizer-only drafting, review before sending as a separate choice, typed fallback and cancellation on removal. Verify call speech still requires organizer approval.
+
 - [x] Test the opt-in resident 4B worker on Windows with GPU and CPU. Verify three approved answers in one direct call, test malformed frames, early cancellation and long-prompt fallback, and measure readiness separately from response time.
 - [ ] Repeat after reboot and on a second device. Measure physical microphone to speaker latency, power, long-session GPU contention and cancellation during playback before enabling by default.
 

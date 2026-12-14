@@ -48,7 +48,7 @@ def check_layout(page, state):
 
 
 def installed_guest(browser, address, key):
-    '''Only a reviewed transcript crosses the peer connection.'''
+    '''Only an explicit voice question or Send shares a transcript.'''
     host, guest = browser.new_page(), browser.new_page()
     errors, transcriptions = [], []
 
@@ -83,12 +83,14 @@ def installed_guest(browser, address, key):
         host.click('#drInvite')
         guest.wait_for_selector('#drAllow')
         assert guest.is_hidden('#drDictate')
+        assert guest.is_hidden('#drVoiceAsk')
         guest.click('#drAllow')
         guest.wait_for_selector('#drAgent')
         assert guest.is_visible('#drDictate')
         guest.click('#drMute')
         guest.wait_for_selector('#drMute[aria-pressed=true]')
         assert guest.is_disabled('#drDictate')
+        assert guest.is_disabled('#drVoiceAsk')
         guest.click('#drMute')
         guest.click('#drDictate')
         guest.wait_for_selector('#drDictate[aria-pressed=true]')
@@ -99,6 +101,7 @@ def installed_guest(browser, address, key):
         guest.wait_for_selector('#drDictationStatus:has-text("before sending")')
         assert len(transcriptions) == 1 and transcriptions[0]
         assert guest.input_value('#drQuestion') == 'Unreviewed guest words'
+        assert guest.is_disabled('#drVoiceAsk')
         assert 'Unreviewed guest words' not in host.content()
         assert host.is_hidden('#drAsked')
         check_layout(guest, 'guest-review')
@@ -108,12 +111,34 @@ def installed_guest(browser, address, key):
         assert host.inner_text('#drAsked') == 'When is the launch?'
         assert host.inner_text('#drAsker') == 'Maya'
         host.click('#drSkip')
-        guest.click('#drDictate')
-        guest.wait_for_selector('#drDictate[aria-pressed=true]')
+        assert 'Alex' in guest.inner_text('#drVoiceHint')
+        guest.click('#drVoiceAsk')
+        guest.wait_for_selector('#drVoiceAsk[aria-pressed=true]')
+        assert guest.is_disabled('#drDictate')
+        guest.wait_for_timeout(300)
+        guest.click('#drVoiceAsk')
+        host.wait_for_selector('#drAsked')
+        assert host.inner_text('#drAsked') == 'Unreviewed guest words'
+        assert host.inner_text('#drAsker') == 'Maya'
+        host.click('#drSkip')
+        host.route('**/api/transcribe', lambda route: route.fulfill(json={'text':'Private voice question'}))
+        host.route('**/api/meetings/partner-answer', lambda route: route.fulfill(
+            json={'text':'Private answer', 'agent_id':'default','name':'Nova','used_transcript':False}))
+        host.route('**/api/speech', lambda route: route.fulfill(content_type='audio/wav', body=tone_wav()))
+        host.click('#drVoiceAsk')
+        host.wait_for_selector('#drVoiceAsk[aria-pressed=true]')
+        host.wait_for_timeout(300)
+        host.click('#drVoiceAsk')
+        host.wait_for_selector('#drSpeak:enabled')
+        assert host.input_value('#drReply') == 'Private answer'
+        assert 'Private voice question' not in guest.content() and not guest.inner_text('#drSpoken')
+        host.click('#drSkip')
+        guest.click('#drVoiceAsk')
+        guest.wait_for_selector('#drVoiceAsk[aria-pressed=true]')
         guest.click('#drRemove')
         host.wait_for_selector('#drAgent', state='hidden')
         assert guest.is_hidden('#drDictate') and not guest.input_value('#drQuestion')
-        assert len(transcriptions) == 1
+        assert len(transcriptions) == 2
         guest.click('#drEnd')
         host.wait_for_selector('#drRoom', state='hidden')
         assert not errors, errors
@@ -239,7 +264,7 @@ def exercise(browser, address, key, temp, live=False):
         if live:
             host.fill('#drQuestion','Private question for this organizer')
         else:
-            assert host.inner_text('#drDictate') == 'Dictate privately'
+            assert host.inner_text('#drDictate') == 'Dictate & review'
             host.click('#drDictate')
             host.wait_for_selector('#drDictate[aria-pressed=true]')
             assert host.is_disabled('#drMute') and host.is_disabled('#drAsk')

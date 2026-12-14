@@ -57,7 +57,9 @@
           <label for="drQuestion" id="drAskLabel">Question</label>
           <div class="dr-row"><textarea id="drQuestion" rows="1" maxlength="1600" placeholder="Ask a question" required autocomplete="off"></textarea><button id="drAsk" type="submit">Ask</button></div>
           <div id="drDictation" hidden>
-            <button id="drDictate" type="button" aria-describedby="drDictationStatus">Dictate privately</button>
+            <button id="drVoiceAsk" class="dr-primary" type="button" aria-describedby="drVoiceHint drDictationStatus">Ask by voice</button>
+            <button id="drDictate" type="button" aria-describedby="drDictationStatus">Dictate &amp; review</button>
+            <span id="drVoiceHint" class="dr-note"></span>
             <span id="drDictationStatus" class="dr-note" role="status"></span>
           </div>
         </form>

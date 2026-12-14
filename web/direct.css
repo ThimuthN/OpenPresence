@@ -58,7 +58,9 @@
 .dr .dr-row :is(textarea,select){flex:1;margin:0}
 .dr #drDictation{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:10px}
 .dr #drDictationStatus{flex:1 1 155px;line-height:1.35}
-.dr #drDictate[aria-pressed=true]{background:#853620;color:white}
+.dr #drDictationStatus:empty{display:none}
+.dr #drDictation button[aria-pressed=true]{background:#853620;color:white}
+.dr #drVoiceHint{flex-basis:100%;line-height:1.35}
 .dr .dr-exchange small{font-weight:600}
 .dr .dr-exchange p{font-size:17px;max-height:16vh;overflow:auto;white-space:pre-wrap}
 .dr #drSpeaker:not(:empty){display:block;color:#345a42}
@@ -77,6 +79,7 @@
 @keyframes dr-arrival{from{opacity:0;transform:translateY(5px)}}
 @media(prefers-reduced-motion:reduce){.dr *{animation:none!important}}
 @media(max-width:820px){
+  .dr #drVoiceHint{order:-1}
   .dr #drRoom{grid-template-columns:minmax(0,1fr);padding:14px;gap:14px;min-height:0}
   .dr #drLobby{padding:24px 20px}.dr header{padding:14px}.dr-brand{font-size:21px}
   .dr .dr-panel{padding:6px}.dr .dr-people>div{padding:10px}
