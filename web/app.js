@@ -773,6 +773,7 @@ function renderSetup(d){
   const list=$('availableModels');list.replaceChildren(new Option('Choose an installed Ollama model',''));for(const m of d.models)if(typeof m==='string')list.append(new Option(m,m));list.hidden=!d.models.length;
 }
 setupCharacterVoice({
+  headers,
   current:()=>{
     const agent=profiles.find(p=>p.id===activeAgent);
     if(!agent||profileBusy||!token||state!=='idle'||handsFree||privacyBusy||importedAvatar){

@@ -2,7 +2,21 @@ import pytest
 
 from fastapi.testclient import TestClient
 from openpresence.app import app, TOKEN, BOOTSTRAP_TOKEN
-from openpresence import local_voice, kitten_voice
+from openpresence import local_voice, kitten_voice, qwen_voice
+
+
+def test_voice_model_status_is_private_and_passive(monkeypatch):
+    monkeypatch.delenv('OPENPRESENCE_QWEN_PRELOAD', raising=False)
+    monkeypatch.setattr(qwen_voice, 'warmup', lambda: pytest.fail('Status cannot start a model'))
+    path = '/api/speech/design-status'
+    with TestClient(app) as client:
+        assert client.get(path).status_code == 403
+        client.headers.update({'x-op-token': TOKEN})
+        for ready in (False, True, False):
+            monkeypatch.setattr(qwen_voice, 'ready', lambda: ready)
+            response = client.get(path)
+            assert response.json() == {'ready': ready}
+            assert response.headers['cache-control'] == 'no-store'
 
 
 @pytest.mark.parametrize('voice', [

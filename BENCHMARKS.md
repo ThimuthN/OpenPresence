@@ -1,5 +1,20 @@
 # Benchmarks and measurement protocol
 
+## Follow-up on Windows after 2fa111f
+
+Same i5-10400F, RTX 3060 Ti and external drive as below. These are individual observations with other work running on the PC. They do not isolate the effect of a code change.
+
+| Observation | Elapsed | Scope |
+| --- | --- | --- |
+| Voice Design worker readiness | 259.811 s, then 46.754 s after restart | From the start of the session probe until a positive authenticated readiness check, polling at 1.5 s. Model warmup and CUDA synchronization included. The first recording stopped when its test recorder failed to retain the sample. |
+| Private dictation | 15.568 s | From starting the test step through capture, silence detection and local transcription of synthetic English audio. |
+| Private draft | 13.467 s | From requesting a draft to reviewable text, on the second run with bundled 4B inference. The model used a single selected Today item, with no transcript. |
+| Approval to speech | About 0.11 s | On the same call after allowing over seven seconds for review and audio preparation. Recorded guest Web Audio signal, excluding hardware output. |
+
+The second run used the Windows preview, two isolated browser contexts, generated microphone input, actual local speech recognition, local 4B generation and Qwen3-TTS. The guest allowed Nova, received the approved answer over local WebRTC and removed the assistant. The private context cleared and the organizer left. Neither the desktop audio path nor a third-party conferencing service was involved.
+
+A separate fixed-seed CPU experiment primed only public meeting instructions. Startup through priming took 56.891 s. Total generation times in order were 11.518 s uncached, 15.549 s and 27.955 s with reuse, and 15.621 s uncached. The result did not justify adding another cache. The existing optional public chat primer had a 45 s limit, short enough to abandon slow disk loads. Its own background budget is now 150 s. No user turn waits on that primer.
+
 ## 0.32 on Windows x64
 
 Local development measurements on an i5-10400F with an RTX 3060 Ti (8 GB), using a USB hard drive on I:. Synthetic English inputs and isolated test profiles. No call to a commercial meeting service. These are observations from individual runs. Storage cache state, simultaneous recordings and memory pressure vary.

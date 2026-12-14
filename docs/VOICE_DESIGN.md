@@ -4,6 +4,8 @@ Choose a character, open **Voice & personality**, choose **Voice Design** and li
 
 This experiment uses [Qwen3-TTS 12Hz 1.7B VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign). The direction guides the acoustics. The model can sound different on another line. It does not guarantee a consistent actor, accent, name pronunciation or feeling. No voice samples, reference microphone recordings or celebrity identities are needed. Pace is part of the direction. Studio's percentage blend applies only to the separate Studio engine.
 
+The voice editor checks whether the local worker has completed model warmup and GPU synchronization. Checking the status does not start the model or transmit your voice direction. A loaded model may still need to prepare the selected direction and generate the first samples. Initial loading on an external drive can take several minutes.
+
 ## Setup
 
 Use a checkout you control, Windows x64, CPython 3.11 for the separate voice environment, a compatible NVIDIA GPU with BF16 support and a CUDA 13.2 compatible driver. The normal install still works without any of these optional voice dependencies. The app and voice environments can use different Python versions. Allow at least 16 GB free on the destination drive. Expect about 7 GB of downloads. The setup does not install or update system drivers.

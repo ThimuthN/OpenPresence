@@ -23,7 +23,17 @@ def check_design(page, address, auth, session, speech, prompts):
     reopen()
     assert not page.locator('#voiceProvider option[value=qwen]').count()
     assert page.is_hidden('#voiceDesignGroup')
+    states = [False, True]
+
+    def design_status(route):
+        assert route.request.method == 'GET'
+        assert route.request.headers.get('x-op-token')
+        route.fulfill(json={'ready': states.pop(0) if states else True})
+
+    page.route('**/api/speech/design-status', design_status)
     page.select_option('#characterEngine','qwen')
+    page.wait_for_selector('#voiceDesignNote:has-text("First use")')
+    page.wait_for_selector('#voiceDesignNote:has-text("Voice model loaded")')
     assert page.is_hidden('#voicePace') and page.is_hidden('#voiceBlend')
     assert page.input_value('#voiceDesign') == presets['qd_warm']
     assert page.get_attribute('#voiceDesign', 'maxlength') == '300'

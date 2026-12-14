@@ -1,7 +1,8 @@
 """Exercise a host with an offline guest over real WebRTC on one PC.
 
-Normal runs isolate the server and use fixture model text and a generated tone. Set
-OP_MEETING_PACKAGE to verify an actual private Windows Studio build instead.
+Normal runs isolate the server and use a synthetic capture device, fixture
+transcription and answer, and a generated tone. Set OP_MEETING_PACKAGE to
+verify a private Windows Studio build with typed questions instead.
 """
 import io
 import math
@@ -26,6 +27,24 @@ def tone_wav():
         wav.setparams((1, 2, 16000, 0, 'NONE', ''))
         wav.writeframes(b''.join(struct.pack('<h', int(7000*math.sin(math.pi*i/16))) for i in range(32000)))
     return data.getvalue()
+
+
+def check_layout(page, state):
+    original = page.viewport_size
+    for width, height in [(1440, 900), (390, 844)]:
+        page.set_viewport_size({'width': width, 'height': height})
+        sizes = page.locator('#directRoom').evaluate("""dialog => {
+            const box = dialog.getBoundingClientRect();
+            return [dialog.scrollWidth - dialog.clientWidth, dialog.scrollHeight - dialog.clientHeight,
+                    box.left, box.right, box.top, box.bottom];
+        }""")
+        dx, dy, left, right, top, bottom = sizes
+        assert dx <= 1 and 0 <= left < right <= width and 0 <= top < bottom <= height, (state, width, sizes)
+        if width == 1440:
+            assert dy <= 1, (state, sizes)
+        if output := os.getenv('OP_ROOM_SCREENSHOTS'):
+            page.screenshot(path=Path(output) / f'{state}-{width}.png')
+    page.set_viewport_size(original)
 
 
 def exercise(browser, address, key, temp, live=False):
@@ -56,6 +75,14 @@ def exercise(browser, address, key, temp, live=False):
     guest.on('request',lambda r: errors.append('Guest contacted a server') if r.url.startswith('http') else None)
     host.on('request',lambda r: requests.append(r.url.split('/')[-1]) if '/api/' in r.url else None)
     try:
+        if not live:
+            def with_dictation(route):
+                session = route.fetch()
+                route.fulfill(response=session, json={**session.json(), 'transcription_installed': True})
+
+            host.route('**/api/session', with_dictation)
+            host.route('**/api/transcribe', lambda route: route.fulfill(
+                json={'text': 'Private question for this organizer'}))
         host.goto(address+'#op='+key)
         host.wait_for_selector('#todayStart')
         host.click('#todayStart')
@@ -96,8 +123,18 @@ def exercise(browser, address, key, temp, live=False):
         host.fill('#drInput',guest.input_value('#drCode'))
         host.click('#drConnect')
         guest.wait_for_selector('#drRoom')
+        for page, organizer, visitor in [(host,'Local','Remote'), (guest,'Remote','Local')]:
+            page.wait_for_selector('#drRemote:not(:empty)')
+            assert page.inner_text(f'#dr{organizer}Role') == 'Organizer'
+            assert page.inner_text(f'#dr{visitor}Role') == 'Guest'
+            assert page.inner_text(f'#dr{organizer}').startswith('Alex')
+            assert page.inner_text(f'#dr{visitor}').startswith('Maya')
+            assert page.inner_text('#drLocalMic') == page.inner_text('#drRemoteMic') == 'Call mic off'
+            assert page.locator('.dr-people > div:first-child strong').inner_text().startswith('Alex')
         host.click('#drInvite')
         guest.wait_for_selector('#drConsentBox')
+        assert 'Alex' in guest.inner_text('#drNotice') and 'Nova' in guest.inner_text('#drConsentTitle')
+        check_layout(guest, 'consent')
         assert not host.is_visible('#drAgent') and not guest.is_visible('#drVideo')
         assert 'partner-answer' not in requests and 'speech' not in requests
         guest.click('#drDecline')
@@ -105,6 +142,9 @@ def exercise(browser, address, key, temp, live=False):
         guest.click('#drAllow')
         guest.wait_for_selector('#drAgent')
         assert guest.inner_text('#drAIName')=='Nova'
+        assert host.inner_text('#drAskLabel') == 'Ask Nova privately'
+        assert 'shared with Alex' in guest.inner_text('#drAskLabel')
+        assert 'Maya hears Nova' in host.inner_text('#drAudience')
         if live:
             assert host.get_attribute('#drFeed canvas','data-character')=='ink-01'
         for _ in range(60):
@@ -117,12 +157,33 @@ def exercise(browser, address, key, temp, live=False):
         host.click('#drAdd')
         assert host.input_value('#drContext')==note
         assert 'Priya' not in guest.content()
+        check_layout(host, 'context')
+        host.click('#drNotes summary')
+        if live:
+            host.fill('#drQuestion','Private question for this organizer')
+        else:
+            assert host.inner_text('#drDictate') == 'Dictate privately'
+            host.click('#drDictate')
+            host.wait_for_selector('#drDictate[aria-pressed=true]')
+            assert host.is_disabled('#drMute') and host.is_disabled('#drAsk')
+            assert guest.inner_text('#drRemoteMic') == 'Call mic off'
+            host.wait_for_timeout(300)
+            host.click('#drDictate')
+            host.get_by_text('Review your question before asking.').wait_for()
+            assert host.input_value('#drQuestion') == 'Private question for this organizer'
+            assert guest.evaluate('window.remotePeak') < .01 and guest.is_visible('#drAskForm')
+        host.click('#drAsk')
+        guest.wait_for_selector('#drAskForm',state='hidden')
+        assert 'Private question for this organizer' not in guest.content()
+        assert 'Alex' in guest.inner_text('#drNotice')
+        host.click('#drSkip')
+        guest.wait_for_selector('#drAskForm')
         if not live:
             host.route('**/api/speech',lambda route: route.fulfill(content_type='audio/wav',body=tone_wav()))
             host.route('**/api/meetings/partner-answer',lambda route: route.fulfill(
                 json={'text':'Priya leads the demo.', 'agent_id':'default','name':'Nova','used_transcript':False}))
         guest.fill('#drQuestion','When is the launch, and who is running the demo?')
-        guest.click('#drAsk')
+        guest.press('#drQuestion', 'Enter')
         host.wait_for_selector('#drAsked')
         assert 'When is the launch' in host.inner_text('#drAsked')
         with host.expect_response('**/api/speech',timeout=90000) as prepared:
@@ -133,7 +194,11 @@ def exercise(browser, address, key, temp, live=False):
         guest.wait_for_timeout(350)
         assert 'Priya' in reply and 'Priya' not in guest.content()
         assert guest.evaluate('window.remotePeak') < .01 and not guest.inner_text('#drSpoken')
-        host.click('#drSpeak')
+        check_layout(host, 'review')
+        host.focus('#drReply')
+        host.keyboard.press('Tab')
+        assert host.locator('#drSpeak:focus-visible').count() == 1
+        host.keyboard.press('Enter')
         guest.wait_for_selector('#drRoom[data-speaking]')
         assert guest.inner_text('#drSpoken')==reply
         for _ in range(65):
@@ -142,6 +207,12 @@ def exercise(browser, address, key, temp, live=False):
         else:raise AssertionError('No audible samples received after approval.')
         assert requests.count('speech') == 1, 'Prepared speech was synthesized again'
         print('Received approved caption and non-silent remote audio from a single preparation',flush=True)
+        guest.wait_for_selector('#drRoom[data-speaking]',state='hidden',timeout=65000)
+        host.fill('#drQuestion','A follow-up for my eyes only')
+        host.click('#drAsk')
+        guest.wait_for_selector('#drAskForm',state='hidden')
+        assert not guest.text_content('#drAsked') and not guest.text_content('#drAsker')
+        assert 'A follow-up for my eyes only' not in guest.content()
         guest.click('#drRemove')
         host.wait_for_selector('#drAgent',state='hidden')
         assert not host.input_value('#drReply') and not host.input_value('#drContext')
@@ -183,7 +254,9 @@ def run(check=exercise):
                 except OSError:time.sleep(.15)
             else:raise RuntimeError('App did not start.')
             browser=driver.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH') or None,
-                args=['--mute-audio','--use-gl=angle',*(['--use-angle=d3d11','--enable-gpu'] if package else ['--use-angle=swiftshader','--enable-unsafe-swiftshader'])])
+                args=['--mute-audio','--use-gl=angle',*(['--use-angle=d3d11','--enable-gpu'] if package else
+                      ['--use-angle=swiftshader','--enable-unsafe-swiftshader',
+                       '--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'])])
             try: check(browser,address,key,temp,bool(package))
             finally: browser.close()
         finally:

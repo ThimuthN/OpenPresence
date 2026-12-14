@@ -49,7 +49,6 @@ export function faceSurface(style){
     const temple=bell((a-.603)/.138,(y-.353)/.193);
     const bone=bell((a-.46)/.289,(y-.036)/.192);
     const hollow=bell((a-.445)/.136,(y+.194)/.153);
-    const smile=bell((a-.242)/.049,(y+.224)/.055);
     const muzzle=bell(a/.239,(y+.267)/.124);
     const chin=bell(a/(masculine?.247:.177),(y+.505)/.107);
     const cleft=bell(a/.06,(y+.551)/.061);
@@ -60,7 +59,7 @@ export function faceSurface(style){
     const wing=bell((a-.104)/.046,(y+.071)/.044);
     const nostril=bell((a-.076)/.032,(y+.091)/.021);
     return -.054*eye+.037*brow-.011*temple+.078*bone
-      -(masculine?.017:.01)*hollow-.013*smile+.043*muzzle+(masculine?.047:.027)*chin
+      -(masculine?.017:.01)*hollow+.043*muzzle+(masculine?.047:.027)*chin
       -(masculine?.012:.002)*cleft-.009*upperLip
       +(anime?.547:masculine?1.093:1)*(.089*bridge+.03*side+.143*nose+.049*wing-.016*nostril);
   }

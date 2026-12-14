@@ -161,7 +161,10 @@ def main():
             attn_implementation='sdpa', max_seq_len=1024, local_files_only=True,
         )
         model.warmup()
-        serve(Designer(model), sys.stdin, send)
+        torch.cuda.synchronize()
+        designer = Designer(model)
+        send({'ready': True})
+        serve(designer, sys.stdin, send)
     except (EOFError, BrokenPipeError):
         return
     except Exception as exc:

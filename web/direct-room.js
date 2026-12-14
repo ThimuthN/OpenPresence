@@ -12,6 +12,11 @@ export function startDirectRoom(dialog, Peer, partner = null) {
   const article = host ? 'Create a call' : 'Join a call';
   dialog.querySelector('#directTitle').textContent = article;
   dialog.setAttribute('aria-label', article);
+  el('NameLabel').textContent = host ? 'Your name as organizer' : 'Your name as guest';
+  el('LocalRole').textContent = host ? 'Organizer' : 'Guest';
+  el('RemoteRole').textContent = host ? 'Guest' : 'Organizer';
+  // Keep each person's position and color consistent across both views.
+  if (!host) el('Local').parentElement.before(el('Remote').parentElement);
   el('How').textContent = host
     ? 'Invite one person nearby. They can use OpenPresence or the offline guest page. You can invite your AI once you’re both here.'
     : 'Paste an invitation from someone you know. Send your reply code back to connect. The AI can only join with your permission.';
@@ -58,7 +63,7 @@ export function startDirectRoom(dialog, Peer, partner = null) {
       if (!joined || turn) status.textContent = '';
       else if (microphone || openingMic) status.textContent = 'Mute your call microphone to dictate.';
       else if (!status.textContent || status.dataset.mic === 'on')
-        status.textContent = 'Guest audio pauses while you dictate locally.';
+        status.textContent = 'Call audio pauses while you dictate on this device.';
       status.dataset.mic = microphone || openingMic ? 'on' : 'off';
       dictation.refresh();
     }
@@ -70,6 +75,8 @@ export function startDirectRoom(dialog, Peer, partner = null) {
     show('Agent', joined);
     show('QA', joined);
     show('Private', host && joined);
+    el('PanelTitle').textContent = host && joined ? 'Private controls' : 'In this call';
+    show('DraftActions', host && joined && !!lastQuestion && activeJob?.kind !== 'speech');
     el('Draft').disabled = !lastQuestion || !!activeJob;
     show('Skip', host && joined && !!lastQuestion && activeJob?.kind !== 'speech');
     el('Speak').disabled = !el('Reply').value.trim() || !!activeJob || dictating;
@@ -85,9 +92,9 @@ export function startDirectRoom(dialog, Peer, partner = null) {
     micNode = null;
     microphone?.getTracks().forEach(track => track.stop());
     microphone = null;
-    el('Mute').textContent = 'Unmute';
+    el('Mute').textContent = 'Unmute call';
     el('Mute').setAttribute('aria-pressed','false');
-    el('LocalMic').textContent = 'Muted';
+    el('LocalMic').textContent = 'Call mic off';
     controls();
   }
   el('Mute').onclick = async () => {
@@ -108,9 +115,9 @@ export function startDirectRoom(dialog, Peer, partner = null) {
       microphone = audio;
       micNode = ctx.createMediaStreamSource(audio);
       micNode.connect(mix);
-      el('Mute').textContent = 'Mute';
+      el('Mute').textContent = 'Mute call';
       el('Mute').setAttribute('aria-pressed','true');
-      el('LocalMic').textContent = 'Mic on';
+      el('LocalMic').textContent = 'Call mic on';
       send({type:'mic', enabled:true});
       audio.getAudioTracks()[0].onended = () => {
         if (!closed && microphone === audio) { micOff(); send({type:'mic', enabled:false}); }
@@ -240,8 +247,8 @@ export function startDirectRoom(dialog, Peer, partner = null) {
       if (closed || connected) return;
       el('Code').value = code;
       show('CodeBox',true);
-      el('CodeLabel').textContent = host ? 'Send this invitation to your guest' : 'Send this reply back to the host';
-      el('How').textContent = host ? 'Share the invitation. Enter their reply below within five minutes.' : 'Send your reply code. The call starts when the host accepts it.';
+      el('CodeLabel').textContent = host ? 'Send this invitation to your guest' : 'Send this reply back to the organizer';
+      el('How').textContent = host ? 'Share the invitation. Enter their reply below within five minutes.' : 'Send your reply code. The call starts when the organizer accepts it.';
       el('Input').value = '';
       if (host) {
         el('InputTitle').textContent = 'Guest’s reply code';
@@ -272,7 +279,7 @@ export function startDirectRoom(dialog, Peer, partner = null) {
     agentName = partner.name;
     stage = 'pending';
     if (!send({type:'invite',id:inviteID,name:agentName})) return;
-    say('Waiting for ' + other + ' to approve. No questions or notes are shared yet.');
+    say('Waiting for ' + other + ' to allow ' + agentName + ' to join.');
     controls();
   };
   el('Allow').onclick = () => {
@@ -299,9 +306,12 @@ export function startDirectRoom(dialog, Peer, partner = null) {
   function joined() {
     stage = 'joined';
     el('AIName').textContent = agentName;
-    el('AskLabel').textContent = 'Ask ' + agentName;
+    el('AskLabel').textContent = host ? 'Ask ' + agentName + ' privately' : 'Question for ' + agentName + ' · shared with ' + other;
+    el('Ask').textContent = host ? 'Ask' : 'Send';
+    if (host) el('Audience').textContent = 'On approval, ' + other + ' hears ' + agentName + ' and sees the text.';
     if (!host && remoteVideo) el('Video').srcObject = remoteVideo;
-    say(agentName + ' joined as an AI companion. Only submitted questions go to the assistant.');
+    say(host ? other + ' can’t see your questions, notes or drafts.' :
+      agentName + ' is here. The AI doesn’t listen to the call.');
     controls();
   }
   async function admit(id) {
@@ -338,7 +348,7 @@ export function startDirectRoom(dialog, Peer, partner = null) {
     el('Speaker').textContent = el('Spoken').textContent = '';
     el('Reply').value = '';
     show('Exchange', true);
-    say(host ? 'Draft an answer privately, then review it before sharing.' : 'The host can review the answer before sharing.');
+    say(host ? 'Review the answer before sharing it.' : other + ' can review your question and approve a reply.');
     controls();
   }
   function caption(text) {
@@ -346,7 +356,7 @@ export function startDirectRoom(dialog, Peer, partner = null) {
     el('Spoken').textContent = text;
     show('Exchange', true);
     speaking(true);
-    say('The host approved this answer.');
+    say(host ? 'Sharing the approved reply with ' + other + '.' : other + ' approved this reply.');
     controls();
   }
   function finishTurn(skipped) {
@@ -374,8 +384,7 @@ export function startDirectRoom(dialog, Peer, partner = null) {
       return;
     }
     if (!other) return;
-    if (msg.type === 'mic') { el('RemoteMic').textContent = msg.enabled === true ? 'Mic on' : 'Muted'; return; }
-    if (!other) return;
+    if (msg.type === 'mic') { el('RemoteMic').textContent = msg.enabled === true ? 'Call mic on' : 'Call mic off'; return; }
     if (!host && awaitingRemoval && msg.id === awaitingRemoval && ['removed','remove'].includes(msg.type)) {
       clearTimeout(removalTimer);
       awaitingRemoval = null;
@@ -389,7 +398,7 @@ export function startDirectRoom(dialog, Peer, partner = null) {
       inviteID = msg.id;
       stage = 'pending';
       el('ConsentTitle').textContent = 'Allow ' + agentName + ' (AI) to join?';
-      say(other + ' wants to invite an AI companion.');
+      say(other + ', the organizer, invited an AI companion.');
       controls();
       return;
     }
@@ -420,15 +429,18 @@ export function startDirectRoom(dialog, Peer, partner = null) {
       if (lastQuestion) el('Question').value = lastQuestion;
       lastQuestion = null;
       turn = msg.turn;
+      // No question accompanies an organizer's private turn. Do not pair a
+      // new caption with the guest's previous question.
+      el('Asked').textContent = el('Asker').textContent = '';
       show('Exchange',false);
-      say('The host is preparing a response.');
+      say(other + ' is preparing a private reply.');
       controls();
     }
     if (turn !== msg.turn) return;
     if (msg.type === 'declined') {
       if (lastQuestion) el('Question').value = lastQuestion;
       finishTurn(true);
-      say('The host is busy. Send your question again when ready.');
+      say(other + ' is busy. Send your question again when ready.');
     } else if (msg.type === 'answer' && clean(msg.text)) caption(clean(msg.text).slice(0,1200));
     else if (msg.type === 'quiet' || msg.type === 'skip') finishTurn(msg.type === 'skip');
   }
@@ -437,7 +449,7 @@ export function startDirectRoom(dialog, Peer, partner = null) {
     const text = clean(el('Question').value);
     if (!text || stage !== 'joined' || el('Ask').disabled) return;
     el('Question').value = '';
-    question(me,text,crypto.randomUUID());
+    question(host ? me + ' · Private question' : me,text,crypto.randomUUID());
     // A host question stays private. Only a guest submits text over the wire.
     send(host ? {type:'busy',id:inviteID,turn} : {type:'ask',id:inviteID,turn,text});
   };

@@ -1,12 +1,14 @@
 """Opt-in local Qwen3-TTS. No listening port, downloads or audio files."""
 import asyncio
 import base64
+from contextlib import contextmanager
 import io
 import json
 import os
 from pathlib import Path
 import subprocess
 import threading
+from time import monotonic
 import wave
 
 from .qwen_manifest import ASSETS
@@ -21,7 +23,12 @@ PRESETS = {
 }
 SAMPLE_RATE = 24000
 MAX_AUDIO = SAMPLE_RATE * 2 * 180
+LOAD_TIMEOUT = 300  # One budget for checking weights, another for loading CUDA.
+STALL_TIMEOUT = 90
+RENDER_TIMEOUT = 360
 _lock = threading.RLock()
+_ready = threading.Event()
+_closing = threading.Event()
 _process = None
 _idle = None
 
@@ -69,6 +76,7 @@ def verify_model(model, cancelled=None, *, quick=False):
 
 def _stop():
     global _process, _idle
+    _ready.clear()
     if _idle:
         _idle.cancel()
         _idle = None
@@ -82,11 +90,19 @@ def _stop():
 
 
 def close():
+    _closing.set()
+    try:
+        with _lock:
+            _stop()
+    finally:
+        _closing.clear()
+
+
+def ready():
+    """Check the worker handshake without waiting for startup or a speaking turn."""
     proc = _process
-    if proc and proc.poll() is None:
-        proc.kill()
-    with _lock:
-        _stop()
+    return bool(proc and _ready.is_set() and proc.poll() is None and proc is _process
+                and not _closing.is_set())
 
 
 def _expire():
@@ -110,15 +126,27 @@ def _worker_env(root):
 
 def _start(cancelled):
     global _process
-    if _process is not None and _process.poll() is None:
+    if ready():
         return _process
     _stop()
     paths = _paths()
     if not paths or not paths[0].is_file():
         raise VoiceError('Install the optional VoiceDesign runtime and restart OpenPresence.')
     python, model = paths
-    verify_model(model, cancelled, quick=os.environ.get('OPENPRESENCE_QWEN_QUICK_START') == '1')
-    if cancelled.is_set():
+    # Check cancellation and the verification budget between 4 MiB reads.
+    deadline = monotonic() + LOAD_TIMEOUT
+
+    class Check:
+        @staticmethod
+        def is_set():
+            if cancelled.is_set() or _closing.is_set():
+                return True
+            if monotonic() >= deadline:
+                raise VoiceError('VoiceDesign file verification timed out. Check local storage and retry.')
+            return False
+
+    verify_model(model, Check, quick=os.environ.get('OPENPRESENCE_QWEN_QUICK_START') == '1')
+    if Check.is_set():
         return None
     worker = Path(__file__).with_name('qwen_worker.py')
     env = _worker_env(model.parent)
@@ -127,6 +155,11 @@ def _start(cancelled):
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), env=env,
     )
+    with _watch(_process, cancelled, loading=True):
+        message = _reply(_process)
+        if not isinstance(message, dict) or message.get('ready') is not True or len(message) != 1:
+            raise VoiceError('VoiceDesign did not confirm startup. Check its installation.')
+    _ready.set()
     return _process
 
 
@@ -144,21 +177,50 @@ def _reply(proc):
     return response
 
 
-def _watch(proc, cancelled, finished):
-    # Give an in-flight chunk time to finish and acknowledge cancellation.
-    for _ in range(720):
-        if finished.wait(.25):
+@contextmanager
+def _watch(proc, cancelled, *, loading=False):
+    # A blocking pipe read needs a separate thread to interrupt a hung worker.
+    # Loading never consumes a request's budget. Audio progress resets the
+    # stall timer, but a stream of tiny packets cannot keep the worker forever.
+    finished, timeout = threading.Event(), threading.Event()
+    end = monotonic() + (LOAD_TIMEOUT if loading else RENDER_TIMEOUT)
+    deadline = end if loading else min(end, monotonic() + STALL_TIMEOUT)
+
+    def progress():
+        nonlocal deadline
+        deadline = min(end, monotonic() + STALL_TIMEOUT)
+
+    def watch():
+        while not finished.wait(.1):
+            if _closing.is_set() or cancelled.is_set():
+                # Allow an in-flight chunk to acknowledge stop and stay warm.
+                if not loading and not _closing.is_set() and finished.wait(1):
+                    return
+                break
+            if monotonic() >= deadline:
+                timeout.set()
+                break
+        else:
             return
-        if cancelled.is_set():
-            if finished.wait(1):
-                return
-            break
-    if proc.poll() is None:
-        proc.kill()
+        if not finished.is_set() and proc.poll() is None:
+            proc.kill()
+
+    monitor = threading.Thread(target=watch, daemon=True)
+    monitor.start()
+    try:
+        yield progress
+    finally:
+        finished.set()
+        monitor.join(timeout=1)
+        if timeout.is_set():
+            stage = 'startup' if loading else 'synthesis'
+            raise VoiceError(f'VoiceDesign {stage} timed out. Check local resources and retry.') from None
 
 
 def _release_later():
     global _idle
+    if _process is None:
+        return
     # The explicit GPU launcher reserves memory for a longer conversation.
     seconds = 1800 if os.environ.get('OPENPRESENCE_QWEN_PRELOAD') == '1' else 300
     _idle = threading.Timer(seconds, _expire)
@@ -169,9 +231,19 @@ def _release_later():
 def warmup():
     """Called only by an explicitly opted-in launcher."""
     with _lock:
-        if not _process and available_voices():
-            _start(threading.Event())
+        if ready():
+            return True
+        if not available_voices() or _closing.is_set():
+            return False
+        try:
+            if not _start(threading.Event()) or not ready():
+                _stop()
+                return False
             _release_later()
+            return True
+        except (VoiceError, OSError, ValueError, subprocess.SubprocessError):
+            _stop()
+            return False
 
 
 def prepare(voice, design):
@@ -181,7 +253,7 @@ def prepare(voice, design):
     try:
         request = {'prepare': True, 'instruct': (design or '').strip() or PRESETS[voice]}
         _render(request, None, threading.Event())
-        return True
+        return ready()
     except (VoiceError, OSError):
         return False  # Actual playback reports failures to the user.
     finally:
@@ -190,21 +262,24 @@ def prepare(voice, design):
 
 def _render(request, emit, cancelled):
     global _idle
-    with _lock:
+    # A cancelled client must release its synthesis slot even if an independent
+    # background preload is still reading weights from slow storage.
+    while not _lock.acquire(timeout=.1):
+        if cancelled.is_set() or _closing.is_set():
+            return
+    try:
         if _idle:
             _idle.cancel()
             _idle = None
         try:
-            if cancelled.is_set():
+            if cancelled.is_set() or _closing.is_set():
                 _release_later()
                 return
             proc = _start(cancelled)
-            if not proc or cancelled.is_set():
+            if not proc or cancelled.is_set() or _closing.is_set():
                 _release_later()
                 return
-            finished = threading.Event()
-            threading.Thread(target=_watch, args=(proc, cancelled, finished), daemon=True).start()
-            try:
+            with _watch(proc, cancelled) as progress:
                 proc.stdin.write(json.dumps(request).encode() + b'\n')
                 proc.stdin.flush()
                 packets = total = 0
@@ -221,19 +296,22 @@ def _render(request, emit, cancelled):
                     packets += 1
                     if not pcm or len(pcm) % 2 or total > MAX_AUDIO or packets > 12000:
                         raise VoiceError('Invalid or too much audio from VoiceDesign.')
+                    progress()
                     if not cancelled.is_set():
                         emit(pcm)
                     # Pull one chunk at a time. Cancellation leaves a warm model for the next turn.
                     proc.stdin.write(b'stop\n' if cancelled.is_set() else b'next\n')
                     proc.stdin.flush()
-            finally:
-                finished.set()
         except Exception as exc:
             _stop()
+            if cancelled.is_set() or _closing.is_set():
+                return
             if isinstance(exc, VoiceError):
                 raise
             raise VoiceError('VoiceDesign could not run. Check the local installation.') from None
         _release_later()
+    finally:
+        _lock.release()
 
 
 def _request(text, voice, design):

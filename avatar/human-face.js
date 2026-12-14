@@ -13,7 +13,7 @@ const vertex=`
     float chin=smoothstep(.247,.563,-point.y);
     point.y-=jaw*.068*chin;
     point.z-=jaw*.033*chin;
-    point.y+=smile*.017*exp(-34.*pow(abs(abs(point.x)-.429),2.)-64.*point.y*point.y);
+    point.y+=smile*.027*exp(-29.*pow(abs(abs(point.x)-.398),2.)-46.*point.y*point.y);
     gl_Position=projectionMatrix*modelViewMatrix*vec4(point,1.);
   }
 `;
@@ -21,7 +21,7 @@ const vertex=`
 function skinMaterial(skin,hair,style,outfit,cut){
   return new THREE.ShaderMaterial({
     uniforms:{
-      jaw:{value:0},smile:{value:0},mouthWidth:{value:1},cut:{value:cut},style:{value:style},
+      jaw:{value:0},smile:{value:0},lips:{value:new THREE.Vector4(.22,0,0,0)},cut:{value:cut},style:{value:style},
       base:{value:new THREE.Color(skin).convertLinearToSRGB()},
       brow:{value:new THREE.Color(hair).lerp(new THREE.Color(0x3b1e22),.508).convertLinearToSRGB()},
       leftBrow:{value:new THREE.Vector2()},rightBrow:{value:new THREE.Vector2()},
@@ -33,7 +33,8 @@ function skinMaterial(skin,hair,style,outfit,cut){
       varying vec3 facing;
       uniform vec3 base,brow;
       uniform vec2 leftBrow,rightBrow;
-      uniform float style,flushScale,cut,smile,mouthWidth;
+      uniform float style,flushScale,cut,smile;
+      uniform vec4 lips;
       float bell(vec2 p,vec2 center,vec2 size){
         vec2 d=(p-center)/size;
         return exp(-dot(d,d));
@@ -76,7 +77,7 @@ function skinMaterial(skin,hair,style,outfit,cut){
         float flush=(flushScale+.102*smile)*bell(p,vec2(.439,.055),vec2(.239,.191));
         float nose=bell(p,vec2(.01,-.035),vec2(.127,.098));
         float lids=bell(p,vec2(.335,.405),vec2(.255,.137));
-        float lip=bell(p,vec2(.024,-.341),vec2(.162,.039));
+        float lip=bell(p,vec2(.0,lips.w),vec2(.638*lips.x,.031));
         float under=bell(p,vec2(.077,-.108+.193*p.x),vec2(.031,.012));
         float fringe=style==1.&&cut<2.? .628 : .94;
         float part=style==1.&&cut<2.?.025:.218;
@@ -85,7 +86,7 @@ function skinMaterial(skin,hair,style,outfit,cut){
         hair+=.313*bell(p,vec2(.598,.621),vec2(.212,.419));
         float shade=bell(p,vec2(.346,.473),vec2(.246,.137));
         float bounce=bell(p,vec2(.384,.128),vec2(.194,.065));
-        color*=1.-.217*hair-.166*lids-.116*lip-.081*shade;
+        color*=1.-.217*hair-.166*lids-.093*lip-.081*shade;
         color+=vec3(.076,.076,.059)*bounce;
         // Occlusion from the fringe and cheek-side curls, plus warm
         // reflected light along the jaw below the key light.
@@ -104,9 +105,12 @@ function skinMaterial(skin,hair,style,outfit,cut){
         color*=1.-.446*under-.119*bell(p,vec2(.01,-.11),vec2(.122,.047))
           -.087*alar-.092*tear-.057*philtrum-.049*trough;
         color+=vec3(.071,.053,.039)*bell(p,vec2(.052,-.158),vec2(.023,.051));
-        float corner=.245*min(mouthWidth,1.+.49*(mouthWidth-1.));
-        float crease=bell(p,vec2(corner,-.211),vec2(.045,.043))*smoothstep(.673,1.,mouthWidth);
-        color*=1.-crease*(.119+.122*smile);
+        // Follow the moving corners and relax the dimples on rounded vowels.
+        vec2 corner=vec2(lips.x,lips.y+sign(point.x)*lips.z);
+        float crease=bell(p,corner,vec2(.029,.022));
+        float cushion=bell(p,corner+vec2(.047,.039),vec2(.069,.062));
+        color*=1.-front*crease*(.091+.079*smile)*smoothstep(.144,.211,lips.x);
+        color+=vec3(.071,.041,.02)*front*smile*cushion;
         vec3 h=normalize(vec3(-.291,.388,1.));
         float sheen=pow(max(dot(n,h),0.),31.);
         color+=vec3(1.,.84,.72)*sheen*(.029+.11*nose+.059*flush);
@@ -187,7 +191,7 @@ function humanEye(head,side,depth,iris,style){
         float curve=pow(max(0.,1.-uv.x*uv.x),anime?.584:.729);
         float rest=anime?.779:style==3.?.676:.716;
         float up=(rest+.252*surprise-.042*joy-.013*outer+.144*gaze.y+.021*side)*curve;
-        float down=(-.646+.128*joy-.103*surprise-.069*outer+.041*gaze.y)*curve;
+        float down=(-.646+.163*joy-.103*surprise-.069*outer+.041*gaze.y)*curve;
         float upper=mix(up,-.193*curve,lid);
         float lower=mix(down,-.193*curve,lid);
         float edge=max(uv.y-upper,lower-uv.y);
@@ -300,11 +304,10 @@ export function sculptFace(head,{oval,line,group},skin,hair,iris,accessory,style
     }
   }
   if(accessory===1)line(head,0xb98659,[[-.08,.277,.923],[0,.308,.926],[.08,.277,.923]],.017);
-  const lips=sculptLips(head,style,skin,depth);
+  const lips=sculptLips(head,style,skin,depth,skinShader.uniforms.lips.value);
   function shapeMouth(open,width,joy,teeth){
     skinShader.uniforms.jaw.value=open*(1-.68*teeth);
     skinShader.uniforms.smile.value=joy;
-    skinShader.uniforms.mouthWidth.value=width;
     lips(open,width,joy,teeth);
   }
   return {eyes,brows,shapeMouth};

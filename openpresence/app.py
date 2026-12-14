@@ -49,9 +49,9 @@ async def lifespan(app):
         await asyncio.gather(voice_load, return_exceptions=True)
     if warmup:
         await warmup
+    await asyncio.to_thread(qwen_voice.close)
     if design_load:
         await asyncio.gather(design_load, return_exceptions=True)
-    await asyncio.to_thread(qwen_voice.close)
     await asyncio.to_thread(camera_output.stop)
 
 app = FastAPI(title='OpenPresence', version=__version__, docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
@@ -294,6 +294,12 @@ async def speech(data: Speech, request: Request):
         raise HTTPException(503, str(exc)) from None
     except Exception:
         raise HTTPException(503, 'Local speech generation failed. Check the selected voice engine, dependencies and model files.') from None
+
+@app.get('/api/speech/design-status', dependencies=[Depends(authorized)])
+async def design_status(response: Response):
+    response.headers['Cache-Control'] = 'no-store'
+    return {'ready': qwen_voice.ready()}
+
 
 @app.post('/api/speech/prepare', dependencies=[Depends(authorized)])
 def prepare_speech(data: VoiceSelection):

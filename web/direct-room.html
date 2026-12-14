@@ -7,7 +7,7 @@
   <div id="drLobby">
     <h2 id="directTitle">A direct call</h2>
     <p id="drHow"></p>
-    <label>Your display name<input id="drName" maxlength="36" placeholder="Your name" autocomplete="off"></label>
+    <label><span id="drNameLabel">Your display name</span><input id="drName" maxlength="36" placeholder="Your name" autocomplete="off"></label>
     <label id="drInputLabel" hidden><span id="drInputTitle">Invitation code</span>
       <textarea id="drInput" spellcheck="false" rows="2" autocomplete="off" maxlength="65536" placeholder="Paste the code here"></textarea>
     </label>
@@ -16,13 +16,15 @@
       <label><span id="drCodeLabel">Your invitation</span><textarea rows="2" id="drCode" readonly spellcheck="false"></textarea></label>
       <button id="drCopy">Copy code</button>
     </div>
-    <p class="dr-note">Use a trusted local network. Exchange codes privately with one person. They contain connection details. No camera is used. Your microphone stays off until you unmute.</p>
+    <p class="dr-note">Use a trusted local network. Exchange codes privately with one person. They contain connection details. No camera is used. Your call microphone starts muted.</p>
   </div>
   <div id="drRoom" hidden>
     <div class="dr-stage">
       <div class="dr-people">
-        <div><span class="dr-initial" id="drLocalInitial"></span><span id="drLocal"></span><small id="drLocalMic">Muted</small></div>
-        <div><span class="dr-initial" id="drRemoteInitial"></span><span id="drRemote"></span><small id="drRemoteMic">Muted</small></div>
+        <div><span class="dr-initial" id="drLocalInitial"></span><strong id="drLocal" dir="auto"></strong>
+          <small><span id="drLocalRole"></span> · <span id="drLocalMic">Call mic off</span></small></div>
+        <div><span class="dr-initial" id="drRemoteInitial"></span><strong id="drRemote" dir="auto"></strong>
+          <small><span id="drRemoteRole"></span> · <span id="drRemoteMic">Call mic off</span></small></div>
       </div>
       <div class="dr-agent" id="drAgent" hidden>
         <div id="drFeed"><video id="drVideo" playsinline muted autoplay></video></div>
@@ -30,17 +32,17 @@
         <span id="drActivity" role="status">Joined</span>
       </div>
       <div class="dr-tools">
-        <button id="drMute" aria-pressed="false">Unmute</button>
+        <button id="drMute" aria-pressed="false">Unmute call</button>
         <button id="drInvite" class="dr-primary" hidden></button>
         <button id="drRemove" hidden>Remove AI</button>
       </div>
     </div>
     <div class="dr-panel">
-      <h2>In this call</h2>
+      <h2 id="drPanelTitle">In this call</h2>
       <p class="dr-note" id="drNotice" role="status">You’re connected. The AI hasn’t joined.</p>
       <div id="drConsentBox" hidden>
         <h3 id="drConsentTitle"></h3>
-        <p>Only questions you submit here and details the host selects go to the host’s local model. No call audio goes to the model. The host reviews every answer before the AI speaks. Either of you can remove it.</p>
+        <p>The organizer can use submitted questions and selected notes with a local model. The AI doesn’t listen to the call. The organizer approves each spoken reply. Either of you can remove the AI.</p>
         <button id="drAllow" class="dr-primary">Allow AI to join</button>
         <button id="drDecline">Decline</button>
       </div>
@@ -55,22 +57,23 @@
           <label for="drQuestion" id="drAskLabel">Question</label>
           <div class="dr-row"><input id="drQuestion" maxlength="1600" placeholder="Ask a question" required autocomplete="off"><button id="drAsk" type="submit">Ask</button></div>
           <div id="drDictation" hidden>
-            <button id="drDictate" type="button" aria-describedby="drDictationStatus">Dictate question</button>
+            <button id="drDictate" type="button" aria-describedby="drDictationStatus">Dictate privately</button>
             <span id="drDictationStatus" class="dr-note" role="status"></span>
           </div>
         </form>
         <div id="drPrivate" hidden>
           <details id="drNotes">
             <summary>Private context</summary>
-            <label>Details to use in this call<textarea rows="3" maxlength="4000" id="drContext" placeholder="Names, deadlines or preferences to draw on"></textarea></label>
+            <label>Notes for local drafts<textarea rows="2" maxlength="4000" id="drContext" placeholder="Names, deadlines or preferences to draw on"></textarea></label>
             <div class="dr-row"><select id="drTasks" aria-label="Choose a Today item"><option value="">Add from Today…</option></select><button id="drAdd">Add</button></div>
-            <p class="dr-note">Only the local draft sees these details. Check the answer before sharing it.</p>
+            <p class="dr-note">A draft can repeat these details. Check before sharing.</p>
           </details>
-          <div class="dr-row"><button id="drDraft" disabled>Draft privately</button>
+          <div class="dr-row" id="drDraftActions" hidden><button id="drDraft" disabled>Draft privately</button>
           <button id="drSkip" type="button" hidden>Skip question</button></div>
-          <label for="drReply">Only you can see this draft</label>
-          <textarea id="drReply" rows="3" maxlength="1200" placeholder="Review the draft or write an answer"></textarea>
-          <button class="dr-primary" id="drSpeak" disabled>Approve &amp; speak</button>
+          <label for="drReply">Private draft</label>
+          <textarea id="drReply" rows="2" maxlength="1200" placeholder="Review the draft or write an answer"></textarea>
+          <span id="drAudience" class="dr-note"></span>
+          <button class="dr-primary" id="drSpeak" aria-describedby="drAudience" disabled>Approve &amp; speak</button>
           <button id="drStop" hidden>Stop speaking</button>
         </div>
       </div>

@@ -207,7 +207,9 @@ class _NovaCache:
                         '--threads', '2', '--threads-batch', '2', '--prompt-cache', cache])
                 with proc:
                     try:
-                        proc.communicate(timeout=45)
+                        # Loading a cold 4B file on the external Windows drive
+                        # can exceed 45s. Only this optional primer waits here.
+                        proc.communicate(timeout=150)
                     except subprocess.TimeoutExpired:
                         proc.kill()
                         return
@@ -303,7 +305,7 @@ async def stream(messages):
                     proc.kill()
                 proc.wait()
                 proc.stdout.close()
-        # Prime only after the first successful eligible turn, never on startup.
+        # Without explicit preload, prime after the first eligible turn.
         if use_cache and not cache:
             _cache.schedule()
     except OSError:

@@ -130,7 +130,7 @@ export function helloSample(key,name,greeting,personality){
 
 // A modal audition never changes the saved agent or enters chat history.
 // Borrow the live stage so the sample uses the same renderer and speech clock.
-export function setupCharacterVoice({current,preview,stop,commit,restoreStage}){
+export function setupCharacterVoice({headers,current,preview,stop,commit,restoreStage}){
   const $=id=>document.getElementById(id);
   const dialog=$('voiceChooser'),engine=$('characterEngine'),voices=$('voiceChoices');
   const second=$('secondVoice'),weight=$('secondWeight'),pace=$('characterRate');
@@ -155,6 +155,32 @@ export function setupCharacterVoice({current,preview,stop,commit,restoreStage}){
     listen.textContent='Hear a sample';
   }
   const designing=()=>engine.value==='qwen'&&!!voices.value;
+  // Query the worker without starting it or sending the unsaved voice direction.
+  let modelCheck;
+  const note=$('voiceDesignNote'),idleNote=note.textContent;
+  function watchModel(){
+    if(!dialog.open||!designing()){
+      modelCheck?.abort();
+      modelCheck=null;
+      note.textContent=idleNote;
+      return;
+    }
+    if(modelCheck)return;
+    modelCheck=new AbortController();
+    const {signal}=modelCheck;
+    async function refresh(){
+      let loaded=false;
+      try{
+        const r=await fetch('/api/speech/design-status',{headers:headers(),signal,redirect:'error'});
+        loaded=r.ok&&(await r.json()).ready===true;
+      }catch{}
+      if(signal.aborted)return;
+      const message=loaded?'Voice model loaded on this device. The sound can vary between samples.':idleNote;
+      if(note.textContent!==message)note.textContent=message;
+      setTimeout(()=>{if(!signal.aborted)refresh()},loaded?10000:2000);
+    }
+    refresh();
+  }
   const preset=()=>profile.session.qwen_presets?.[voices.value]||'';
   function selectDesign(){
     if(!designing())return;
@@ -185,6 +211,7 @@ export function setupCharacterVoice({current,preview,stop,commit,restoreStage}){
     cancelPlayback();
     const design=designing();
     $('voiceDesignGroup').hidden=!design;
+    watchModel();
     $('voicePace').hidden=design||!voices.value;
     $('voiceChoiceLabel').textContent=design?'Preset':'Voice';
     if(design){
@@ -238,6 +265,7 @@ export function setupCharacterVoice({current,preview,stop,commit,restoreStage}){
     update();
     $('voiceStage').append($('stage'));
     dialog.showModal();
+    watchModel();
     dialog.scrollTop=0;
   }
 
@@ -308,6 +336,7 @@ export function setupCharacterVoice({current,preview,stop,commit,restoreStage}){
   $('voiceClose').onclick=()=>dialog.close();
   dialog.addEventListener('cancel',event=>{if(saving)event.preventDefault()});
   dialog.addEventListener('close',()=>{
+    watchModel();
     cancelPlayback();
     restoreStage();
     profile=null;

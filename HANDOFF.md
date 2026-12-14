@@ -1,5 +1,15 @@
 # OpenPresence 0.32.0 developer handoff
 
+## Unreleased changes after 2fa111f
+
+The direct room displays a role derived from the local connection on both sides. A display name is self-reported. The organizer's question stays private and guest questions go to the organizer. The approved text and audio reach the guest. Test a guest question followed by a private organizer turn to catch stale attribution. Keep the caller and AI identities separate.
+
+Ship the worker and its Python controller together. The controller now requires a ready message after CUDA synchronization. An authenticated status check never starts a model. Loading, synthesis stalls and total synthesis have separate deadlines. Preloading can still take minutes. The public Nova cache primer has a longer background budget and the 90-second private draft deadline is unchanged. See [measurements](BENCHMARKS.md). No meeting inputs are cached.
+
+The four human-style mouths now drive their cheek and lip shading from the same moving landmarks. Rebuild with `npm run vendor` before recording or packaging. Current thumbnails reflect the new geometry. Native Qwen phonemes, real provider calls, physical audio, independent security review and production signing remain open.
+
+## 0.32 history
+
 Based on `218fbbc`. The assistant's name and the look label have separate jobs. Keep saved keys such as `ink` and `nova` stable. The chooser calls these Cat and Classic. If you edit a face, inspect the idle profile, round vowels and smile on the rendered rig. Rebuild the renderer and refresh chooser portraits together.
 
 The optional launcher enables a local Windows weight receipt and background synthesis preparation. A fixed synthetic line supplies speaker context. No conversations or user recordings go into that context. Recheck the streaming and WAV paths before upgrading the pinned inference libraries. See [measurements](BENCHMARKS.md). For a trusted, separately provisioned Linux meeting host, see the [tunnel instructions](docs/MEETING_HOST.md).

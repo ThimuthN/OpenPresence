@@ -1,5 +1,14 @@
 # Acceptance gates for v0.32.0
 
+## Follow-up on main
+
+- [x] Show the organizer and guest consistently on both sides. Exercise private dictation with the call mic off, keyboard approval, withdrawal, and stale-question clearing. Inspect desktop and narrow layouts.
+- [x] Check model readiness only after the voice worker confirms GPU warmup. Test cancellation during preload, hung and malformed workers and status privacy. Repeat a packaged local call with synthetic speech input and actual recognition, drafting and approved remote audio.
+- [x] Check all four revised faces with the software renderer, including closed lips, rounded vowels and smiles. Refresh chooser portraits.
+- [ ] Resolve the [long model load and response times](BENCHMARKS.md), verify on physical microphones and repeat with two people on separate machines. The external service, accessibility and distribution gates below remain open.
+
+## Original 0.32 checks
+
 - [x] Open all 15 looks in the packaged chooser, verify preview and selection, return to Cat and save. Inspect the four new face rigs in motion and at rest.
 - [x] Verify the Windows weight receipt across the app and voice interpreters. Test changed files, cancellation and repeat directions. Measure the GPU path separately from end-to-end latency.
 - [x] Run a direct call between two isolated browser contexts with a synthetic question, local recognition, local drafting, explicit guest consent, host approval and audio recorded at the guest. Check removal and clearing of private context.
