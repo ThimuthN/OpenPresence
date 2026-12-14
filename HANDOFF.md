@@ -1,4 +1,13 @@
-# OpenPresence 0.30.0 developer handoff
+# OpenPresence 0.31.0 developer handoff
+
+Based on `67e1a98`. Review [Voice Design](docs/VOICE_DESIGN.md), [meeting checks](docs/MEETINGS.md) and [release gates](ACCEPTANCE.md).
+
+- Keep the CUDA dependencies in the separate interpreter. The packaging scripts must copy the worker as plain source. Check both the private PCM stream and approved WAV flow after changing synthesis.
+- Only the exact public default prompt is eligible for reuse. Run the cache isolation tests when changing the bundled model, prompt or personality format. Never store conversation or task text in the reusable prefix.
+- For provider trials, use a dedicated consenting room. Test identity, late arrivals, cancellation, both directions of audio and departure. A healthy Joinly server alone does not establish any of these.
+- The preview is unsigned. The repository does not include the optional GPU wheels, model files or private demonstration build.
+
+## 0.30.0 history
 
 Based on `0c67ac2`. Start with [Voice and personality](docs/VOICES.md), [measurements](BENCHMARKS.md) and [release gates](ACCEPTANCE.md).
 

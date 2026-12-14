@@ -90,3 +90,34 @@ export class SpeechQueue {
   }
   cancel() { this.closed = true; this.pending.length = 0; }
 }
+
+// Start only one sentence ahead. The next request can use the GPU as soon as
+// the previous response is complete, while its audio is still playing.
+export function streamingSpeechQueue(request,play,isCurrent) {
+  const controller=new AbortController();
+  let available=Promise.resolve();
+  const queue=new SpeechQueue(async part=>{
+    try {
+      await play(part.response,controller.signal,part.release);
+    } catch(error) {
+      controller.abort();
+      throw error;
+    } finally {
+      part.release();
+    }
+  },isCurrent,async text=>{
+    await available;
+    if(!queue.active()||controller.signal.aborted)return;
+    let release;
+    available=new Promise(resolve=>{release=resolve});
+    const response=await request(text,controller.signal);
+    return {response,release};
+  });
+  return {
+    push(delta){queue.push(delta)},
+    cancel(){queue.cancel();controller.abort()},
+    async finish(){
+      try{await queue.finish()}finally{controller.abort()}
+    }
+  };
+}

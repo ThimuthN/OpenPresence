@@ -1,5 +1,6 @@
 """Optional, pinned Windows runtime. No listener, remote fallback or downloaded code."""
 import asyncio
+import atexit
 import codecs
 import hashlib
 import os
@@ -68,6 +69,8 @@ def warmup():
     try:
         if available() and not (ROOT / MODEL).is_symlink():
             verify_model()
+            if os.getenv('OPENPRESENCE_QWEN_PRELOAD') == '1' and _cache_enabled():
+                _cache.schedule()
     except (OSError, RuntimeError):
         # The selected provider reports problems on use, leaving other engines usable.
         pass
@@ -121,27 +124,154 @@ def context_size(prompt_bytes):
     raise ValueError('Text exceeds the included model’s context. Shorten the chat or use a larger local model.')
 
 
-def launch(prompt):
+def _runner(prompt, tokens, options):
     system = Path(os.environ['SystemRoot'])
     env = {k:os.environ[k] for k in ('SystemRoot','WINDIR','TEMP','TMP','LOCALAPPDATA','USERPROFILE') if k in os.environ}
     env['PATH'] = str(system / 'System32')
+    device_args = []
+    if os.environ.get('OPENPRESENCE_QWEN_TTS_DIR'):
+        # Reserve the GPU for speech. A one-shot CPU process would otherwise
+        # repack the same quantized weights from scratch for every reply.
+        env['GGML_VK_VISIBLE_DEVICES'] = ''
+        device_args = ['--device', 'none', '--gpu-layers', '0', '--no-op-offload',
+                       '--no-kv-offload', '--no-repack']
+    # The text-file reader drops a final newline from the non-thinking prefix.
+    # Binary mode preserves exactly the UTF-8 bytes emitted by format_prompt.
     return subprocess.Popen(
-        [ROOT / EXE, '-m', ROOT / MODEL, '-c', str(context_size(prompt.stat().st_size)), '-n', str(OUTPUT_TOKENS),
+        [ROOT / EXE, '-m', ROOT / MODEL, '-c', str(context_size(prompt.stat().st_size)), '-n', str(tokens),
          '--no-display-prompt', '--simple-io', '--no-conversation', '--no-warmup',
-         '--no-escape', '--color', 'off', '--log-colors', 'off', '--temp', '0.45', '-f', prompt],
+         '--no-escape', '--color', 'off', '--log-colors', 'off', '--temp', '0.45',
+         '--offline', *device_args, *options, '--binary-file', prompt],
         cwd=ROOT, env=env, creationflags=subprocess.CREATE_NO_WINDOW,
         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+
+
+# This is the literal public factory persona produced by app.chat, including
+# its punctuation. A template or profile change simply bypasses the cache.
+_NOVA_SYSTEM = (
+    'You are Nova, a clearly identified AI companion. Personality: Warm, thoughtful and concise.. '
+    'Answer naturally and briefly for spoken conversation. Be honest about uncertainty and do not '
+    'claim you have taken actions or accessed tools you have not used.'
+)
+_NOVA_PREFIX = format_prompt([{'role': 'system', 'content': _NOVA_SYSTEM}]).removesuffix(format_prompt([]))
+
+
+# Pinned b13171 CPU session for this exact 200-token Qwen3 4B prefix.
+# A different format or token count falls back to uncached inference.
+_SESSION_HEADER = b'nsgg' + (11).to_bytes(4, 'little') + (200).to_bytes(4, 'little')
+_SESSION_BYTES = 29_347_841
+
+
+def _cache_enabled():
+    return bool(os.getenv('OPENPRESENCE_QWEN_TTS_DIR')) and model_name() == 'Qwen3 4B'
+
+
+def launch(prompt, cache=None):
+    # A real request can only read session state, never create or update it.
+    options = ['--prompt-cache', cache, '--prompt-cache-ro'] if cache else []
+    return _runner(prompt, OUTPUT_TOKENS, options)
+
+
+class _NovaCache:
+    """One optional background build, isolated from every user request."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._thread = self._proc = self._snapshot = None
+        self._closed = False
+
+    def schedule(self):
+        with self._lock:
+            if self._thread is None and not self._closed:
+                self._thread = threading.Thread(target=self._build, daemon=True, name='nova-prefix')
+                try:
+                    self._thread.start()
+                except RuntimeError:
+                    self._thread = None
+
+    def _build(self):
+        try:
+            verify()
+            with tempfile.TemporaryDirectory(prefix='openpresence-public-') as temp:
+                prompt = Path(temp) / 'public.txt'
+                cache = Path(temp) / 'prefix.bin'
+                prompt.write_bytes(_NOVA_PREFIX)
+                with self._lock:
+                    if self._closed or not _cache_enabled():
+                        return
+                    self._proc = proc = _runner(prompt, 1, [
+                        '--threads', '2', '--threads-batch', '2', '--prompt-cache', cache])
+                with proc:
+                    try:
+                        proc.communicate(timeout=45)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        return
+                if (proc.returncode or cache.is_symlink() or not cache.is_file()
+                        or cache.stat().st_size != _SESSION_BYTES):
+                    return
+                with cache.open('rb') as stream:
+                    data = stream.read(_SESSION_BYTES + 1)
+                if len(data) != _SESSION_BYTES or not data.startswith(_SESSION_HEADER):
+                    return
+            snapshot = (data, hashlib.sha256(data).digest())
+            with self._lock:
+                if not self._closed:
+                    self._snapshot = snapshot
+        except (OSError, RuntimeError, subprocess.SubprocessError):
+            # This optimization must never prevent normal one-shot inference.
+            pass
+        finally:
+            with self._lock:
+                self._proc = None
+
+    def stage(self, directory):
+        # A per-turn copy prevents a failed read or an interrupted launch
+        # from affecting the immutable snapshot or any following request.
+        with self._lock:
+            snapshot = self._snapshot
+        if snapshot:
+            data, digest = snapshot
+            path = Path(directory) / 'prefix.bin'
+            try:
+                with path.open('xb') as output:
+                    output.write(data)
+                with path.open('rb') as stream:
+                    if hashlib.file_digest(stream, 'sha256').digest() == digest:
+                        return path
+            except OSError:
+                pass
+        return None
+
+    def close(self):
+        with self._lock:
+            self._closed = True
+            self._snapshot = None
+            proc, thread = self._proc, self._thread
+        if proc and proc.poll() is None:
+            try:
+                proc.kill()
+            except OSError:
+                pass
+        if thread and thread.is_alive():
+            thread.join(timeout=.5)
+
+
+_cache = _NovaCache()
+atexit.register(_cache.close)
 
 
 async def stream(messages):
     prompt = format_prompt(messages)
     try:
         await asyncio.to_thread(verify)
+        use_cache = prompt.startswith(_NOVA_PREFIX) and _cache_enabled()
         with tempfile.TemporaryDirectory(prefix='openpresence-') as temp:
+            cache = await asyncio.to_thread(_cache.stage, temp) if use_cache else None
             # Keep personal text out of process arguments. Remove it as soon as generation starts.
             path = Path(temp) / 'input.txt'
             path.write_bytes(prompt)
-            proc = launch(path)
+            proc = launch(path, cache) if cache else launch(path)
             try:
                 decoder = codecs.getincrementaldecoder('utf-8')('replace')
                 pending = ''
@@ -169,5 +299,8 @@ async def stream(messages):
                     proc.kill()
                 proc.wait()
                 proc.stdout.close()
+        # Prime only after the first successful eligible turn, never on startup.
+        if use_cache and not cache:
+            _cache.schedule()
     except OSError:
         raise RuntimeError('Cannot start the included model. Check the application files and Windows runtime.') from None

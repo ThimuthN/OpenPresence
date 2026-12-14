@@ -1,5 +1,41 @@
 # Benchmarks and measurement protocol
 
+## 0.31 on Windows x64
+
+### VoiceDesign on an RTX 3060 Ti
+
+The 8 GB card ran Qwen3-TTS 12Hz 1.7B VoiceDesign in BF16 with PyTorch 2.15.0+cu132, SDPA, driver 621.01 and faster-qwen3-tts 0.5.4. All eleven files (4,520,159,099 bytes) matched the [pinned digests](openpresence/qwen_manifest.py). See the [reproduction steps](docs/VOICE_DESIGN.md) and [fixed sample lines](scripts/check_voice_design.py).
+
+| Codec frames per chunk | First packet with fresh worker | First nonquiet packet on next five lines | Total synthesis for those five lines | Output duration |
+| --- | ---: | ---: | ---: | ---: |
+| 6 | 25.419 s | 312–321 ms | 7.186 s | 14.24 s |
+| 3, selected | 22.319 s | 218–226 ms | 8.163 s | 14.24 s |
+
+Both trials used the same six sentences in order. The selected size trades some throughput for about 0.1 s earlier audio. Packet arrival kept up with nominal playback for all these short lines. The first request includes file verification, imports and CUDA graph preparation. OS file caching and other work on the PC varied between trials. Do not attribute differences in cold start to the chunk size. Total device memory used, sampled before and after the first line of the three-frame run, rose from 1,470 to 5,951 MiB. These are device-wide readings, not a peak allocation measurement. I also compared five custom English voice descriptions informally. Voice identity, accent, breaths and even pronunciation of the greeting varied.
+
+### Private conversation
+
+The local 0.31 executable ran the bundled Qwen3 4B chat model on CPU and VoiceDesign on GPU. The headless test saved a custom Ink voice direction, reloaded it, stopped an audition and submitted three typed requests. Times start before pressing Send and end at the first scheduled Web Audio buffer. These measurements exclude microphone input, transcription and speaker hardware.
+
+| Request | Speech requested | First scheduled audio |
+| --- | ---: | ---: |
+| Short demo tip with a private greeting | 3.760 s | 4.243 s |
+| Follow-up tip | 4.481 s | 4.989 s |
+| Two specific sentences | 4.540 s | 4.961 s |
+
+The last answer had a 40 ms scheduling gap between sentences and no other measured gaps over 10 ms. Opening the first audition soon after launch took 21.25 s. An earlier run took 16.73 s for the audition and **23.29 s** to schedule the first reply. Its test recorder then failed to retrieve the body. The successful run captured and checked the streamed PCM. These are individual examples, not percentiles. Text generation and cold loads still dominate. Neither hands-free latency nor acoustic interruption has been established.
+
+A separate synthetic CPU trial of the bundled model produced the same one-word reply with and without the temporary factory prompt snapshot. Time to first text was 5.47 s initially and 2.33 s with the prepared snapshot. Background preparation took 10.66 s. Custom prompts bypass that optimization.
+
+### Approved audio
+
+A synthetic microphone file asked about a launch date and demo owner in two local scenarios. The private preview used the bundled English recognizer, Qwen3 4B and a 24 kHz VoiceDesign worker. Timing came from test events on the same PC.
+
+- **Direct call** with a guest in a second browser context. Dictation to review took 10.56 s, including the synthetic question. Requesting the draft to enabling approval took 15.60 s. The guest received 4.18 s from the first to last detected sound over WebRTC, including pauses. The recording contained both requested facts. The guest then removed the companion.
+- **Presenter** in a separate local tab. The draft took 10.54 s. Another 39.61 s elapsed before the WAV response while the voice runtime loaded. Playback after approval produced a 3.92 s answer. The test captured the actual tab’s Web Audio PCM and confirmed no playback or captions before approval.
+
+No external meeting provider, second physical device, speaker or live microphone was used. The two tests used different characters and load states. They do not support a comparison of provider speeds.
+
 ## 0.30 on Windows x64
 
 On one development PC, the private Windows executable ran the bundled Qwen3 4B model and Kitten Nano Jasper with a temporary local profile. After save and reload, two typed prompts asked for short demo tips. From submitting text to receiving the first successful speech response headers took **7.76 s** and **3.49 s** respectively. Three non-silent WAV segments were returned across both answers. The opening appeared once. This includes text inference and the first speech request. It excludes listening, transcription and device playback. The first segment can be a greeting. This run cannot establish time to the first useful word, steady state or full duplex.

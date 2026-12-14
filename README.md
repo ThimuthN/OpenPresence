@@ -1,4 +1,4 @@
-# OpenPresence · 0.30.0 developer preview
+# OpenPresence · 0.31.0 developer preview
 
 OpenPresence is a free, open-source desktop companion. Design a character, plan your day and talk through your work. The optional Windows Starter build runs a small model on your PC without an account. You can connect another model and keep a separate library, task list and voice for each companion.
 
@@ -10,11 +10,13 @@ OpenPresence is a free, open-source desktop companion. Design a character, plan 
 
 **Give each character a voice.** Open the voice control beside the message box. Try Ink with a playful personality, a “Meow!” opening and a blend of Heart and Bella. Switch to Presenter with a different voice and tone. Each remembers your choices across outfits. The greeting is for the first private reply only. [Audition voices, set up optional packs and compare models](docs/VOICES.md).
 
-![Ink with a custom greeting, voice blend and pace](docs/voice-studio-windows.png)
+**Describe the voice you want.** With the optional [Voice Design setup](docs/VOICE_DESIGN.md), try “Speak softly, like a friend at the next desk. A little amused, with a pause before the question.” Listen, adjust the direction, then save it for this character. Private playback starts as audio arrives. This experimental add-on uses Qwen3-TTS on an NVIDIA GPU. The standard build runs without it.
+
+![Ink with a custom Voice Design direction and a private greeting](docs/voice-design-windows.png)
 
 **Bring your companion into a call.** In **Meetings**, start a [direct call](docs/DIRECT_CALLS.md) with one person on your local network. Invite the AI after you connect. Your guest decides whether it joins. Pick the details it can use, review its answer and approve speech. Either person can remove it.
 
-**Share your AI presenter.** Open a [separate audience tab](docs/PRESENTER.md) and share it with audio in your meeting. Ask a question by voice, check the draft and approve what the audience hears. This path requires manual sharing. Separate bot admission on Meet, Teams and Zoom remains experimental.
+**Share your AI presenter.** Open a [separate audience tab](docs/PRESENTER.md) and share it with audio in your meeting. Ask a question by voice, check the draft and approve what the audience hears. This path requires manual sharing. [Separate bot admission on Meet, Teams and Zoom](docs/MEETINGS.md) remains experimental. The separate bot uses Joinly’s own speech engine.
 
 ![Audience view of an approved spoken answer](docs/presenter-windows.png)
 

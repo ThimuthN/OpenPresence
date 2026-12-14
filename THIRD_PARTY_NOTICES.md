@@ -1,5 +1,14 @@
 # Dependency and asset notices
 
+## Optional VoiceDesign environment
+
+The Windows app includes the OpenPresence worker script. It does not package the following independent downloads.
+
+- [Qwen3-TTS 12Hz 1.7B VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign/tree/5ecdb67327fd37bb2e042aab12ff7391903235d3) from Qwen, including its speech tokenizer, lists Apache-2.0. Model and configuration hashes are in `openpresence/qwen_manifest.py`.
+- [faster-qwen3-tts 0.5.4](https://pypi.org/project/faster-qwen3-tts/0.5.4/) lists MIT. [qwen-tts-hf 0.1.1.post1](https://pypi.org/project/qwen-tts-hf/0.1.1.post1/) lists Apache-2.0. These are community inference packages. OpenPresence invokes their local VoiceDesign path and provides no cloning or reference audio interface.
+- [PyTorch](https://github.com/pytorch/pytorch/blob/main/LICENSE) wheels include third-party components with independent terms. Review the NVIDIA CUDA runtime notices and the bundled libraries. The separate environment also includes LGPL-licensed soxr. Retain distribution notices and satisfy any applicable relinking and source obligations before redistributing a build or environment.
+- `requirements-qwen-windows.txt` records the exact Windows wheels for this experiment. The package metadata scan is a limited check. Speaker provenance, output rights, full transitive license review, GPU compatibility and redistribution clearance remain separate release gates. Do not package the environment into the standard installer.
+
 ## Studio preview
 
 - The optional fast English pack uses [KittenTTS Nano 0.8 int8](https://huggingface.co/KittenML/kitten-tts-nano-0.8-int8/tree/84781d74e29ee25217551556398b42f80593a813) by KittenML. The model card and [reference implementation](https://github.com/KittenML/KittenTTS/blob/0c61f684b54fe962e4b7c2fa0285ed75f64ad402/LICENSE) list Apache 2.0. This project adapts the tokenizer and pacing, uses Studio pronunciation data, and extracts Jasper and Bella vectors as raw float arrays. The staging script keeps the model unchanged and writes attribution and license text in `kitten_voice/THIRD_PARTY_KITTEN.txt`. Model metadata does not independently establish consent or provenance for each training recording. Redistribution review is outstanding.

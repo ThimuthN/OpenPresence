@@ -42,6 +42,27 @@ def test_transcript_rejects_invalid_shape():
     with pytest.raises(ValueError):transcript_text([NS(text='{"error":"not a transcript"}')])
 
 
+@pytest.mark.parametrize('url,limit', [
+    ('https://meet.google.com/abc-defg-hij', 500),
+    ('https://zoom.us/j/123', 1024),
+])
+def test_chat_requires_exact_reviewed_message_within_provider_limit(url, limit):
+    async def run():
+        client = MockClient()
+        session = MeetingSession(lambda _: client)
+        await session.start(url, 'Nova', True)
+        try:
+            await wait_connected(session)
+            with pytest.raises(ValueError, match=str(limit)):
+                await session.command('chat', 'a' * (limit + 1))
+            approved = 'b' * limit
+            assert await session.command('chat', approved) == {'submitted': True}
+            assert [args for name, args in client.calls if name == 'send_chat_message'] == [{'message': approved}]
+        finally:
+            await session.stop()
+    asyncio.run(run())
+
+
 def test_failed_leave_is_not_reported_idle():
     class LeaveFailure(MockClient):
         async def call_tool(self,name,args):

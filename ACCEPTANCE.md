@@ -1,4 +1,13 @@
-# Acceptance gates for v0.30.0
+# Acceptance gates for v0.31.0
+
+- [x] Verify the optional model and tokenizer against the pinned SHA-256 values. Run all four Voice Design presets on an RTX 3060 Ti. Compare chunk sizes on the same lines. See [benchmarks](BENCHMARKS.md).
+- [x] In the Windows preview, save and recover per-character directions, stop a sample and play three local model answers. Exercise overlapping preparation and cancellation.
+- [x] In local test contexts, capture a WebRTC guest’s approved answer and a separate presenter tab’s output. Use synthetic questions, visible AI identity, explicit consent and reviewed speech.
+- [ ] Repeat on other GPUs and a clean Windows account. Measure cold load, speaker drift, device-level interruption, echo and microphone round-trip latency. Address long startup and draft delays.
+- [ ] Verify on separate devices and in real Google Meet, Teams and Zoom rooms with consenting hosts. Cover identity, roster changes, provider audio, cancellation and departure. Joinly uses its own voice.
+- [ ] Check native phoneme timing for the new engine, installation, accessibility, licensing, independent security review, code signing and update integrity before public distribution.
+
+## 0.30.0 history
 
 - [x] Audition, stop, cancel, save, reload and reset character choices in a local Windows preview. Confirm a single opening across two genuine private model replies with Kitten Nano audio. Exercise missing voices and the older four-voice pack with controlled fixtures.
 - [x] Render revised Human, Presenter, Anime and Humanoid faces, regenerate their chooser images and rerun local character and call scenarios.

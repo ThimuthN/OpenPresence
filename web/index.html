@@ -82,6 +82,7 @@
       <div class="voice-audition">
         <p id="voiceSample"></p>
         <button id="audition" class="primary" type="button">Hear a sample</button>
+        <p id="voicePreviewState" class="hint" role="status"></p>
       </div>
     </section>
     <section class="voice-editor">
@@ -92,13 +93,25 @@
       <p class="hint" id="voiceFor"></p>
       <div class="voice-pair">
         <label>Engine<select id="characterEngine"></select></label>
-        <label>Voice<select id="voiceChoices"></select></label>
+        <label><span id="voiceChoiceLabel">Voice</span><select id="voiceChoices"></select></label>
+      </div>
+      <div id="voiceDesignGroup" hidden>
+        <div class="direction-head">
+          <label for="voiceDesign">Voice direction in English</label>
+          <button id="voiceUsePreset" class="quiet" type="button">Reset direction</button>
+        </div>
+        <textarea id="voiceDesign" rows="3" maxlength="300" autocomplete="off" spellcheck="false"
+          aria-describedby="voiceDesignNote" placeholder="A gentle alto with clear words and a relaxed pace"></textarea>
+        <div class="direction-note">
+          <p id="voiceDesignNote" class="hint">Qwen3-TTS generates speech on this device. It can take longer and sound different each time.</p>
+          <span class="hint" id="voiceDesignCount"></span>
+        </div>
       </div>
       <div id="voiceBlend" class="voice-pair">
         <label>Blend with<select id="secondVoice"></select></label>
         <label id="voiceRatio">Amount <output for="secondWeight"></output><input type="range" id="secondWeight" min="0" max="100" step="1"></label>
       </div>
-      <label class="voice-rate">Pace <output for="characterRate"></output><input type="range" min="100" max="300" step="1" id="characterRate"></label>
+      <label class="voice-rate" id="voicePace">Pace <output for="characterRate"></output><input type="range" min="100" max="300" step="1" id="characterRate"></label>
       <div class="voice-moods" role="group" aria-label="Personality suggestions">
         <button type="button" data-tone="playful">Playful</button>
         <button type="button" data-tone="warm">Warm</button>

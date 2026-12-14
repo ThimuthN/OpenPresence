@@ -91,6 +91,61 @@ def test_idle_departure_triggers_leave_without_reading_transcript(monkeypatch):
     asyncio.run(run())
 
 
+@pytest.mark.parametrize('mutation', ['joined', 'unavailable', 'unchanged'])
+def test_long_speech_keeps_checking_participants_and_cancels_on_change(monkeypatch, mutation):
+    monkeypatch.setattr('openpresence.meetings.ROSTER_INTERVAL', .02)
+
+    class LongSpeech(ChangingRoster):
+        def __init__(self):
+            super().__init__()
+            self.speaking = asyncio.Event()
+            self.recheck = asyncio.Event()
+            self.stopped = asyncio.Event()
+
+        async def call_tool(self, name, args):
+            if name == 'speak_text':
+                self.calls.append((name, args))
+                self.speaking.set()
+                try:
+                    await self.recheck.wait()
+                    if mutation == 'unchanged':
+                        return NS(is_error=False, content=[NS(text='Finished speaking.')])
+                    await asyncio.Event().wait()
+                finally:
+                    self.stopped.set()
+            if name == 'get_participants' and self.speaking.is_set():
+                self.recheck.set()
+                if mutation == 'joined':
+                    self.names.append('New participant')
+                if mutation == 'unavailable':
+                    return NS(is_error=True)
+            if name == 'leave_meeting':
+                assert self.stopped.is_set()
+            return await super().call_tool(name, args)
+
+    async def run():
+        engine = LongSpeech()
+        session = await joined(engine)
+        active = asyncio.create_task(session.command('speak', 'Reviewed answer'))
+        try:
+            await asyncio.wait_for(engine.speaking.wait(), 1)
+            await asyncio.wait_for(engine.recheck.wait(), .5)
+            if mutation == 'unchanged':
+                assert await asyncio.wait_for(active, 1) == {'submitted': True}
+                assert session.state == 'connected'
+            else:
+                with pytest.raises(RuntimeError, match='participant list'):
+                    await asyncio.wait_for(active, 1)
+                await asyncio.wait_for(session.task, 1)
+                assert session.state == 'error' and not session.leave_unconfirmed
+        finally:
+            await session.stop()
+            await asyncio.gather(active, return_exceptions=True)
+        assert [name for name, _ in engine.calls if name != 'get_participants'] == [
+            'join_meeting', 'speak_text', 'leave_meeting']
+    asyncio.run(run())
+
+
 @pytest.mark.parametrize('names', [[' '], ['x' * 121], ['Alex'] * 201, [None]])
 def test_unverifiable_initial_roster_never_connects(names):
     async def run():

@@ -46,10 +46,13 @@ jobs:
         run: scripts\build_sapi.cmd
       - run: python -m pytest -q
       - run: python scripts/collect_desktop_sources.py
-      - run: python -m PyInstaller --noconfirm --clean --onedir --noconsole --name OpenPresence --add-data "web;web" --add-data "LICENSE;." --add-data "THIRD_PARTY_NOTICES.md;." --add-binary "native/bin/op-sapi.exe;native/bin" --exclude-module pystray --add-data "build/desktop/pystray;pystray" --add-data "build/desktop/THIRD_PARTY_DESKTOP.txt;." --hidden-import six --collect-all webview --collect-submodules uvicorn --collect-submodules fastapi run.py
+      - run: python -m PyInstaller --noconfirm --clean --onedir --noconsole --name OpenPresence --add-data "web;web" --add-data "openpresence/qwen_worker.py;openpresence" --add-data "LICENSE;." --add-data "THIRD_PARTY_NOTICES.md;." --add-binary "native/bin/op-sapi.exe;native/bin" --exclude-module pystray --add-data "build/desktop/pystray;pystray" --add-data "build/desktop/THIRD_PARTY_DESKTOP.txt;." --hidden-import six --collect-all webview --collect-submodules uvicorn --collect-submodules fastapi run.py
       - name: Verify packaged local service
         shell: pwsh
         run: |
+          if (!(Test-Path 'dist/OpenPresence/_internal/openpresence/qwen_worker.py')) {
+            throw 'Missing optional VoiceDesign worker script'
+          }
           foreach ($notice in @('LICENSE','THIRD_PARTY_NOTICES.md')) {
             $copy = Join-Path 'dist/OpenPresence/_internal' $notice
             if ((Get-FileHash -LiteralPath $copy -ErrorAction Stop).Hash -ne (Get-FileHash -LiteralPath $notice -ErrorAction Stop).Hash) {
@@ -102,6 +105,9 @@ jobs:
           if ($install.ExitCode -ne 0) { throw "Installer exit: $($install.ExitCode)" }
           foreach ($relative in @('_internal/pystray/__init__.py','_internal/pystray/_win32.py','_internal/pystray/COPYING','_internal/pystray/COPYING.LGPL','_internal/THIRD_PARTY_DESKTOP.txt')) {
             if (!(Test-Path (Join-Path $target $relative))) { throw "Missing replaceable tray source/notice: $relative" }
+          }
+          if (!(Test-Path 'dist/OpenPresence/_internal/openpresence/qwen_worker.py')) {
+            throw 'Missing optional VoiceDesign worker script'
           }
           foreach ($notice in @('LICENSE','THIRD_PARTY_NOTICES.md')) {
             $copy = Join-Path (Join-Path $target '_internal') $notice

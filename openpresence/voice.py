@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import threading
 from pathlib import Path
-from . import local_voice, kitten_voice
+from . import local_voice, kitten_voice, qwen_voice
 from .audio_input import decode_recording
 from .neural_timing import segment_poses, finish_poses
 
@@ -22,6 +22,8 @@ NEURAL_VOICES = {'af_heart':'a','am_michael':'a','bf_emma':'b','bm_george':'b'}
 
 
 def validate_selection(provider, voice, mix_voice, mix_percent):
+    if (provider == 'qwen') != (voice in qwen_voice.PRESETS):
+        raise ValueError('Choose a voice for the selected speech engine.')
     if (provider == 'kitten') != (voice in kitten_voice.VOICES):
         raise ValueError('Choose a voice for the selected speech engine.')
     if provider == 'kokoro' and voice not in NEURAL_VOICES:
@@ -35,7 +37,7 @@ def voice_available():
     return os.name == 'nt' and bool(shutil.which('powershell')) or bool(shutil.which('espeak-ng') or shutil.which('espeak'))
 
 
-def synthesize(text, rate=165, provider='system', voice='af_heart', mix_voice=None, mix_percent=0):
+def synthesize(text, rate=165, provider='system', voice='af_heart', mix_voice=None, mix_percent=0, voice_design=None):
     validate_selection(provider, voice, mix_voice, mix_percent)
     if not 100 <= rate <= 300:
         raise ValueError('Speech rate must be between 100 and 300.')
@@ -43,6 +45,8 @@ def synthesize(text, rate=165, provider='system', voice='af_heart', mix_voice=No
         return synthesize_neural(text, rate, voice)
     if provider == 'studio':
         return local_voice.synthesize(text, rate, voice, mix_voice, mix_percent)
+    if provider == 'qwen':
+        return qwen_voice.synthesize(text, voice, voice_design)
     if provider == 'kitten':
         return kitten_voice.synthesize(text, rate, voice)
     if provider != 'system':
@@ -144,7 +148,7 @@ def transcribe(audio: bytes):
         return ' '.join(parts)
 
 
-def synthesize_timed(text, rate=165, provider='system', voice='af_heart', mix_voice=None, mix_percent=0):
+def synthesize_timed(text, rate=165, provider='system', voice='af_heart', mix_voice=None, mix_percent=0, voice_design=None):
     """Return WAV and optional phoneme-derived visual timing from the same audio.
 
     Native eSpeak worker crashes/timeouts cannot take the server down. Kokoro
@@ -174,4 +178,4 @@ def synthesize_timed(text, rate=165, provider='system', voice='af_heart', mix_vo
             return wav,timeline if size<=5500 else []
         except (OSError,subprocess.SubprocessError,ValueError,struct.error):
             pass
-    return synthesize(text,rate,provider,voice,mix_voice,mix_percent),[]
+    return synthesize(text,rate,provider,voice,mix_voice,mix_percent,voice_design),[]

@@ -18,6 +18,7 @@ def roster():
 @pytest.fixture
 def engine(roster):
     events=[]
+    cancelled=threading.Event()
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args):pass
         def reply(self,status,body=b'',mime='application/json',session=False):
@@ -39,12 +40,20 @@ def engine(roster):
                 assert self.headers['Mcp-Session-Id']=='fixture-session'
                 assert self.headers['MCP-Protocol-Version']=='2025-06-18'
                 if method=='notifications/initialized':self.reply(202);return
+                if method=='notifications/cancelled':
+                    cancelled.set()
+                    self.reply(202)
+                    return
                 if method=='resources/read':
                     assert data['params']['uri']=='transcript://live'
                     result={'contents':[{'uri':'transcript://live','mimeType':'application/json','text':json.dumps({'segments':[{'speaker':'Alex','text':'Hello'}]})}]}
                 elif method=='tools/call':
                     tool=data['params']['name'];args=data['params']['arguments']
                     if tool=='join_meeting':assert args['participant_name']=='Nova (AI)' and args['passcode']=='pass'
+                    if tool=='speak_text' and args['text']=='Held for roster test':
+                        roster.append({'name':'New guest'})
+                        cancelled.wait(4)
+                        return
                     result={'content':[{'type':'text','text':'Interrupted by detected speech. Spoken until now: Hello' if tool=='speak_text' else 'OK'}],'isError':tool=='send_chat_message'}
                     if tool=='get_participants':result={'content':[],'structuredContent':{'result':roster}}
                 else:raise AssertionError(method)
@@ -96,6 +105,31 @@ def test_changed_roster_closes_http_session_without_sending(engine, roster):
     asyncio.run(run())
     assert [e['params']['name'] for e in events if e['method']=='tools/call'] == [
         'join_meeting', 'get_participants', 'get_participants', 'leave_meeting']
+    assert events[-1]['method'] == 'DELETE'
+
+
+def test_late_arrival_cancels_current_speech_request_before_http_departure(engine, monkeypatch):
+    url, events = engine
+    monkeypatch.setattr('openpresence.meetings.ROSTER_INTERVAL', .06)
+
+    async def run():
+        session = MeetingSession(lambda name: JoinlyHttpClient(name, url=url))
+        await session.start('https://zoom.us/j/123', 'Nova', True, 'pass')
+        try:
+            await wait_connected(session)
+            with pytest.raises(RuntimeError, match='consent'):
+                await asyncio.wait_for(session.command('speak', 'Held for roster test'), 3)
+            await asyncio.wait_for(session.task, 2)
+            assert session.state == 'error' and not session.leave_unconfirmed
+        finally:
+            await session.stop()
+
+    asyncio.run(run())
+    speeches = [event for event in events if event.get('params', {}).get('name') == 'speak_text']
+    assert len(speeches) == 1
+    assert events[-3]['method'] == 'notifications/cancelled'
+    assert events[-3]['params']['requestId'] == speeches[0]['id']
+    assert events[-2]['params']['name'] == 'leave_meeting'
     assert events[-1]['method'] == 'DELETE'
 
 

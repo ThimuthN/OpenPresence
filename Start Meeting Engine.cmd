@@ -9,7 +9,8 @@ if errorlevel 1 (
 )
 docker info >nul 2>nul
 if errorlevel 1 (
- echo Start Docker Desktop and wait for the engine to be ready.
+ echo Docker is unavailable. Check the Linux container engine.
+ if exist ".venv\Scripts\python.exe" ".venv\Scripts\python.exe" -m scripts.meeting_preflight --health
  pause
  exit /b 1
 )

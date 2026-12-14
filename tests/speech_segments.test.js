@@ -26,7 +26,7 @@ test('does not release split abbreviation or split sentence boundary',()=>{
  assert.deepEqual(s.finish(),[]);
 });
 
-import {SpeechQueue} from '../web/speech-segments.js';
+import {SpeechQueue,streamingSpeechQueue} from '../web/speech-segments.js';
 test('queue speaks before model completion and preserves order',async()=>{
  let release,started;const first=new Promise(r=>started=r);const gate=new Promise(r=>release=r);const seen=[];
  const queue=new SpeechQueue(async text=>{seen.push(text);if(seen.length===1){started();await gate}},()=>true);
@@ -73,4 +73,65 @@ test('a synthesis failure stops the queue without replaying later sentences',asy
   queue.push('First phrase. Second phrase. Third phrase. ');
   await assert.rejects(queue.finish(),/Speech failed/);
   assert.deepEqual(heard,['First phrase.']);
+});
+
+test('a streamed sentence frees the GPU before its last queued audio finishes',async()=>{
+  const trace=[];
+  let buffered,drain,prepared;
+  const gate=new Promise(resolve=>drain=resolve);
+  const next=new Promise(resolve=>prepared=resolve);
+  const queue=streamingSpeechQueue(async text=>{
+    trace.push('request '+text);
+    if(text==='Two.')prepared();
+    return text;
+  },async (text,signal,ready)=>{
+    trace.push('play '+text);
+    if(text==='One.'){buffered=ready;await gate}
+  },()=>true);
+  queue.push('One. Two. Three. ');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(trace,['request One.','play One.']);
+  buffered();
+  await next;
+  assert.deepEqual(trace,['request One.','play One.','request Two.']);
+  drain();
+  await queue.finish();
+  assert.deepEqual(trace.slice(3),['play Two.','request Three.','play Three.']);
+});
+
+test('stopping a stream cancels both playback and the prefetched response',async()=>{
+  const events=[];
+  let started;
+  const next=new Promise(r=>started=r);
+  const queue=streamingSpeechQueue(async(text,signal)=>{
+    if(text==='First.')return text;
+    assert.equal(text,'Second.');
+    started();
+    return new Promise((_,reject)=>signal.addEventListener('abort',()=>{
+      events.push('fetch stopped');
+      reject(Error('stopped'));
+    }));
+  },async(text,signal,ready)=>{
+    assert.equal(text,'First.');
+    ready();
+    await new Promise(resolve=>signal.addEventListener('abort',()=>{
+      events.push('play stopped');
+      resolve();
+    }));
+  },()=>true);
+  queue.push('First. Second. Third. ');
+  await next;
+  queue.cancel();
+  await queue.finish();
+  assert.deepEqual(events.sort(),['fetch stopped','play stopped']);
+});
+
+test('a failed stream never starts synthesis of the next sentence',async()=>{
+  const started=[];
+  const queue=streamingSpeechQueue(text=>started.push(text),()=>{
+    throw Error('incomplete');
+  },()=>true);
+  queue.push('First. Second. ');
+  await assert.rejects(queue.finish(),/incomplete/);
+  assert.deepEqual(started,['First.']);
 });

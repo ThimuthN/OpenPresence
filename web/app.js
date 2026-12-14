@@ -2,10 +2,10 @@ import {recentContext} from './conversation-context.js';
 import {CameraRenderer} from './camera-output.js';
 import {characters} from './characters.js';
 import {loadAster} from './aster.js';
-import {SpeechQueue} from './speech-segments.js';
+import {SpeechQueue,streamingSpeechQueue} from './speech-segments.js';
 import {VoiceTurn,SpeechInterrupt,isVoiceStop} from './voice-turn.js';
 import {presentationFrame,parseVisemes,visemeAt,mouthPath,wardrobe,dressCharacter} from './presentation-channel.js';
-import {characterKey,availableEngines,voiceLabel,helloSample,setupCharacterVoice,spokenSettings,voiceName} from './character-voice.js';
+import {characterKey,availableEngines,voiceLabel,helloSample,setupCharacterVoice,spokenSettings,voiceName,playDesignStream} from './character-voice.js';
 import {fetchMeetingSpeech} from './meeting-speech.js';
 const $=id=>document.getElementById(id);
 let activeAgent='default', profiles=[], profileBusy=false, documentBusy=false;
@@ -19,8 +19,16 @@ function defaultVoiceList(id){
   const provider=$('voiceProvider').value;
   const list=$('neuralVoice');
   const voices=availableEngines(session)[provider];
+  // An imported profile can already own a designed default. New designs are
+  // opt-in through the character editor only.
+  list.disabled=$('speechRate').disabled=provider==='qwen';
+  if(provider==='qwen'){
+    list.replaceChildren(new Option(voiceName(id)+(voices?.includes(id)?'':' · unavailable'),id));
+    return;
+  }
+  $('voiceProvider').querySelector('[value=qwen]')?.remove();
   if(provider==='system'||!voices?.length){
-    if(!list.value||list.value.startsWith('kt_')){
+    if(!list.value||/^(kt|qd)_/.test(list.value)){
       list.replaceChildren(new Option('Heart · US','af_heart'));
     }
     return;
@@ -108,6 +116,7 @@ function voiceOptions(){
 function defaultVoice(){
   const selected={rate:Number($('speechRate').value),voice_provider:$('voiceProvider').value,voice:$('neuralVoice').value};
   const saved=profiles.find(p=>p.id===activeAgent)?.voice_settings;
+  if(selected.voice_provider==='qwen'&&saved?.voice_provider==='qwen')return spokenSettings(saved);
   if(saved?.mix_voice&&saved.voice_provider===selected.voice_provider&&saved.voice===selected.voice){
     selected.mix_voice=saved.mix_voice;
     selected.mix_percent=saved.mix_percent;
@@ -126,8 +135,47 @@ async function prepareSpeech(text,run,options){
   const decoded=await ctx.decodeAudioData(buffer);if(run!==epoch||signal?.aborted)return;
   return {ctx,decoded,timeline:parseVisemes(r.headers.get('X-OP-Visemes'),decoded.duration)};
 }
-async function say(text,run,options){
-  const prepared=await prepareSpeech(text,run,options||voiceOptions());
+async function requestDesign(text,options,signal){
+  if(!voiceReady(options))throw Error('Voice Design is unavailable. Choose an installed voice in Voice & personality.');
+  if(!analyser)setState('preparing');
+  const response=await fetch('/api/speech/stream',{method:'POST',headers:headers(),signal,
+    redirect:'error',body:JSON.stringify({...options,text:text.slice(0,3000)})});
+  if(!response.ok){
+    const data=await response.json().catch(()=>null);
+    throw Error(typeof data?.detail==='string'?data.detail:'Voice Design failed. Try again or choose another voice.');
+  }
+  return response;
+}
+async function playDesign(response,run,signal,duringResponse,buffered){
+  const ctx=ensureAudio();
+  let meter;
+  try{
+    await ctx.resume();
+    signal.throwIfAborted();
+    meter=analyser=ctx.createAnalyser();
+    meter.fftSize=256;
+    meter.connect(ctx.destination);
+    await playDesignStream(response,ctx,meter,signal,()=>{
+      if($('voiceChooser').open)$('voicePreviewState').textContent='Playing sample';
+      setState('speaking');
+    },buffered);
+  }catch(e){
+    if(!signal.aborted)throw e;
+  }finally{
+    meter?.disconnect();
+    if(analyser===meter)analyser=null;
+    if(run===epoch)setState(duringResponse?'thinking':'idle');
+  }
+}
+async function streamDesign(text,run,options){
+  if(run!==epoch||controller?.signal.aborted)return;
+  const signal=controller.signal;
+  const response=await requestDesign(text,options,signal);
+  if(run===epoch&&!signal.aborted)await playDesign(response,run,signal,false);
+}
+async function say(text,run,options=voiceOptions()){
+  if(options.voice_provider==='qwen')return streamDesign(text,run,options);
+  const prepared=await prepareSpeech(text,run,options);
   await playSpeech(prepared,run,false);
 }
 async function playSpeech(prepared,run,duringResponse){
@@ -143,9 +191,20 @@ async function playSpeech(prepared,run,duringResponse){
 async function submit(text){if(benchmarkBusy||modelPullController){error('Wait for the local model test or download to finish.');return}if(state!=='idle'||profileBusy||memoryBusy||privacyBusy||!text.trim())return;if(!token){error('Service not ready. Reload the page.');return}if(Array.from(text).length>12000){error('Enter a message of up to 12,000 characters.');return}const destination=$('endpoint').value.trim()+'|'+$('provider').value;if(lastDestination!==null&&lastDestination!==destination&&history.length){if(!confirm('Inference destination changed. Clear conversation before continuing to prevent sending previous messages to the new provider?'))return;history=[];resetContextNotice();restoredHistory=false;$('messages').replaceChildren();}lastDestination=destination;if(restoredHistory&&history.length){let external;try{external=!['localhost','127.0.0.1','[::1]'].includes(new URL($('endpoint').value).hostname)}catch{error('Enter a valid inference endpoint.');return}if(external&&!confirm('Send this restored private conversation to the selected external model?'))return;}const useKnowledge=$('useKnowledge').checked;let allowExternal=false;if(useKnowledge){try{allowExternal=!['localhost','127.0.0.1','[::1]'].includes(new URL($('endpoint').value).hostname)}catch{error('Enter a valid inference endpoint.');return}if(allowExternal&&!confirm('Send relevant private knowledge excerpts to this external model for this question?'))return;}restoredHistory=false;if($('speak').checked)ensureAudio();error('');const run=++epoch;controller=new AbortController();const oldHistory=history.slice();pendingHistory=oldHistory;history.push({role:'user',content:text});addMessage('user',text);$('prompt').value='';const answer=addMessage('assistant','');pendingAnswer=answer;setState('thinking');if(handsFree&&$('headphoneInterrupt').checked)void startInterruptMonitor(run);let result='';
 const character=activeCharacter();
 const opening=!oldHistory.length ? character?.greeting?.trim() : '';
-const voiceSettings=voiceOptions();const queue=$('speak').checked?new SpeechQueue(audio=>playSpeech(audio,run,true),()=>run===epoch&&!controller?.signal.aborted,text=>prepareSpeech(text,run,voiceSettings)):null;speechQueue=queue;try{const r=await fetch('/api/chat',{method:'POST',headers:headers(),signal:controller.signal,body:JSON.stringify({provider:$('provider').value,endpoint:$('endpoint').value,model:$('model').value,name:$('name').value,personality:character?.personality||$('personality').value,key:credential(),messages:recentContext(history,true).messages,agent_id:activeAgent,use_knowledge:useKnowledge,knowledge_mode:$('knowledgeMode').value,allow_external_knowledge:allowExternal})});if(!r.ok){const d=await r.json();throw Error(typeof d.detail==='string'?d.detail:`Request failed (${r.status}).`)}let reader=r.body.getReader(),decoder=new TextDecoder(),pending='',doneEvent=false;while(true){const {value,done}=await reader.read();if(run!==epoch)return;if(done)break;pending+=decoder.decode(value,{stream:true});const lines=pending.split('\n');pending=lines.pop();for(const line of lines){if(!line.trim())continue;const e=JSON.parse(line);if(e.error)throw Error(e.error);if(e.sources)renderSources(answer,e.sources);if(e.done)doneEvent=true;if(e.delta){
+const voiceSettings=voiceOptions();
+// Generate a short private greeting with the first sentence. Otherwise the
+// designer would need a separate inference just for "Meow!".
+const designed=voiceSettings.voice_provider==='qwen';
+let firstLine=true;
+const current=()=>run===epoch&&!controller?.signal.aborted;
+const queue=!$('speak').checked?null:designed?streamingSpeechQueue((text,signal)=>{
+  const line=firstLine&&opening?opening+' '+text:text;
+  firstLine=false;
+  return requestDesign(line,voiceSettings,signal);
+},(response,signal,buffered)=>playDesign(response,run,signal,true,buffered),current):new SpeechQueue(audio=>playSpeech(audio,run,true),current,text=>prepareSpeech(text,run,voiceSettings));
+speechQueue=queue;try{const r=await fetch('/api/chat',{method:'POST',headers:headers(),signal:controller.signal,body:JSON.stringify({provider:$('provider').value,endpoint:$('endpoint').value,model:$('model').value,name:$('name').value,personality:character?.personality||$('personality').value,key:credential(),messages:recentContext(history,true).messages,agent_id:activeAgent,use_knowledge:useKnowledge,knowledge_mode:$('knowledgeMode').value,allow_external_knowledge:allowExternal})});if(!r.ok){const d=await r.json();throw Error(typeof d.detail==='string'?d.detail:`Request failed (${r.status}).`)}let reader=r.body.getReader(),decoder=new TextDecoder(),pending='',doneEvent=false;while(true){const {value,done}=await reader.read();if(run!==epoch)return;if(done)break;pending+=decoder.decode(value,{stream:true});const lines=pending.split('\n');pending=lines.pop();for(const line of lines){if(!line.trim())continue;const e=JSON.parse(line);if(e.error)throw Error(e.error);if(e.sources)renderSources(answer,e.sources);if(e.done)doneEvent=true;if(e.delta){
   const chunk=(!result&&opening?opening+' ':'')+e.delta;
-  result+=chunk;answer.textContent=result;queue?.push(chunk);scroll()
+  result+=chunk;answer.textContent=result;queue?.push(designed?e.delta:chunk);scroll()
 }}}if(!doneEvent||!result.trim())throw Error('Model returned an incomplete or empty answer.');daily?.attachTaskAction(answer);scroll();history.push({role:'assistant',content:result});const retained=recentContext(history);history=retained.messages;if(retained.omitted)noteContextTrim();pendingHistory=null;pendingAnswer=null;if(queue)await queue.finish()}catch(e){if(run===epoch&&e.name!=='AbortError'){queue?.cancel();controller?.abort();haltAudio();if(pendingHistory){history=oldHistory;pendingHistory=null;answer.textContent=result?result+' [Incomplete response]':'No response received.'}error(e.message)}}finally{if(run===epoch){stopInterruptMonitor();pendingAnswer=null;speechQueue=null;controller=null;setState('idle')}}}
 $('composer').addEventListener('submit',e=>{e.preventDefault();submit($('prompt').value)});$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit($('prompt').value)}});
 for(const b of document.querySelectorAll('[data-prompt]'))b.addEventListener('click',()=>submit(b.dataset.prompt));
@@ -867,6 +926,11 @@ function applyAgentVoice(p,reset){
   }
   if(v.voice_provider==='kitten'&&!$('voiceProvider').querySelector('[value=kitten]')){
     $('voiceProvider').add(new Option('Kitten Nano · unavailable in this build','kitten'));
+  }
+  if(v.voice_provider==='qwen'&&!$('voiceProvider').querySelector('[value=qwen]')){
+    const option=new Option('Voice Design · saved','qwen');
+    option.disabled=true;
+    $('voiceProvider').add(option);
   }
   $('voiceProvider').value=v.voice_provider;
   defaultVoiceList(v.voice);

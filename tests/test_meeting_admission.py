@@ -61,6 +61,40 @@ def test_waiting_retries_only_completed_roster_reads():
     asyncio.run(run())
 
 
+def test_google_meet_cannot_use_another_guests_ai_name_as_its_own():
+    async def run():
+        engine = Lobby([{'name': 'Nova (AI)'}, {'name': 'Somebody', 'infos': ['You', 'Muted']}])
+        session = meetings.MeetingSession(lambda _: engine)
+        await session.start('https://meet.google.com/abc-defg-hij', 'Nova', True)
+        try:
+            await wait_for(session, 'error')
+            assert 'AI' in session.error and 'Somebody' not in session.error
+            assert engine.calls[-1][0] == 'leave_meeting'
+        finally:
+            await session.stop()
+    asyncio.run(run())
+
+
+def test_google_meet_preserves_self_marker_but_ignores_mute_changes():
+    async def run():
+        engine = Lobby(
+            [GUEST, BOT],
+            [GUEST, {'name': 'Nova (AI)', 'infos': ['You', 'Muted']}],
+            [GUEST, {'name': 'Nova (AI)'}],
+        )
+        session = meetings.MeetingSession(lambda _: engine)
+        await session.start('https://meet.google.com/abc-defg-hij', 'Nova', True)
+        try:
+            await wait_for(session, 'connected')
+            assert await session.command('participants') == ['Alex', 'Nova (AI)']
+            with pytest.raises(RuntimeError, match='consent'):
+                await session.command('speak', 'Withheld')
+            assert not any(name == 'speak_text' for name, _ in engine.calls)
+        finally:
+            await session.stop()
+    asyncio.run(run())
+
+
 @pytest.mark.parametrize('leave', [False, True])
 def test_lobby_expiry_or_withdrawal_leaves_once(monkeypatch, leave):
     monkeypatch.setattr(meetings, 'ADMISSION_TIMEOUT', .08)

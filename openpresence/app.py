@@ -26,7 +26,7 @@ camera_output = CameraOutput()
 from .semantic import retrieve as retrieve_knowledge
 from .documents import preview_document, MAX_UPLOAD
 from .request_limits import BoundedRequests
-from . import daily, starter, local_voice, kitten_voice, recognition
+from . import daily, starter, local_voice, kitten_voice, recognition, qwen_voice
 from .preferences import Avatar, VoicePreferences, VoiceSelection, EnginePreferences
 from .characters import Character, CharacterSettings
 
@@ -38,6 +38,9 @@ if len(BOOTSTRAP_TOKEN) < 32 or len(BOOTSTRAP_TOKEN) > 128 or not all(c.isascii(
 @asynccontextmanager
 async def lifespan(app):
     warmup = asyncio.create_task(asyncio.to_thread(starter.warmup)) if starter.available() else None
+    design_load = None
+    if os.getenv('OPENPRESENCE_QWEN_PRELOAD') == '1':
+        design_load = asyncio.create_task(asyncio.to_thread(qwen_voice.warmup))
     voice_load = asyncio.create_task(asyncio.to_thread(local_voice.warmup)) if local_voice.available() else None
     yield
     await meeting.stop()
@@ -46,6 +49,9 @@ async def lifespan(app):
         await asyncio.gather(voice_load, return_exceptions=True)
     if warmup:
         await warmup
+    if design_load:
+        await asyncio.gather(design_load, return_exceptions=True)
+    await asyncio.to_thread(qwen_voice.close)
     await asyncio.to_thread(camera_output.stop)
 
 app = FastAPI(title='OpenPresence', version=__version__, docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
@@ -128,6 +134,7 @@ async def session(request:Request):
             'included_model': starter.model_name() if starter.available() else None,
             'studio_voice': bool(studio_voices), 'studio_voices': studio_voices,
             'kitten_voices': kitten_voice.available_voices(),
+            'qwen_voices': qwen_voice.available_voices(), 'qwen_presets': qwen_voice.PRESETS,
             'speech': bool(voice_available()), 'neural_speech_installed': importlib.util.find_spec('kokoro') is not None, 'transcription_installed': recognition.available(), 'remote_enabled': os.getenv('OPENPRESENCE_ALLOW_REMOTE') == '1'}
 
 @app.get('/api/diagnostics', dependencies=[Depends(authorized)])
@@ -268,9 +275,14 @@ async def chat(data: Chat):
     return StreamingResponse(events(), media_type='application/x-ndjson')
 
 @app.post('/api/speech', dependencies=[Depends(authorized)])
-async def speech(data: Speech):
+async def speech(data: Speech, request: Request):
     try:
-        args = (data.text, data.rate, data.voice_provider, data.voice, data.mix_voice, data.mix_percent)
+        if data.voice_provider == 'qwen':
+            wav = await qwen_voice.reviewed_wav(data.text, data.voice, data.voice_design, request.receive)
+            if wav is None:
+                return Response(status_code=204)
+            return Response(wav, media_type='audio/wav', headers={'Cache-Control':'no-store'})
+        args = (data.text, data.rate, data.voice_provider, data.voice, data.mix_voice, data.mix_percent, data.voice_design)
         if data.timing:
             wav,timeline=await synthesis_worker.run(synthesize_timed, *args)
             return Response(wav,media_type='audio/wav',headers={'X-OP-Visemes':json.dumps(timeline,separators=(',',':'))} if timeline else {})
@@ -278,8 +290,20 @@ async def speech(data: Speech):
         return Response(wav, media_type='audio/wav')
     except SpeechBusy as exc:
         raise HTTPException(409, str(exc)) from None
+    except qwen_voice.VoiceError as exc:
+        raise HTTPException(503, str(exc)) from None
     except Exception:
         raise HTTPException(503, 'Local speech generation failed. Check the selected voice engine, dependencies and model files.') from None
+
+@app.post('/api/speech/stream', dependencies=[Depends(authorized)])
+async def stream_speech(data: Speech):
+    if data.voice_provider != 'qwen':
+        raise HTTPException(422, 'Streaming audio requires VoiceDesign.')
+    if not qwen_voice.available_voices():
+        raise HTTPException(503, 'Install the VoiceDesign add-on and restart OpenPresence.')
+    return StreamingResponse(qwen_voice.events(data.text, data.voice, data.voice_design),
+                             media_type='application/x-ndjson', headers={'Cache-Control': 'no-store'})
+
 
 @app.post('/api/transcribe', dependencies=[Depends(authorized)])
 async def stt(audio: UploadFile = File(...)):

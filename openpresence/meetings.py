@@ -13,6 +13,8 @@ ADMISSION_INTERVAL = 2
 ADMISSION_TIMEOUT = 60
 VISIBILITY_TIMEOUT = 60
 CONTROLLER_TIMEOUT = 90
+# Explicit limits enforced by Joinly v0.5.4's web chat controllers.
+CHAT_LIMITS = {'Google Meet': 500, 'Zoom': 1024}
 
 
 def meeting_provider(url: str, *, browser_only: bool = False) -> str:
@@ -87,8 +89,8 @@ def transcript_text(resource):
 
 
 
-def participant_names(result, *, allow_empty=False):
-    """Read Joinly's participant list, retaining only bounded display names."""
+def _participants(result, *, allow_empty=False, google_meet=False):
+    """Retain only bounded names and the local-row marker supplied for Meet."""
     payload = getattr(result, 'structured_content', None)
     if payload is None:
         payload = getattr(result, 'structuredContent', None)
@@ -114,15 +116,25 @@ def participant_names(result, *, allow_empty=False):
     # Truncating names or dropping excess entries could hide a roster change.
     if not isinstance(payload, list) or len(payload) > MAX_PARTICIPANTS or (not payload and not allow_empty):
         raise ValueError('Unexpected participant list.')
-    names = []
+    rows = []
     for participant in payload:
         if not isinstance(participant, dict) or not isinstance(participant.get('name'), str):
             raise ValueError('Unexpected participant list.')
         name = ' '.join(participant['name'].split())
         if not 1 <= len(name) <= 120:
             raise ValueError('Unexpected participant name.')
-        names.append(name)
-    return names
+        # Joinly's Google Meet controller reports "You" separately from the
+        # display name. Other fields (mute state, host status) can legitimately
+        # change mid-call. Never expose or retain participant email addresses.
+        infos = participant.get('infos', []) if google_meet else []
+        if not isinstance(infos, list) or any(not isinstance(info, str) for info in infos):
+            raise ValueError('Unexpected participant details.')
+        rows.append((name, 'You' in infos))
+    return rows
+
+
+def participant_names(result, *, allow_empty=False):
+    return [name for name, _ in _participants(result, allow_empty=allow_empty)]
 
 
 def addressed_question(transcript, name):
@@ -220,16 +232,17 @@ class MeetingSession:
         """Detect reported changes. Display names cannot establish identity or consent."""
         try:
             reply = await asyncio.wait_for(client.call_tool('get_participants', {}), 5)
-            names = participant_names(check_result(reply), allow_empty=expected is None)
+            rows = _participants(check_result(reply), allow_empty=expected is None,
+                                 google_meet=self.provider == 'Google Meet')
         except Exception as exc:
             if expected is None and isinstance(exc, MeetingCommandRejected):
                 return []
             self.error = 'Could not verify the participant list. Check the call and confirm consent again before rejoining.'
             raise RuntimeError(self.error) from None
-        if expected is not None and Counter(names) != expected:
+        if expected is not None and Counter(rows) != expected:
             self.error = 'The participant list changed. Confirm everyone’s consent again before rejoining.'
             raise RuntimeError(self.error)
-        return names
+        return rows
 
     async def _admit(self, client, name):
         # Joinly also returns join success in a lobby. Retry only the read-only
@@ -238,16 +251,19 @@ class MeetingSession:
         try:
             async with asyncio.timeout(ADMISSION_TIMEOUT):
                 while True:
-                    names = await self._check_roster(client)
-                    if any(display != name for display in names):
+                    rows = await self._check_roster(client)
+                    if any(is_self and display != name for display, is_self in rows):
+                        self.error = 'Google Meet reported the AI under a different name. Verify the visible AI label before rejoining.'
+                        raise RuntimeError(self.error)
+                    if any(display != name for display, _ in rows):
                         break
                     await asyncio.sleep(ADMISSION_INTERVAL)
         except TimeoutError:
             self.error = 'Could not confirm meeting admission. Check the lobby and participant permissions before retrying.'
             raise
 
-        roster = Counter(names)
-        if roster[name] != 1:
+        roster = Counter(rows)
+        if sum(display == name for display, _ in rows) != 1:
             # Some providers omit the local participant. Require the host to
             # check the disclosure in the actual call, bound to this session.
             self._visibility_requested = asyncio.Event()
@@ -285,6 +301,23 @@ class MeetingSession:
             raise RuntimeError('The meeting ended or changed. Confirmation discarded.')
         return self.status()
 
+    async def _speak(self, client, text, roster):
+        # The speech tool can occupy a full minute. Permit only read-only
+        # roster checks concurrently on the same MCP session. Drain cancellation
+        # before issuing leave so a failed check never starts another turn.
+        speech = asyncio.create_task(client.call_tool('speak_text', {'text': text}))
+        try:
+            async with asyncio.timeout(60):
+                while True:
+                    done, _ = await asyncio.wait({speech}, timeout=ROSTER_INTERVAL)
+                    if done:
+                        return check_result(speech.result())
+                    await self._check_roster(client, roster)
+        finally:
+            if not speech.done():
+                speech.cancel()
+            await asyncio.gather(speech, return_exceptions=True)
+
     async def _run(self,url,name,passcode):
         join_attempted=False
         active=None
@@ -295,7 +328,7 @@ class MeetingSession:
                     check_result(await asyncio.wait_for(client.call_tool('join_meeting',{'meeting_url':url,'participant_name':name,'passcode':passcode}),120))
                     roster = await self._admit(client, name)
                     while True:
-                        # Serialize polling with MCP commands and departure.
+                        # Commands are serialized. Long speech also polls the roster.
                         try:
                             async with asyncio.timeout(ROSTER_INTERVAL):
                                 action,payload,active=await self.queue.get()
@@ -312,12 +345,12 @@ class MeetingSession:
                                 result=transcript_text(await asyncio.wait_for(client.read_resource('transcript://live'),15))
                                 await self._check_roster(client, roster)
                             elif action=='participants':
-                                result=await self._check_roster(client, roster)
+                                result=[name for name, _ in await self._check_roster(client, roster)]
                             elif action=='speak':
                                 if self.muted:
                                     raise MeetingCommandRejected('Unmute the agent before speaking.')
                                 self.state='speaking'
-                                reply=check_result(await asyncio.wait_for(client.call_tool('speak_text',{'text':payload}),60))
+                                reply=await self._speak(client, payload, roster)
                                 response_text=' '.join(str(getattr(part,'text','')) for part in (getattr(reply,'content',None) or []))
                                 interrupted=response_text.startswith('Interrupted by detected speech')
                                 result={'submitted':True} if not interrupted else {'submitted':False,'interrupted':True}
@@ -382,6 +415,12 @@ class MeetingSession:
             raise ValueError('No active meeting connection.')
         if action=='speak' and self.muted:
             raise ValueError('Agent is muted. Unmute before speaking.')
+        if action == 'chat':
+            if not isinstance(payload, str) or not payload.strip():
+                raise ValueError('Enter a chat message first.')
+            limit = CHAT_LIMITS.get(self.provider)
+            if limit and len(payload) > limit:
+                raise ValueError(f'Shorten the {self.provider} chat message to {limit} characters and review it again.')
         future=asyncio.get_running_loop().create_future()
         try: self.queue.put_nowait((action,payload,future))
         except asyncio.QueueFull: raise ValueError('Meeting is busy. Try again shortly.') from None

@@ -2,7 +2,7 @@ import {wardrobe} from './presentation-channel.js';
 
 const labels={ink:'Ink',cyber:'Humanoid',portrait:'Portrait'};
 const starters=['af_heart','am_michael','bf_emma','bm_george'];
-const engines={studio:'Studio',kitten:'Kitten Nano',kokoro:'Kokoro',system:'System'};
+const engines={studio:'Studio',kitten:'Kitten Nano',kokoro:'Kokoro',system:'System',qwen:'Voice Design'};
 const moods={
   playful:'Playful and warm. Use gentle humor, then give me a clear answer. Keep it short.',
   warm:'Warm and thoughtful. Acknowledge how I feel, then help me take one small step.',
@@ -22,7 +22,7 @@ export function characterKey(code){
 const title=value=>value.charAt(0).toUpperCase()+value.slice(1);
 export function voiceName(id){return id?title(id.slice(3)):'Voice'}
 export function voiceLabel(id){
-  return voiceName(id)+(id.startsWith('kt_')?'':id.startsWith('a')?' · US':' · UK');
+  return voiceName(id)+(/^(kt|qd)_/.test(id)?'':id.startsWith('a')?' · US':' · UK');
 }
 
 export function availableEngines(session){
@@ -31,13 +31,89 @@ export function availableEngines(session){
   if(session?.kitten_voices?.length)result.kitten=session.kitten_voices;
   if(session?.neural_speech_installed)result.kokoro=starters;
   if(session?.speech)result.system=['af_heart'];
+  if(session?.qwen_voices?.length)result.qwen=session.qwen_voices;
   return result;
 }
 
 export function spokenSettings(settings){
-  const {voice_provider,voice,rate,mix_voice,mix_percent}=settings;
+  const {voice_provider,voice,rate,mix_voice,mix_percent,voice_design}=settings;
+  if(voice_provider==='qwen')return {voice_provider,voice,rate:165,...(voice_design?{voice_design}:{})};
   const base={voice_provider,voice,rate};
   return voice_provider==='studio'&&mix_voice?{...base,mix_voice,mix_percent}:base;
+}
+
+// Qwen emits 24 kHz signed, little-endian mono PCM. Schedule contiguous
+// buffers on the audio clock rather than waiting for each ended callback.
+export async function playDesignStream(response,ctx,output,signal,started,buffered){
+  const invalid=()=>Error('The local voice stream was incomplete. Please try again.');
+  signal.throwIfAborted();
+  if(!response.body)throw invalid();
+  const reader=response.body.getReader(),decoder=new TextDecoder();
+  const active=new Set();
+  let pending='',complete=false,frames=0,packets=0,next=0,drained;
+  function release(){
+    reader.cancel().catch(()=>{});
+    for(const node of active){
+      node.onended=null;
+      node.stop();
+      node.disconnect();
+    }
+    active.clear();
+    drained?.();
+  }
+  function receive(line){
+    if(!line.trim())return;
+    if(complete||++packets>12000)throw invalid();
+    let packet;
+    try{packet=JSON.parse(line)}catch{throw invalid()}
+    if(typeof packet?.error==='string')throw Error(packet.error.slice(0,500));
+    if(packet?.done===true){complete=true;return}
+    if(typeof packet?.pcm!=='string')throw invalid();
+    let pcm;
+    try{pcm=atob(packet.pcm)}catch{throw invalid()}
+    const length=pcm.length/2;
+    if(!length||!Number.isInteger(length)||frames+length>24000*180)throw invalid();
+    const buffer=ctx.createBuffer(1,length,24000);
+    const data=buffer.getChannelData(0);
+    for(let i=0;i<length;i++){
+      const value=pcm.charCodeAt(2*i)|(pcm.charCodeAt(2*i+1)<<8);
+      data[i]=(value>=32768?value-65536:value)/32768;
+    }
+    const node=ctx.createBufferSource();
+    node.buffer=buffer;
+    node.connect(output);
+    active.add(node);
+    node.onended=()=>{
+      node.disconnect();
+      active.delete(node);
+      if(!active.size)drained?.();
+    };
+    // A small lead on the first packet absorbs ordinary transport jitter.
+    const at=Math.max(next,ctx.currentTime+(frames?0:.04));
+    node.start(at);
+    next=at+buffer.duration;
+    if(!frames)started();
+    frames+=length;
+  }
+  signal.addEventListener('abort',release,{once:true});
+  try{
+    while(true){
+      const {value,done}=await reader.read();
+      signal.throwIfAborted();
+      pending+=decoder.decode(value,{stream:!done});
+      if(pending.length>12000000)throw invalid();
+      const lines=pending.split('\n');
+      pending=done?'':lines.pop();
+      for(const line of lines)receive(line);
+      if(done)break;
+    }
+    if(!complete||!frames)throw invalid();
+    buffered?.();
+    if(active.size)await new Promise(resolve=>{drained=resolve});
+  }finally{
+    signal.removeEventListener('abort',release);
+    release();
+  }
 }
 
 export function helloSample(key,name,greeting,personality){
@@ -57,9 +133,12 @@ export function setupCharacterVoice({current,preview,stop,commit,restoreStage}){
   const dialog=$('voiceChooser'),engine=$('characterEngine'),voices=$('voiceChoices');
   const second=$('secondVoice'),weight=$('secondWeight'),pace=$('characterRate');
   const persona=$('characterPersona'),hello=$('characterHello');
+  const direction=$('voiceDesign'),resetDirection=$('voiceUsePreset');
   const status=$('voiceChoiceStatus'),listen=$('audition'),form=$('voiceForm');
   const suggestions=[...form.querySelectorAll('[data-tone]')];
   let profile,available,saving=false,playing=false,revision=0;
+  const directions=new Map();
+  let designId;
 
   function fill(select,items,format,value){
     select.replaceChildren(...items.map(id=>new Option(format(id),id)));
@@ -70,7 +149,15 @@ export function setupCharacterVoice({current,preview,stop,commit,restoreStage}){
     revision++;
     stop();
     playing=false;
+    $('voicePreviewState').textContent='';
     listen.textContent='Hear a sample';
+  }
+  const designing=()=>engine.value==='qwen'&&!!voices.value;
+  const preset=()=>profile.session.qwen_presets?.[voices.value]||'';
+  function selectDesign(){
+    if(!designing())return;
+    designId=voices.value;
+    direction.value=directions.get(designId)??preset();
   }
   function selectBlend(id){
     const options=(available.studio||[]).filter(v=>v!==voices.value&&v[0]===voices.value[0]);
@@ -81,14 +168,27 @@ export function setupCharacterVoice({current,preview,stop,commit,restoreStage}){
     fill(voices,available[engine.value]||[],v=>engine.value==='system'?'Device default':voiceLabel(v),id);
     voices.disabled=voices.options.length<2;
     selectBlend(mix);
+    selectDesign();
   }
   function settings(){
+    if(designing()){
+      const text=direction.value.trim();
+      return spokenSettings({voice_provider:'qwen',voice:voices.value,voice_design:text===preset()?'':text});
+    }
     const mix=engine.value==='studio'&&second.value;
     return {voice_provider:engine.value,voice:voices.value,rate:Number(pace.value),
       ...(mix?{mix_voice:mix,mix_percent:Number(weight.value)}:{})};
   }
   function update(){
     cancelPlayback();
+    const design=designing();
+    $('voiceDesignGroup').hidden=!design;
+    $('voicePace').hidden=design||!voices.value;
+    $('voiceChoiceLabel').textContent=design?'Preset':'Voice';
+    if(design){
+      resetDirection.disabled=direction.value===preset();
+      $('voiceDesignCount').textContent=direction.value.length+'/300';
+    }
     $('voiceRatio').hidden=!second.value;
     $('voiceRatio').querySelector('output').textContent=weight.value+'%';
     form.querySelector('output[for=characterRate]').textContent=(pace.value/165).toFixed(2)+'×';
@@ -108,10 +208,17 @@ export function setupCharacterVoice({current,preview,stop,commit,restoreStage}){
     const label=labels[key]||title(key);
     available=availableEngines(session);
     const selected=custom?.voice||voice;
+    designId=selected.voice_provider==='qwen'?selected.voice:undefined;
+    if(designId&&selected.voice_design)directions.set(designId,selected.voice_design);
     $('voiceFor').textContent=name+' · '+label+' · All outfits';
     $('voiceSave').textContent='Save for '+label;
     $('voiceReset').hidden=!custom;
     fill(engine,Object.keys(available),v=>engines[v],selected.voice_provider);
+    // A personality-only save must never silently enable a generative voice.
+    if(engine.value==='qwen'&&selected.voice_provider!=='qwen'){
+      engine.add(new Option('Choose an engine',''),0);
+      engine.value='';
+    }
     selectEngine(selected.voice,selected.mix_voice);
     weight.value=selected.mix_voice?selected.mix_percent:35;
     pace.value=selected.rate;
@@ -136,9 +243,26 @@ export function setupCharacterVoice({current,preview,stop,commit,restoreStage}){
     persona.value=moods[button.dataset.tone];
     update();
   };
-  engine.onchange=()=>{selectEngine();update()};
-  voices.onchange=()=>{selectBlend();update()};
+  engine.onchange=()=>{selectEngine(engine.value==='qwen'?designId:undefined);update()};
+  voices.onchange=()=>{selectBlend();selectDesign();update()};
   second.onchange=update;
+  direction.oninput=()=>{
+    // A pasted paragraph remains readable and fits the single-line API field.
+    const text=direction.value.replace(/[\u0000-\u001f\u007f\u2028\u2029]/g,' ');
+    if(text!==direction.value){
+      const cursor=direction.selectionStart;
+      direction.value=text;
+      direction.setSelectionRange(cursor,cursor);
+    }
+    directions.set(designId,text);
+    update();
+  };
+  resetDirection.onclick=()=>{
+    directions.delete(designId);
+    selectDesign();
+    update();
+    direction.focus();
+  };
   for(const el of [weight,pace,persona,hello])el.oninput=update;
   listen.onclick=async()=>{
     if(playing){cancelPlayback();return}
@@ -146,11 +270,16 @@ export function setupCharacterVoice({current,preview,stop,commit,restoreStage}){
     const ticket=++revision;
     status.textContent='';
     playing=true;
+    if(designing())$('voicePreviewState').textContent='Generating a sample on this device…';
     listen.textContent='Stop preview';
     try{
       await preview(helloSample(profile.key,profile.name,hello.value,persona.value),settings());
     }finally{
-      if(ticket===revision){playing=false;listen.textContent='Hear a sample'}
+      if(ticket===revision){
+        playing=false;
+        listen.textContent='Hear a sample';
+        $('voicePreviewState').textContent='';
+      }
     }
   };
   async function save(reset){
@@ -180,7 +309,9 @@ export function setupCharacterVoice({current,preview,stop,commit,restoreStage}){
     cancelPlayback();
     restoreStage();
     profile=null;
-    persona.value=hello.value=$('voiceSample').textContent='';
+    directions.clear();
+    designId=undefined;
+    direction.value=persona.value=hello.value=$('voiceSample').textContent='';
   });
   $('voiceSetup').onclick=$('studioCustomize').onclick=open;
 }

@@ -1,0 +1,288 @@
+"""Opt-in local Qwen3-TTS. No listening port, downloads or audio files."""
+import asyncio
+import base64
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import threading
+import wave
+
+from .qwen_manifest import ASSETS
+from .speech_work import SpeechBusy, synthesis_worker
+
+PRESETS = {
+    'qd_warm': 'An adult woman with a warm, soft US English voice. Speak casually to a friend beside you. Relaxed pace, light smile, easy flowing rhythm and gentle emphasis on the key words.',
+    'qd_bright': 'A young adult woman with a bright, lively American voice, playful and quick with a little smile. Keep the energy natural and intimate, like sharing good news with a friend.',
+    'qd_calm': 'An adult man with a mellow mid-low British English voice. Speak gently and clearly, with a relaxed rhythm, a little texture, and a reassuring conversational tone.',
+    'qd_direct': 'An adult man with a clear, warm American voice. A friendly colleague speaking at a brisk natural pace, with small pauses and confident emphasis on the important detail.',
+}
+SAMPLE_RATE = 24000
+MAX_AUDIO = SAMPLE_RATE * 2 * 180
+_lock = threading.Lock()
+_process = None
+_idle = None
+
+
+class VoiceError(RuntimeError):
+    """Messages are safe to show in the client."""
+
+
+def _paths():
+    setting = os.environ.get('OPENPRESENCE_QWEN_TTS_DIR', '').strip()
+    if not setting or not Path(setting).is_absolute():
+        return None
+    root = Path(setting)
+    python = root / 'venv' / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
+    return python, root / 'model'
+
+
+def available_voices():
+    paths = _paths()
+    if paths is None:
+        return []
+    python, model = paths
+    try:
+        if python.is_file() and Path(__file__).with_name('qwen_worker.py').is_file() and all((model / k).stat().st_size == size for k, (size, _) in ASSETS.items()):
+            return list(PRESETS)
+    except OSError:
+        pass
+    return []
+
+
+def verify_model(model, cancelled=None):
+    for name, (size, expected) in ASSETS.items():
+        path = model / name
+        if path.is_symlink() or not path.is_file() or path.stat().st_size != size:
+            raise VoiceError('A VoiceDesign file is missing or the wrong size. Run the setup check.')
+        with path.open('rb') as stream:
+            digest = hashlib.sha256()
+            while chunk := stream.read(4 * 1024 * 1024):
+                if cancelled is not None and cancelled.is_set():
+                    return
+                digest.update(chunk)
+            if digest.hexdigest() != expected:
+                raise VoiceError('VoiceDesign failed its file check. Restore the verified model files.')
+
+
+def _stop():
+    global _process, _idle
+    if _idle:
+        _idle.cancel()
+        _idle = None
+    if _process:
+        proc, _process = _process, None
+        if proc.poll() is None:
+            proc.kill()
+        proc.wait(timeout=10)
+        proc.stdin.close()
+        proc.stdout.close()
+
+
+def close():
+    proc = _process
+    if proc and proc.poll() is None:
+        proc.kill()
+    with _lock:
+        _stop()
+
+
+def _expire():
+    with _lock:
+        # A previous timer may already be waiting for the lock.
+        if _idle is threading.current_thread():
+            _stop()
+
+
+def _worker_env(root):
+    # The add-on is installed separately. Do not pass app credentials, bootstrap
+    # tokens or the rest of the user's environment through to its dependencies.
+    keep = {'PATH', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'PATHEXT', 'SYSTEMDRIVE',
+            'TEMP', 'TMP', 'TMPDIR', 'HOME', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA',
+            'CUDA_VISIBLE_DEVICES', 'CUDA_PATH', 'PROCESSOR_ARCHITECTURE', 'NUMBER_OF_PROCESSORS'}
+    return dict({k: v for k, v in os.environ.items() if k.upper() in keep},
+                HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', HF_HUB_DISABLE_TELEMETRY='1',
+                HF_HOME=str(root / 'hf'), TORCH_HOME=str(root / 'torch'),
+                CUDA_CACHE_PATH=str(root / 'kernels'), XDG_CACHE_HOME=str(root / 'cache'))
+
+
+def _start(cancelled):
+    global _process
+    if _process is not None and _process.poll() is None:
+        return _process
+    _stop()
+    paths = _paths()
+    if not paths or not paths[0].is_file():
+        raise VoiceError('Install the optional VoiceDesign runtime and restart OpenPresence.')
+    python, model = paths
+    verify_model(model, cancelled)
+    if cancelled.is_set():
+        return None
+    worker = Path(__file__).with_name('qwen_worker.py')
+    env = _worker_env(model.parent)
+    _process = subprocess.Popen(
+        [str(python), '-I', '-u', str(worker), str(model)], cwd=model.parent,
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), env=env,
+    )
+    return _process
+
+
+def _reply(proc):
+    line = proc.stdout.readline(524289)
+    if not line or len(line) > 524288 or not line.endswith(b'\n'):
+        raise VoiceError('VoiceDesign stopped. Check the CUDA runtime and available GPU memory.')
+    response = json.loads(line)
+    if isinstance(response, dict) and 'error' in response:
+        if response['error'] == 'memory':
+            raise VoiceError('VoiceDesign ran out of GPU memory. Free GPU memory or select Studio.')
+        if response['error'] == 'cuda':
+            raise VoiceError('VoiceDesign needs a compatible NVIDIA CUDA device and runtime.')
+        raise VoiceError('VoiceDesign failed locally. Check its installation or select Studio.')
+    return response
+
+
+def _watch(proc, cancelled, finished):
+    # Give an in-flight chunk time to finish and acknowledge cancellation.
+    for _ in range(720):
+        if finished.wait(.25):
+            return
+        if cancelled.is_set():
+            if finished.wait(1):
+                return
+            break
+    if proc.poll() is None:
+        proc.kill()
+
+
+def _release_later():
+    global _idle
+    _idle = threading.Timer(300, _expire)
+    _idle.daemon = True
+    _idle.start()
+
+
+def warmup():
+    """Called only by an explicitly opted-in launcher."""
+    with _lock:
+        if not _process and available_voices():
+            _start(threading.Event())
+            _release_later()
+
+
+def _render(request, emit, cancelled):
+    global _idle
+    with _lock:
+        if _idle:
+            _idle.cancel()
+            _idle = None
+        try:
+            if cancelled.is_set():
+                _release_later()
+                return
+            proc = _start(cancelled)
+            if not proc or cancelled.is_set():
+                _release_later()
+                return
+            finished = threading.Event()
+            threading.Thread(target=_watch, args=(proc, cancelled, finished), daemon=True).start()
+            try:
+                proc.stdin.write(json.dumps(request).encode() + b'\n')
+                proc.stdin.flush()
+                packets = total = 0
+                while True:
+                    data = _reply(proc)
+                    if data == {'done': True}:
+                        if not total and not cancelled.is_set():
+                            raise VoiceError('VoiceDesign returned no audio. Try a shorter sentence.')
+                        break
+                    pcm = base64.b64decode(data['pcm'], validate=True)
+                    total += len(pcm)
+                    packets += 1
+                    if not pcm or len(pcm) % 2 or total > MAX_AUDIO or packets > 12000:
+                        raise VoiceError('Invalid or too much audio from VoiceDesign.')
+                    if not cancelled.is_set():
+                        emit(pcm)
+                    # Pull one chunk at a time. Cancellation leaves a warm model for the next turn.
+                    proc.stdin.write(b'stop\n' if cancelled.is_set() else b'next\n')
+                    proc.stdin.flush()
+            finally:
+                finished.set()
+        except Exception as exc:
+            _stop()
+            if isinstance(exc, VoiceError):
+                raise
+            raise VoiceError('VoiceDesign could not run. Check the local installation.') from None
+        _release_later()
+
+
+def _request(text, voice, design):
+    if voice not in PRESETS or not 1 <= len(text.strip()) <= 3000:
+        raise ValueError('Choose a VoiceDesign voice and enter 1 to 3,000 characters.')
+    return {'text': text, 'instruct': (design or '').strip() or PRESETS[voice]}
+
+
+def synthesize(text, voice, design=None, cancelled=None):
+    """A complete WAV is required for the review and approval flow."""
+    buf = io.BytesIO()
+    with wave.open(buf, 'wb') as wav:
+        wav.setparams((1, 2, SAMPLE_RATE, 0, 'NONE', 'NONE'))
+        _render(_request(text, voice, design), wav.writeframesraw, cancelled or threading.Event())
+    return buf.getvalue()
+
+
+async def reviewed_wav(text, voice, design, receive):
+    """Stop private preparation if the host edits, revokes or closes the call."""
+    cancelled = threading.Event()
+
+    async def watch_disconnect():
+        # FastAPI already consumed the request body. The bounded request
+        # middleware forwards disconnects after replaying that body.
+        while (await receive())['type'] != 'http.disconnect':
+            pass
+        cancelled.set()
+
+    watcher = asyncio.create_task(watch_disconnect())
+    try:
+        audio = await synthesis_worker.run(synthesize, text, voice, design, cancelled)
+        return None if cancelled.is_set() else audio
+    finally:
+        cancelled.set()
+        watcher.cancel()
+        await asyncio.gather(watcher, return_exceptions=True)
+
+
+async def events(text, voice, design):
+    """Private playback. Cancel work when the client disconnects."""
+    loop = asyncio.get_running_loop()
+    stopped = threading.Event()
+    # The worker caps each request at MAX_AUDIO even if the reader stalls.
+    queue = asyncio.Queue()
+
+    def send(item):
+        if not stopped.is_set():
+            loop.call_soon_threadsafe(queue.put_nowait, item)
+
+    async def render():
+        try:
+            await synthesis_worker.run(_render, _request(text, voice, design), send, stopped)
+            send({'done': True})
+        except (SpeechBusy, VoiceError) as exc:
+            send({'error': str(exc)})
+        except Exception:
+            send({'error': 'Unable to generate speech. Try a shorter phrase.'})
+
+    task = asyncio.create_task(render())
+    try:
+        while True:
+            item = await queue.get()
+            if isinstance(item, dict):
+                yield json.dumps(item) + '\n'
+                return
+            yield json.dumps({'pcm': base64.b64encode(item).decode('ascii')}) + '\n'
+    finally:
+        stopped.set()
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)

@@ -1,6 +1,13 @@
 # Product acceptance roadmap
 
-## 0.30 release hold
+## 0.31 release hold
+
+1. Reduce the delay to the first useful word on a real microphone. [Windows measurements](BENCHMARKS.md) show that model loading and waiting for text can dwarf the time to synthesize a phrase. Profile slower disks, cancellation, memory pressure and long conversations.
+2. Compare loudness-matched Voice Design, Studio and Kitten replies. Check speaker consistency across adjacent sentences, pronunciation of names and numbers, and how expressions match the voice.
+3. Complete [provider verification](docs/MEETINGS.md) in a private meeting per platform. Check upstream transcription consent, the visible AI label, withdrawal during speech, participant changes, audio routing and remote removal. The separate bot still needs its own audio integration for custom voices.
+4. Run hardware playback, echo, phoneme timing, privacy and packaging reviews. Resolve redistribution rights, installer signing and update security before wider distribution.
+
+## 0.30 priorities at the time
 
 1. Trace time to the first useful word through capture, recognition, model warmup, generation, synthesis and playback. The [two-turn test](BENCHMARKS.md) still leaves a noticeable pause. Test a warm service with an idle timeout and a measured memory budget.
 2. Compare the voice packs on matched prompts with listeners. Test Qwen3-TTS VoiceDesign on a GPU alongside the chat model. Check pronunciation, memory use, listener preference and latency before adding another engine. See [model comparison](docs/VOICES.md).

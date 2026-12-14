@@ -2,6 +2,10 @@
 
 Starter is an optional Windows x64 portable build. The standard GitHub Actions installer continues to ship without weights. Both use the same app code.
 
+## Optional Voice Design
+
+With an [existing Voice Design environment](VOICE_DESIGN.md), set `OPENPRESENCE_QWEN_TTS_DIR` to its absolute path before launching the executable. Add `OPENPRESENCE_QWEN_PRELOAD=1` to start preparing the voice and default prompt at launch. In this mode the included local chat model runs on CPU to leave GPU memory for speech. Close the app and clear the two variables to return to ordinary Starter behavior.
+
 ## First run
 
 Extract the entire folder into a location you control. Run OpenPresence.exe. A new library starts with Nova using the Ink cat. Choose **Plan my day** or type a short request. The included engine is labeled with its model size in Settings. If you have already saved an engine, select the included model under **AI engine** and save the choice for this companion. No paid API or separate inference server is needed for the included model.

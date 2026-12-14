@@ -30,6 +30,18 @@
   min-height:0;display:block;margin:5px 0 0;
 }
 #voiceChooser textarea {resize:vertical;height:78px;max-height:190px}
+#voiceChooser #voicePace[hidden],#voiceChooser #voiceDesignGroup[hidden]{display:none}
+#voiceChooser .direction-head,#voiceChooser .direction-note{display:flex;justify-content:space-between;gap:12px}
+#voiceChooser .direction-head{align-items:center}
+#voiceChooser #voiceUsePreset{background:none;color:var(--text);border:none;min-height:32px;padding:4px 6px;font-size:13px}
+#voiceChooser #voiceUsePreset:enabled:hover{background:var(--subtle)}
+#voiceChooser #voiceDesign{height:87px;margin-top:2px}
+@supports(field-sizing:content){
+  #voiceChooser #voiceDesign{field-sizing:content;height:auto;min-height:87px;max-height:170px}
+}
+#voiceChooser .direction-note{margin-top:6px;align-items:baseline}
+#voiceChooser #voiceDesignCount{font-variant-numeric:tabular-nums;white-space:nowrap}
+#voiceChooser #voicePreviewState:not(:empty){margin-top:10px}
 #voiceChooser input[type=range] {margin:3px 0 0;padding:0;background:none;box-shadow:none;width:100%;display:block;min-height:22px;height:22px;accent-color:var(--action);cursor:pointer}
 #voiceChooser output {float:right;color:var(--muted);font-variant-numeric:tabular-nums}
 #voiceChooser .voice-moods {display:flex;gap:6px;flex-wrap:wrap}

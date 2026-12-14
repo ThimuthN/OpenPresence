@@ -1,5 +1,7 @@
 # Voice and personality
 
+For an NVIDIA GPU on Windows, [install Voice Design](VOICE_DESIGN.md) to describe the sound in your own words. Leave the personality field for the way your companion answers.
+
 ## Make Ink your own
 
 1. Choose **Change look → Ink → Save look**. Open the voice control beside the message box.
@@ -41,9 +43,9 @@ Criteria were natural short replies, local privacy, latency while another model 
 | --- | --- |
 | [Kokoro 82M ONNX](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/tree/1939ad2a8e416c0acfeecc08a694d14ef25f2231) | Keep the quantized Studio graph and expand the [voice selection](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md). The full precision graph ran faster on three lines here, but adds about 233 MB. Informal listening did not establish a clear quality gain. |
 | [Kitten Nano 0.8 INT8](https://huggingface.co/KittenML/kitten-tts-nano-0.8-int8/tree/84781d74e29ee25217551556398b42f80593a813) and [Mini](https://huggingface.co/KittenML/kitten-tts-mini-0.8/tree/c02725660cea441db4c383af69f1f26f5cd00947) | Offer Nano as the faster experimental choice for short English turns. The app checks model bytes, loads plain speaker vectors and uses the existing ONNX runtime. See [upstream code license](https://github.com/KittenML/KittenTTS/blob/0c61f684b54fe962e4b7c2fa0285ed75f64ad402/LICENSE). |
-| [Qwen3-TTS 1.7B VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) | First candidate for designing a voice from a description. Measure first audio and memory pressure alongside the chat model before considering a GPU option. The smaller CustomVoice 0.6B implementation [disables instructions](https://github.com/QwenLM/Qwen3-TTS/blob/main/qwen_tts/inference/qwen3_tts_model.py) as reflected in the [feature matrix](https://github.com/QwenLM/Qwen3-TTS/blob/main/README.md). |
+| [Qwen3-TTS 1.7B VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) | Optional Windows GPU worker for a voice described in words. The tradeoff is a multi-gigabyte runtime and a long cold start. The smaller CustomVoice 0.6B implementation [disables instructions](https://github.com/QwenLM/Qwen3-TTS/blob/main/qwen_tts/inference/qwen3_tts_model.py) as reflected in the [feature matrix](https://github.com/QwenLM/Qwen3-TTS/blob/main/README.md). |
 | [Pocket TTS](https://huggingface.co/kyutai/pocket-tts) | Candidate for multilingual CPU tests. Check attribution and reference-audio consent before enabling imported voices. |
 | [Chatterbox Turbo](https://huggingface.co/ResembleAI/chatterbox-turbo) | Explicit laughter and other performance tags are interesting for character acting. Require controlled tags and preserve watermarking. |
 | [Supertonic 3](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE) | Review the model's OpenRAIL restrictions separately from the runtime before shipping. |
 
-Only Kokoro and Kitten were run in this comparison. Both deliver audio one text segment at a time. Neither currently supplies native phoneme boundaries to the face rig. For the next listening panel, randomize loudness-matched clips of the same lines. Include interruptions, reassuring answers, names and dates. Record listener preferences separately from timing and error rates.
+Kokoro and Kitten deliver audio one text segment at a time. Voice Design streams shorter chunks for private playback. All three use the audio level to animate speech. For the next listening panel, randomize loudness-matched clips of the same lines. Include interruptions, reassuring answers, names and dates. Record listener preferences separately from timing and error rates.
