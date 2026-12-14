@@ -109,8 +109,8 @@ class _StudioSession:
     def run(self, outputs, inputs):
         if self.accelerated:
             try:
-                import numpy as np
                 result = self._model.run(outputs, inputs)
+                import numpy as np
                 if result[0].size and np.isfinite(result[0]).all():
                     return result
             except Exception:
