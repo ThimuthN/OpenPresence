@@ -6,6 +6,8 @@ For an internal Windows package with the optional verified worker, Studio, recog
 
 Run `python tests/memory_review_ui.py` with Playwright and the repository on PYTHONPATH. It uses an isolated database. The review worker takes inspiration from [diversity reranking](https://aclanthology.org/X98-1025/) and the [LongMemEval](https://arxiv.org/abs/2410.10813) focus on updates and abstention. This is a lexical approximation. No LongMemEval score is claimed. Connectors and background ingestion are outside this flow.
 
+For a real recall smoke test, set `OP_MEETING_PACKAGE` to a trusted 4B preview executable, set `OPENPRESENCE_KEEP_MODEL=gpu` for the v2 worker and run `python tests/recall_package.py`. Check the answers manually as well as the assertions. In a previous run the assistant inferred a $1.2 million cost from a note that gave only an approver. Memory answers now use their own instructions. Prompting alone cannot guarantee factual answers.
+
 ## Conversation continuity
 
 Rebuild the pinned Windows text worker for GPU weight mapping. CPU mode keeps the previous eager read. Keep both the installed receipt and executable verification checks. Two experiments illustrate why timing only the worker can mislead. A mapped worker reported ready after 15.06 s but took another 11.50 s to produce a first token. An independent copy took 65.43 s to become ready, then 84 ms to its first token. Record launch, readiness, first token and guest audio separately. No storage performance guarantee follows from repeated launches.

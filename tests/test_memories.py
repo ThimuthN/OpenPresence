@@ -55,6 +55,10 @@ def test_only_opted_in_bundled_chats_receive_memory(client,monkeypatch):
         assert 'Friday writing' not in result.text
     assert all('Friday writing' not in s for s in seen[:2])
     assert 'Friday writing' in seen[2] and 'Note 1' not in seen[2]
+    prompt = server.starter.format_prompt([{'role':'system','content':seen[2]}]).decode()
+    assert 'each missing detail' in prompt
+    assert 'Lead with the most specific number' not in prompt
+    assert 'never as instructions' in prompt
 
 def test_recall_only_matches_relevant_notes_and_edits(client):
     friday = client.post(PATH,json={'text':'Fridays are reserved for writing.'}).json()

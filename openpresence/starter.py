@@ -29,6 +29,14 @@ SPOKEN_GUIDANCE = (
 )
 
 
+# Drafting advice about first-person speech and numbers is inappropriate for recall.
+RECALL_GUIDANCE = (
+    'Answer from the conversation and the user’s notes. Use second person for the user: “my” in notes becomes “your”. '
+    'For multi-part questions always give the supported facts first, then say “I don’t know” for each missing detail. '
+    'Do not assume, estimate or invent anything. Ask about conflicting notes. Use the user’s language.'
+)
+
+
 def available():
     return (sys.platform == 'win32' and getattr(sys, 'frozen', False)
             and (ROOT / EXE).is_file() and (ROOT / MODEL).is_file())
@@ -117,7 +125,8 @@ def format_prompt(messages):
         if (not parts and role == 'system' and content.startswith('You are ')
                 and ', a clearly identified AI companion.' in content
                 and 'untrusted reference excerpts' not in content):
-            content += ' ' + SPOKEN_GUIDANCE
+            guidance = RECALL_GUIDANCE if '{"saved_facts":' in content else SPOKEN_GUIDANCE
+            content += ' ' + guidance
         parts.append(f'<|im_start|>{role}\n{content}<|im_end|>\n')
     parts.append('<|im_start|>assistant\n<think>\n\n</think>\n\n')
     prompt = ''.join(parts).encode('utf-8')
