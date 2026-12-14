@@ -1,4 +1,4 @@
-import {VoiceTurn} from './voice-turn.js';
+import {VoiceTurn, SpeechInterrupt} from './voice-turn.js';
 
 // One deliberate recording into an editable field. Never accepts a call
 // stream, submits a question, or resumes recording after an interruption.
@@ -29,6 +29,8 @@ export function createMeetingMic({button, field, status, headers, allowed,
   function releaseAudio(job) {
     clearInterval(job.meter);
     job.stream?.getTracks().forEach(track => { track.onended = null; track.stop(); });
+    job.retained?.release();
+    job.retained = null;
     job.source?.disconnect();
     job.context?.close().catch(() => {});
     if (job.stream) onCapture?.(false);
@@ -108,7 +110,7 @@ export function createMeetingMic({button, field, status, headers, allowed,
     releaseAudio(job);
     refresh();
   }
-  async function start(control) {
+  async function start(control, retained = null) {
     if (!eligible() || (control === directButton && field.value.trim())) return;
     const job = current = {control, before:field.value, parts:[], controller:new AbortController()};
     status.textContent = 'Waiting for microphone access…';
@@ -118,15 +120,16 @@ export function createMeetingMic({button, field, status, headers, allowed,
     job.timeout = setTimeout(() => end(job, 'Microphone timed out. Try again.'), 60000);
     try {
       const {audio} = constraints?.() || {};
-      const stream = await navigator.mediaDevices.getUserMedia({
+      const stream = retained?.stream || await navigator.mediaDevices.getUserMedia({
         audio:audio || {echoCancellation:true,noiseSuppression:true}, video:false
       });
       if (!valid(job)) { stream.getTracks().forEach(track => track.stop()); return; }
       job.stream = stream;
+      job.retained = retained;
       const failed = () => end(job, 'Microphone disconnected. Try again or type your question.');
       stream.getAudioTracks()[0].onended = failed;
       if (onCapture) {
-        await onCapture(true);
+        await onCapture(true, !!retained);
         if (!valid(job)) return;
       }
       const context = job.context = new AudioContext();
@@ -137,7 +140,9 @@ export function createMeetingMic({button, field, status, headers, allowed,
       const samples = new Float32Array(analyser.fftSize);
       job.source = context.createMediaStreamSource(stream);
       job.source.connect(analyser);
-      const recorder = job.recorder = new MediaRecorder(stream);
+      // The live meter times the endpoint. The delayed branch retains the
+      // first syllable when a headphone interruption triggers recording.
+      const recorder = job.recorder = new MediaRecorder(retained?.output.stream || stream);
       recorder.ondataavailable = e => { if (job === current && e.data.size) job.parts.push(e.data); };
       recorder.onerror = failed;
       recorder.onstop = () => job.recording ? failed() : void transcribe(job);
@@ -145,7 +150,7 @@ export function createMeetingMic({button, field, status, headers, allowed,
       job.recording = true;
       status.textContent = 'Listening locally. Pause to finish or press Esc to discard.';
       refresh();
-      const turn = new VoiceTurn(performance.now());
+      const turn = new VoiceTurn(performance.now(), {interrupted:!!retained});
       job.meter = setInterval(() => {
         if (!valid(job)) return;
         analyser.getFloatTimeDomainData(samples);
@@ -157,6 +162,67 @@ export function createMeetingMic({button, field, status, headers, allowed,
       }, 40);
     } catch {
       end(job, 'Microphone unavailable. Check permissions or type your question.');
+    }
+  }
+  // Only armed for an explicitly requested reply. No recorder runs until
+  // sustained input interrupts it. Never analyse an incoming call stream.
+  async function listen({signal, interrupt, report}) {
+    if (!supported || disposed || document.hidden || signal.aborted) return;
+    let stream, context, timer, output;
+    // A disconnected or misbehaving peer might never send the quiet event.
+    let expired = false;
+    const limit = setTimeout(stop, 60000);
+    function release() {
+      clearInterval(timer);
+      stream?.getTracks().forEach(track => track.stop());
+      output?.stream.getTracks().forEach(track => track.stop());
+      context?.close().catch(() => {});
+    }
+    function stop() {
+      expired = true;
+      clearTimeout(limit);
+      signal.removeEventListener('abort', stop);
+      release();
+      report('');
+    }
+    signal.addEventListener('abort', stop, {once:true});
+    try {
+      report('Opening microphone…');
+      const {audio} = constraints?.() || {};
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio:audio || {echoCancellation:true,noiseSuppression:true}, video:false
+      });
+      if (signal.aborted || expired) return release();
+      context = new AudioContext();
+      await context.resume();
+      if (signal.aborted || expired) return;
+      const source = context.createMediaStreamSource(stream);
+      const meter = context.createAnalyser();
+      meter.fftSize = 1024;
+      source.connect(meter);
+      const delay = context.createDelay(.48);
+      delay.delayTime.value = .48;
+      output = context.createMediaStreamDestination();
+      source.connect(delay).connect(output);
+      const gate = new SpeechInterrupt({minSpeech:180});
+      const samples = new Float32Array(meter.fftSize);
+      report('Mic on · Speak to interrupt.');
+      timer = setInterval(() => {
+        if (signal.aborted || document.hidden || disposed || !stream.active) return stop();
+        meter.getFloatTimeDomainData(samples);
+        let sum = 0;
+        for (const value of samples) sum += value * value;
+        if (!gate.observe(Math.sqrt(sum / samples.length), performance.now())) return;
+        clearInterval(timer);
+        clearTimeout(limit);
+        signal.removeEventListener('abort', stop);
+        report('');
+        if (!interrupt() || !eligible() || field.value.trim()) return release();
+        void start(directButton, {stream, output, release});
+      }, 40);
+    } catch {
+      stop();
+      if (!signal.aborted) report('Mic unavailable. Use the interrupt button.');
     }
   }
   function toggle(event) {
@@ -190,5 +256,5 @@ export function createMeetingMic({button, field, status, headers, allowed,
   document.addEventListener('visibilitychange', refresh);
   window.addEventListener('pagehide', cancel);
   refresh();
-  return {get active() { return !!current; }, refresh, cancel, dispose};
+  return {get active() { return !!current; }, refresh, cancel, dispose, listen};
 }

@@ -1,5 +1,7 @@
 # Bring a visible AI into a meeting
 
+After admission and visible AI confirmation, installations with transcription offer **Ask by voice**. Mute the conference microphone first. Start with an empty question and reply. A pause requests a private local draft using the recent meeting transcript and supplied context. Review before sharing. **Dictate question** remains available for text review. Voice interruption in a direct OpenPresence call does not control the Joinly participant.
+
 Use the [presenter](PRESENTER.md) to share the character and an approved reply from your own call. To invite a separate participant that can listen, use the optional local Joinly connector. The bot joins as a browser guest with an **(AI)** label. It does not inherit your signed-in browser session.
 
 Get explicit agreement from the organizer and everyone present **before joining**. Explain that Joinly processes meeting audio and produces a transcript on the machine running the engine. This is your computer by default. With the optional [Linux host](MEETING_HOST.md), that other computer also receives the invitation, passcode, participant names and replies. Its administrator can access them. Disclose that arrangement and obtain agreement to remote processing.

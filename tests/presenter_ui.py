@@ -4,6 +4,7 @@ import math
 import struct
 import wave
 
+from playwright.sync_api import expect
 from direct_room_ui import run
 
 
@@ -15,7 +16,7 @@ def tone():
     return data.getvalue()
 
 
-def verify_lobby(host):
+def verify_lobby(host, drafts, live):
     # Change only provider responses, keeping the actual controls and polling.
     session = {'state':'idle'}
     restored = []
@@ -51,9 +52,21 @@ def verify_lobby(host):
     session.update(state='confirming',visibility_id='b'*32,expected_name='Nova (AI)')
     host.wait_for_selector('#confirmVisibility:enabled')
     assert host.is_disabled('#readTranscript')
+    assert host.is_disabled('#meetingVoiceAsk')
     host.click('#confirmVisibility')
     host.wait_for_selector('#speakMeeting:enabled')
     assert restored==[dict(visibility_id='b'*32,consent=True)]
+    if not live:
+        host.route('**/api/transcribe',lambda route: route.fulfill(json={'text':'When is the demo?'}))
+        before = len(drafts)
+        host.click('#meetingVoiceAsk')
+        host.wait_for_selector('#meetingVoiceAsk[aria-pressed=true]')
+        host.wait_for_timeout(300)
+        host.click('#meetingVoiceAsk')
+        expect(host.locator('#meetingReply')).to_have_value('Private draft for review.')
+        assert len(drafts) == before + 1
+        assert drafts[-1]['include_transcript'] and drafts[-1]['question'] == 'When is the demo?'
+        assert session['state'] == 'connected'
     host.fill('#meetingQuestion','Private question')
     host.check('#meetingKnowledge')
     host.click('#leaveMeeting')
@@ -79,6 +92,11 @@ def exercise(browser, address, key, temp, live):
     context.set_default_timeout(16000)
     host = context.new_page()
     try:
+        if not live:
+            def enable_voice(route):
+                response = route.fetch()
+                route.fulfill(response=response,json={**response.json(),'transcription_installed':True})
+            host.route('**/api/session',enable_voice)
         host.goto(address+'#op='+key)
         host.wait_for_selector('#todayStart')
         host.click('[data-page=meetings]')
@@ -143,7 +161,7 @@ def exercise(browser, address, key, temp, live):
         host.keyboard.press('Escape')
         host.wait_for_selector('#presenterRoom',state='hidden')
         host.set_viewport_size({'width':1440,'height':900})
-        verify_lobby(host)
+        verify_lobby(host, drafts, live)
         assert not errors, errors
         print('PASS link checks, consent reset, private drafting, edited approval, stop, narrow layout, end.')
     finally:

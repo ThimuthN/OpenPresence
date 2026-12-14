@@ -1,7 +1,7 @@
 import {DirectPeer} from './direct-peer.js';
 import {startDirectRoom} from './direct-room.js';
 import {createMeetingMic} from './meeting-mic.js';
-import {fetchMeetingSpeech} from './meeting-speech.js';
+import {fetchMeetingSpeech, studioPhrases} from './meeting-speech.js';
 import {CameraRenderer} from './camera-output.js';
 import {characters} from './characters.js';
 import {loadAster} from './aster.js';
@@ -90,7 +90,18 @@ async function callAvatar(frame) {
 
 // Local synthesis and decoding only. Audio nodes and captions belong to the
 // separate, explicitly approved playback path.
-async function prepare({ctx,text,signal,headers,voice}) {
+async function prepare(options) {
+  const {voice,text,signal} = options;
+  const [head, tail] = voice.voice_provider === 'studio' ? studioPhrases(text) : [text];
+  const first = await prepareClip({...options,text:head});
+  signal.throwIfAborted();
+  // The second request also belongs to the private draft. No playback
+  // nodes exist until approval. Edits and revocation abort both requests.
+  if (tail) first.next = prepareClip({...options,text:tail}).catch(() => null);
+  return first;
+}
+
+async function prepareClip({ctx,text,signal,headers,voice}) {
   const response = await fetchMeetingSpeech({voice,text,headers,signal});
   if (response.status === 409) throw Error('Voice is still busy. Wait a moment and approve again.');
   if (!response.ok) throw Error('Speech is unavailable. Check your local voice in Settings.');
@@ -103,7 +114,17 @@ async function speak({ctx,mix,avatar,text,signal,started,headers,voice,prepared}
   await ctx.resume();
   const cached = prepared ? await prepared : null;
   signal.throwIfAborted();
-  const {audio,timeline} = cached || await prepare({ctx,text,signal,headers,voice});
+  const first = cached || await prepare({ctx,text,signal,headers,voice});
+  await playClip(first, {ctx,mix,avatar,signal,started});
+  if (first.next && !signal.aborted) {
+    const next = await first.next;
+    signal.throwIfAborted();
+    if (!next) throw Error('Speech stopped early. The full approved text is in the call.');
+    await playClip(next, {ctx,mix,avatar,signal});
+  }
+}
+
+async function playClip({audio,timeline}, {ctx,mix,avatar,signal,started}) {
   signal.throwIfAborted();
   const source = ctx.createBufferSource(), analyser = ctx.createAnalyser();
   source.buffer = audio;
@@ -121,7 +142,7 @@ async function speak({ctx,mix,avatar,text,signal,started,headers,voice,prepared}
   const stop = () => source.stop();
   try {
     const done = new Promise(resolve=>{source.onended = resolve;});
-    started();
+    started?.();
     source.start();
     signal.addEventListener('abort',stop,{once:true});
     await done;

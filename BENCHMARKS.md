@@ -1,5 +1,13 @@
 # Benchmarks and measurement protocol
 
+## Direct voice calls with automatic private drafts
+
+Windows preview on i5-10400F and RTX 3060 Ti with resident Qwen3 4B and Studio Heart. Both installed clients ran on one PC, with prerecorded English microphone input and a WebRTC connection. The organizer enabled automatic private drafts and the harness waited 900 ms after finding the draft before clicking approval. No speech is authorized by that option.
+
+The guest recorded the microphone input and incoming audio in separate channels of one Web Audio capture. At 48 kHz the gap between the last question sample and first reply sample above 500 absolute 16-bit units was **3.82 s**. Thresholds of 280 and 900 gave 3.82 and 3.83 s. The transcription request took 561 ms and drafting took 658 ms. Speech preparation overlapped the review. The first audible answer arrived about 570 ms after approval in this run. Another run measured 147 ms from approval to incoming speech. Neither is an end-to-end target.
+
+A separate voice interruption during the next approved reply triggered a new local recording and transcript. The speaking indicator cleared about 810 ms after the follow-up recording started replaying, including its leading silence. This is not a measurement of acoustic cutoff. The 480 ms delayed audio branch preserved “And who's doing the demo?” in that test. Check noise, headphones, physical output and cross-device delays separately. No Meet, Teams or Zoom timing was measured.
+
 ## Resident text worker after bf23feb
 
 Windows x64 private preview on the same i5-10400F and RTX 3060 Ti, with the bundled Qwen3 4B on drive I. These are single observations under varying system load. No reboot or removal of OS and driver caches between runs.

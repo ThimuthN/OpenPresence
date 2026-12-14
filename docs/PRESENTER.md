@@ -5,7 +5,7 @@ Choose the connection that fits the call.
 | Option | Who appears | How the assistant hears a question |
 | --- | --- | --- |
 | AI presenter | Your screen share shows a labeled character and approved captions | You type or deliberately record one question privately |
-| [Direct call](DIRECT_CALLS.md) | A guest sees the invited AI over WebRTC after accepting | Either person types, or the host dictates and reviews text |
+| [Direct call](DIRECT_CALLS.md) | A guest sees the invited AI over WebRTC after accepting | Either person can type or ask by voice in the installed app |
 | [Joinly](../README.md#external-meetings-with-joinly-experimental) | A separate AI participant, subject to provider admission | The connector can process meeting audio and expose a transcript |
 
 ## Try presenter mode

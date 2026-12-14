@@ -27,3 +27,17 @@ export async function fetchMeetingSpeech({voice, text, headers, signal}) {
     await pause(delay, signal);
   }
 }
+
+// Keep prosody within a clause. Split only when the next phrase is short
+// enough to be prepared during the first, even on a CPU voice engine.
+export function studioPhrases(text) {
+  if (text.length < 48 || text.length > 180) return [text];
+  for (const match of text.matchAll(/(?:[!?;]|,(?=\s+(?:and|but|so|then)\b)|\.)\s+/gi)) {
+    const first = text.slice(0, match.index + 1);
+    const rest = text.slice(match.index + match[0].length);
+    if (first.length < 26 || first.length > 100 || rest.length < 15 || rest.length > first.length) continue;
+    if (/\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|vs|etc|e\.g|i\.e|[A-Z])\.$/i.test(first)) continue;
+    return [first, rest];
+  }
+  return [text];
+}

@@ -2,6 +2,9 @@
 
 ## Follow-up on main
 
+- [x] Test local private auto-drafts, opt-in voice interruption and manual interrupt from the guest, media release, and fresh approval for follow-ups. Verify a split Studio answer over WebRTC and check connected-meeting voice drafting with a simulated provider.
+- [ ] Measure physical microphone interruption onset and remote silence on two machines, including noise, echo and overlapping voices. Verify admission, transcription, speech and departure with consenting hosts on Meet, Teams and Zoom.
+
 - [x] Check direct voice questions after consent, guest transmission on pause, organizer-only drafting, review before sending as a separate choice, typed fallback and cancellation on removal. Verify call speech still requires organizer approval.
 
 - [x] Test the opt-in resident 4B worker on Windows with GPU and CPU. Verify three approved answers in one direct call, test malformed frames, early cancellation and long-prompt fallback, and measure readiness separately from response time.

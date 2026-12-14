@@ -18,6 +18,7 @@ export function startDirectRoom(dialog, Peer, partner = null, createMic = partne
   const clean = value => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g,' ').trim() : '';
   let closed = false, connected = false, peer, ctx, mix, remoteGain, microphone, openingMic = false;
   let me, other, stage = 'absent', inviteID, agentName, lastQuestion, activeJob, avatar;
+  let ownTurn = false, listener;
   let turn, awaitingRemoval, removalTimer, micNode;
   const article = host ? 'Create a call' : 'Join a call';
   dialog.querySelector('#directTitle').textContent = article;
@@ -71,18 +72,27 @@ export function startDirectRoom(dialog, Peer, partner = null, createMic = partne
     allowed:() => connected && !closed && !!inviteID && stage === 'joined' &&
       !turn && !activeJob && !microphone && !openingMic,
     onBusy:controls,
-    async onCapture(active) {
+    async onCapture(active, interrupted) {
       // Never route the incoming track to the recorder. Pause local playback
       // and let the speakers drain before the separate dictation clip starts.
       // Cancellation during withdrawal must not reopen the organizer's audio.
       remoteGain.gain.value = active || awaitingRemoval || closed ? 0 : 1;
-      if (active) await new Promise(resolve => setTimeout(resolve, 150));
+      if (active && !interrupted) await new Promise(resolve => setTimeout(resolve, 150));
     }
   });
   function controls() {
     const joined = stage === 'joined';
     const dictating = !!dictation?.active;
     el('Mute').disabled = openingMic || dictating;
+    const talking = el('Room').hasAttribute('data-speaking');
+    const canAsk = !!dictation && !microphone && !openingMic && !el('Question').value.trim();
+    show('Interrupt', joined && talking);
+    el('Interrupt').textContent = canAsk ? 'Interrupt & ask' : 'Interrupt';
+    show('Options', joined && (host || !!dictation?.listen));
+    show('AutoOption', joined && host);
+    show('ListenOption', joined && !!dictation?.listen);
+    el('Listen').disabled = !el('Listen').checked && (!canAsk || !!turn || dictating);
+    el('AutoDraft').disabled = !!activeJob;
     show('Dictation', joined && !!dictation);
     if (dictation) {
       const status = el('DictationStatus');
@@ -130,6 +140,7 @@ export function startDirectRoom(dialog, Peer, partner = null, createMic = partne
       send({type:'mic', enabled:false});
       return;
     }
+    stopListening();
     openingMic = true;
     controls();
     try {
@@ -150,7 +161,30 @@ export function startDirectRoom(dialog, Peer, partner = null, createMic = partne
     } catch { micOff(); fail('Microphone unavailable. Check browser permissions or use text.'); }
     finally { openingMic = false; controls(); }
   };
+  function stopListening() {
+    listener?.abort();
+    listener = null;
+    el('Listening').textContent = '';
+  }
+  function disarm() {
+    stopListening();
+    el('Listen').checked = false;
+  }
+  el('Listen').onchange = () => { if (!el('Listen').checked) stopListening(); };
+  function onVisibility() { if (document.hidden) disarm(); }
+  document.addEventListener('visibilitychange', onVisibility);
+  function interrupt() {
+    if (closed || stage !== 'joined' || !turn || !el('Room').hasAttribute('data-speaking')) return false;
+    if (!host && !send({type:'interrupt',id:inviteID,turn})) return false;
+    finishTurn(false);
+    say('Reply interrupted.');
+    return true;
+  }
+  el('Interrupt').onclick = () => {
+    if (interrupt() && dictation && !el('VoiceAsk').disabled) el('VoiceAsk').click();
+  };
   function speaking(on) {
+    if (!on) stopListening();
     dialog.querySelector('#drRoom').toggleAttribute('data-speaking',on);
     el('Activity').textContent = on ? 'Speaking' : 'In the call';
   }
@@ -171,6 +205,9 @@ export function startDirectRoom(dialog, Peer, partner = null, createMic = partne
   }
   function resetPartner(message) {
     stage = 'absent';
+    disarm();
+    el('AutoDraft').checked = false;
+    ownTurn = false;
     dictation?.cancel();
     inviteID = null;
     lastQuestion = turn = null;
@@ -193,6 +230,7 @@ export function startDirectRoom(dialog, Peer, partner = null, createMic = partne
     connected = false;
     clearTimeout(removalTimer);
     window.removeEventListener('pagehide', leave);
+    document.removeEventListener('visibilitychange', onVisibility);
     dictation?.dispose();
     micOff();
     resetPartner('');
@@ -330,6 +368,8 @@ export function startDirectRoom(dialog, Peer, partner = null, createMic = partne
   el('Decline').onclick = el('Remove').onclick = revoke;
   function joined() {
     stage = 'joined';
+    el('ListenHint').textContent = 'Interrupt replies to my questions by voice (headphones). ' +
+      (host ? 'Mic opens during replies for private drafts.' : 'Mic opens during replies. Follow-up text goes to ' + other + '.');
     el('VoiceHint').textContent = host
       ? 'Call audio pauses. Ask by voice drafts a private reply.'
       : 'Call audio pauses. Ask by voice sends text to ' + other + ' when you pause.';
@@ -384,10 +424,18 @@ export function startDirectRoom(dialog, Peer, partner = null, createMic = partne
     el('Spoken').textContent = text;
     show('Exchange', true);
     speaking(true);
+    if (ownTurn && el('Listen').checked && !microphone && !openingMic && dictation?.listen) {
+      listener = new AbortController();
+      const {signal} = listener;
+      void dictation.listen({signal, interrupt, report:message => {
+        if (!signal.aborted) el('Listening').textContent = message;
+      }});
+    }
     say(host ? 'Sharing the approved reply with ' + other + '.' : other + ' approved this reply.');
     controls();
   }
   function finishTurn(skipped) {
+    ownTurn = false;
     const key = turn;
     turn = lastQuestion = null;
     el('Reply').value = '';
@@ -440,6 +488,10 @@ export function startDirectRoom(dialog, Peer, partner = null, createMic = partne
     if (msg.type === 'joined' && !host && stage === 'starting') return joined();
     if (stage !== 'joined') return;
     if (typeof msg.turn !== 'string' || !/^[0-9a-f-]{36}$/.test(msg.turn)) return;
+    if (host && msg.type === 'interrupt' && turn === msg.turn && activeJob?.started) {
+      interrupt();
+      return;
+    }
     if (host && msg.type === 'ask') {
       const text = clean(msg.text);
       // Do not interrupt the host's private question review or answer.
@@ -449,7 +501,8 @@ export function startDirectRoom(dialog, Peer, partner = null, createMic = partne
         return;
       }
       question(other, text, msg.turn);
-      send({type:'busy',id:inviteID,turn});
+      if (!send({type:'busy',id:inviteID,turn})) return;
+      if (el('AutoDraft').checked) el('Draft').click();
       return;
     }
     if (host) return;
@@ -457,6 +510,8 @@ export function startDirectRoom(dialog, Peer, partner = null, createMic = partne
       dictation?.cancel();
       if (lastQuestion) el('Question').value = lastQuestion;
       lastQuestion = null;
+      ownTurn = false;
+      stopListening();
       turn = msg.turn;
       // No question accompanies an organizer's private turn. Do not pair a
       // new caption with the guest's previous question.
@@ -470,7 +525,7 @@ export function startDirectRoom(dialog, Peer, partner = null, createMic = partne
       if (lastQuestion) el('Question').value = lastQuestion;
       finishTurn(true);
       say(other + ' is busy. Send your question again when ready.');
-    } else if (msg.type === 'answer' && clean(msg.text)) caption(clean(msg.text).slice(0,1200));
+    } else if (msg.type === 'answer' && !el('Room').hasAttribute('data-speaking') && clean(msg.text)) caption(clean(msg.text).slice(0,1200));
     else if (msg.type === 'quiet' || msg.type === 'skip') finishTurn(msg.type === 'skip');
   }
   el('AskForm').onsubmit = e => {
@@ -478,6 +533,7 @@ export function startDirectRoom(dialog, Peer, partner = null, createMic = partne
     const text = clean(el('Question').value);
     if (!text || stage !== 'joined' || el('Ask').disabled) return;
     el('Question').value = '';
+    ownTurn = true;
     question(host ? me + ' · Private question' : me,text,crypto.randomUUID());
     // A host question stays private. Only a guest submits text over the wire.
     send(host ? {type:'busy',id:inviteID,turn} : {type:'ask',id:inviteID,turn,text});

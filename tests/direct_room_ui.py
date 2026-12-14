@@ -133,12 +133,45 @@ def installed_guest(browser, address, key):
         assert host.input_value('#drReply') == 'Private answer'
         assert 'Private voice question' not in guest.content() and not guest.inner_text('#drSpoken')
         host.click('#drSkip')
-        guest.click('#drVoiceAsk')
+        host.check('#drAutoDraft')
+        guest.check('#drListen')
+        guest.fill('#drQuestion', 'What about next week?')
+        guest.click('#drAsk')
+        host.wait_for_selector('#drSpeak:enabled')
+        assert 'Private answer' not in guest.content()
+        assert not guest.inner_text('#drListening')
+        # Feed sustained input only into the guest's interruption detector.
+        guest.evaluate("""() => {
+          const ctx = new AudioContext(), mic = ctx.createMediaStreamDestination();
+          const oscillator = ctx.createOscillator();
+          oscillator.connect(mic);
+          window.testMic = mic.stream;
+          const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+          navigator.mediaDevices.getUserMedia = async () => {
+            navigator.mediaDevices.getUserMedia = original;
+            oscillator.start(ctx.currentTime + .16);
+            oscillator.stop(ctx.currentTime + .65);
+            return mic.stream;
+          };
+        }""")
+        host.click('#drSpeak')
+        guest.wait_for_selector('#drRoom[data-speaking]')
+        guest.wait_for_selector('#drVoiceAsk[aria-pressed=true]', timeout=5000)
+        assert host.inner_text('#drRemoteMic') == 'Call mic off'
+        host.wait_for_selector('#drRoom[data-speaking]', state='hidden')
+        host.wait_for_selector('#drSpeak:enabled')
+        assert host.inner_text('#drAsked') == 'Unreviewed guest words'
+        assert not guest.evaluate('testMic.active')
+        assert not guest.inner_text('#drSpoken')
+        guest.uncheck('#drListen')
+        host.click('#drSpeak')
+        guest.click('#drInterrupt')
         guest.wait_for_selector('#drVoiceAsk[aria-pressed=true]')
         guest.click('#drRemove')
         host.wait_for_selector('#drAgent', state='hidden')
         assert guest.is_hidden('#drDictate') and not guest.input_value('#drQuestion')
-        assert len(transcriptions) == 2
+        assert len(transcriptions) == 3
+        assert not host.is_checked('#drAutoDraft') and not guest.is_checked('#drListen')
         guest.click('#drEnd')
         host.wait_for_selector('#drRoom', state='hidden')
         assert not errors, errors

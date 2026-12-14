@@ -36,6 +36,10 @@
         <button id="drInvite" class="dr-primary" hidden></button>
         <button id="drRemove" hidden>Remove AI</button>
       </div>
+      <div id="drOptions" hidden>
+        <label id="drAutoOption" hidden class="dr-option"><input type="checkbox" id="drAutoDraft" autocomplete="off">Draft guest replies privately on arrival</label>
+        <label class="dr-option" id="drListenOption" hidden><input id="drListen" type="checkbox" autocomplete="off"><span id="drListenHint"></span></label>
+      </div>
     </div>
     <div class="dr-panel">
       <h2 id="drPanelTitle">In this call</h2>
@@ -53,6 +57,8 @@
           <small id="drSpeaker"></small>
           <p id="drSpoken"></p>
         </div>
+        <button id="drInterrupt" type="button" hidden>Interrupt &amp; ask</button>
+        <span id="drListening" class="dr-note" role="status"></span>
         <form id="drAskForm">
           <label for="drQuestion" id="drAskLabel">Question</label>
           <div class="dr-row"><textarea id="drQuestion" rows="1" maxlength="1600" placeholder="Ask a question" required autocomplete="off"></textarea><button id="drAsk" type="submit">Ask</button></div>

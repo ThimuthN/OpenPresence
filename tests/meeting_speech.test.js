@@ -37,3 +37,15 @@ test('an engine failure or uncertain request is never retried', async t => {
   await assert.rejects(request(), /connection lost/);
   assert.equal(fetch.mock.callCount(), 2);
 });
+
+test('Studio only splits balanced replies at phrase boundaries', async () => {
+  const {studioPhrases} = await import('../web/meeting-speech.js');
+  const full = "We're launching again on June 18, and Priya is doing the demo.";
+  assert.deepEqual(studioPhrases(full), ["We're launching again on June 18,", "and Priya is doing the demo."]);
+  for (const text of [
+    'Short. Reply.',
+    'The coordinator for this event is Dr. Kelly from accounting.',
+    'The cost is 43.50 per seat, paid directly at reception.',
+    'The meeting is on Monday, but we will need to verify the time with the whole team first.'
+  ]) assert.deepEqual(studioPhrases(text), [text]);
+});

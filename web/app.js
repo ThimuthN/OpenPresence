@@ -712,7 +712,17 @@ function refreshAdmission(){
   if(session?.transcription_installed && !meetingMic && $('meetingDictate').hidden){
     $('meetingDictate').hidden=false;
     import('./meeting-mic.js').then(({createMeetingMic})=>{
+      $('meetingVoiceAsk').hidden=$('meetingVoiceHint').hidden=false;
       meetingMic=createMeetingMic({button:$('meetingDictate'),field:$('meetingQuestion'),
+        directButton:$('meetingVoiceAsk'),
+        onVoiceQuestion:()=>{
+          if(!canDictate())return;
+          if($('meetingReply').value.trim()){
+            $('meetingDictation').textContent='Question captured. Review your existing reply before drafting again.';
+            return;
+          }
+          $('partnerDraft').click();
+        },
         status:$('meetingDictation'),headers,constraints:microphoneConstraints,allowed:canDictate});
     }).catch(()=>{$('meetingDictate').hidden=true;});
   }
@@ -1129,8 +1139,13 @@ $('partnerDraft').onclick=()=>meetingAction(async current=>{
   const question=$('meetingQuestion').value.trim();
   if(!question || !$('meetingConsent').checked || meetingState!=='connected')throw Error('Confirm consent, join the meeting and enter a question.');
   const settings=partnerSettings();
-  const answer=await privatePartnerDraft({...settings,question,context:$('partnerFacts').value,include_transcript:true});
+  const before=$('meetingReply').value, context=$('partnerFacts').value;
+  const answer=await privatePartnerDraft({...settings,question,context,include_transcript:true});
   if(!current()||activeAgent!==settings.agent_id||!$('meetingConsent').checked||meetingState!=='connected')return;
+  if($('meetingReply').value!==before || $('meetingQuestion').value.trim()!==question || $('partnerFacts').value!==context){
+    $('meetingSources').textContent='Kept your changes. Draft again when ready.';
+    return;
+  }
   $('meetingReply').value=answer;
   $('meetingSources').textContent='Private draft from this call and the context you supplied. Review before sharing.';
 });

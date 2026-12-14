@@ -99,3 +99,6 @@
 #meetings .call-outfit select{margin:0;min-width:141px;width:auto;border-radius:22px;padding:10px 16px;font-size:14px}
 #meetings .direct-entry .actions{align-items:center}
 #meetings .direct-entry p{max-width:44ch}
+.dr label.dr-option{display:flex;align-items:flex-start;gap:9px;margin:3px 0;line-height:1.35;cursor:pointer}
+.dr label.dr-option input{flex:none;width:18px;height:18px;margin:1px 0;accent-color:var(--ink)}
+.dr #drListening:empty{display:none}

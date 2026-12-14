@@ -2,6 +2,10 @@
 
 ## Opt-in resident model
 
+**Direct voice follow-up.** In an installed call, enable automatic private guest drafts on the organizer and headphone interruption on the person asking. Test a two-part question and a follow-up spoken over an approved answer. Local Windows tests used two sessions, an RTX 3060 Ti, resident 4B, Studio Heart, prerecorded input and real WebRTC. The retained start of “And who's doing the demo?” reached local transcription and the next draft named Priya. Keep the 750 ms endpoint. A 520 ms experiment lost the second part of the launch question. Voice interruption uses level detection, so noise can trigger it. Do not claim echo cancellation or full duplex.
+
+**Provider checks.** Joinly health failed locally, Docker had no Linux engine pipe, and starting the installed Ubuntu distribution reported HCS_E_HYPERV_NOT_INSTALLED. No trusted alternative meeting host was configured. The private presenter and simulated admission tests exercise local controls only. A calendar link alone does not provide admission or audio. Retest with a functioning engine and consenting test hosts. Do not start an external service automatically.
+
 See [build and usage](docs/RESIDENT_MODEL.md) and [timings](BENCHMARKS.md). The private Windows launcher uses GPU text and Studio speech. The ordinary executable still works without the helper. Long prompts keep the existing runner. A new pinned llama.cpp build requires a matching header review, rebuild and fresh hardware test. The generic CI installer does not bundle this experimental worker or weights.
 
 For regression, test one dictated and two typed guest questions with different context in the same room. Check that drafts are visible only to the host and that the guest receives the approved text and voice. Then test removal and a fresh room. Cold launches, speech recognition, interruption and time to received audio still need separate measurements.
