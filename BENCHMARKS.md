@@ -1,5 +1,11 @@
 # Benchmarks and measurement protocol
 
+## Remembered constraints in a direct call
+
+A packaged Windows preview saved three fictional notes and reopened the profile in a new process. Private chat recalled the Friday deep-work preference. After the guest consented, the organizer selected that preference and a design review note, leaving a hiking note out. A synthetic voice asked about Friday, alternatives and approval via the guest's voice control. The guest received the spoken rejection of Friday, Thursday at two and Priya's approval requirement. Both Chrome contexts ran on one PC. This tests the OpenPresence direct room, not external providers or a physical mic.
+
+In this single successful take, guest audio ended at 5.600 s and the first reply audio arrived at 14.789 s relative to capture start. That **9.19 s gap** includes 2.02 s of scripted organizer review. The edited film shortens waits. Earlier attempts included a misheard name and an incorrect availability inference. Review the draft before speaking. This is not a reliability or latency guarantee.
+
 ## Private conversation with headphone interruption enabled
 
 A packaged Windows preview used resident Qwen3 4B on an RTX 3060 Ti. Chrome received local synthetic English input in place of a hardware microphone. The first question supplied Maya as demo lead and Priya for questions, then asked who was doing the demo. The second asked "And what about the questions?" The user then said "Please stop listening." Both voices answered Maya and Priya in order and the session ended without a third chat request.

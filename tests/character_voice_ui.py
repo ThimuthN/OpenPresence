@@ -128,7 +128,7 @@ def check_design(page, address, auth, session, speech, prompts):
     page.fill('#prompt','Ready for a new question?')
     page.click('#send')
     page.wait_for_selector('#send:enabled')
-    assert len(speech)==count+1 and speech[-1]['text']=='Meow! I can help.'
+    assert len(speech)==count+1 and speech[-1]['text']=='I can help.'
     assert speech[-1]['voice_provider']=='qwen' and speech[-1]['voice_design']==direction
     assert direction not in json.dumps(prompts)
     assert direction not in page.evaluate("localStorage.getItem('op.config')")
@@ -188,7 +188,8 @@ def exercise(browser, address, key, temp, live):
     page.wait_for_selector('#openAvatarChooser:enabled')
     page.click('#voiceSetup')
     page.wait_for_selector('#voiceChooser[open] #stage')
-    assert page.input_value('#characterHello') == 'Meow!'
+    assert page.input_value('#characterHello') == ''
+    page.fill('#characterHello','Meow!')
     page.click('[data-tone=playful]')
     page.select_option('#characterEngine','studio')
     page.select_option('#secondVoice','af_bella')

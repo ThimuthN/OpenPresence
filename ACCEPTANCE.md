@@ -2,6 +2,9 @@
 
 ## Follow-up on main
 
+- [x] Test opt-in saved facts, authenticated access, profile isolation, edit, forget, encrypted restore, erasure and exclusion from non-bundled chat. Test the private memory picker in a local direct call and recall after restarting the application.
+- [ ] Evaluate corrections, conflicting or stale facts, indirect references, other languages, retention expectations and unsolicited disclosure before considering broader memory automation.
+
 - [x] Reproduce and test microphone reuse after a normal headphone reply. Verify no extra request on silence, track cleanup on Escape, bounded recognition on longer questions and authenticated Kitten preparation.
 - [ ] Check short overlapping words right at the end of playback with real headphones and a physical microphone. Verify first syllables, false triggers, noise and playback bleed.
 

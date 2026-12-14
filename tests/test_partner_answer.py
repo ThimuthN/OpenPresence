@@ -144,3 +144,18 @@ def test_invalid_draft_never_returns_partial_text(api, monkeypatch, output):
 
     monkeypatch.setattr(appmod, 'stream_answer', invalid)
     assert api.ask().status_code == 503
+
+
+def test_draft_rejects_blocked_slot_and_invented_alternative(api, monkeypatch):
+    context = 'No meetings on Fridays. Options are Thursday at two or Friday at ten.'
+    answer = ''
+
+    async def generate(*args):
+        yield answer
+
+    monkeypatch.setattr(appmod, 'stream_answer', generate)
+    for answer in ('We can do the review on Friday at 10.', 'Meet on Wednesday.', 'Friday works.'):
+        assert api.ask(context=context).status_code == 409
+    answer = 'The review cannot be on Friday. Thursday at two is the other option.'
+    assert api.ask(context=context).json()['text'] == answer
+    assert api.ask(context='No meetings on Thursday.').status_code == 409

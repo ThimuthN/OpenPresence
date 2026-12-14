@@ -253,7 +253,7 @@ export function setupCharacterVoice({headers,current,preview,stop,commit,restore
     pace.value=selected.rate;
     persona.value=custom?.personality||'';
     // A suggestion becomes a real greeting only on Save.
-    hello.value=custom?.greeting??(key==='ink'?'Meow!':'');
+    hello.value=custom?.greeting??'';
     if(custom?.voice&&(engine.value!==selected.voice_provider||
       (engine.value!=='system'&&voices.value!==selected.voice)||
       (selected.mix_voice&&second.value!==selected.mix_voice))){

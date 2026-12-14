@@ -29,6 +29,8 @@ def db():
         conn.execute('PRAGMA foreign_keys=ON')
         conn.execute('PRAGMA secure_delete=ON')
         conn.executescript('''CREATE TABLE IF NOT EXISTS agents(id TEXT PRIMARY KEY,name TEXT NOT NULL,personality TEXT NOT NULL,avatar TEXT NOT NULL,accent TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS memories(id TEXT PRIMARY KEY,agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,text TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS memories_owner ON memories(agent_id);
         CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY,agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
             title TEXT NOT NULL,due INTEGER,done INTEGER NOT NULL,revision INTEGER NOT NULL DEFAULT 1);
         CREATE INDEX IF NOT EXISTS tasks_owner ON tasks(agent_id);
@@ -238,6 +240,7 @@ def set_privacy_policy(agent_id, days):
 def erase_agent_data(agent_id):
     with db() as c:
         check_agent(c,agent_id)
+        c.execute('DELETE FROM memories WHERE agent_id=?',(agent_id,))
         c.execute('DELETE FROM tasks WHERE agent_id=?',(agent_id,))
         c.execute('DELETE FROM documents WHERE agent_id=?',(agent_id,))
         c.execute('DELETE FROM conversations WHERE agent_id=?',(agent_id,))

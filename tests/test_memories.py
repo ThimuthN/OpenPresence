@@ -1,0 +1,57 @@
+import importlib
+from fastapi.testclient import TestClient
+import pytest
+
+from openpresence import backup, library, memories
+
+server = importlib.import_module('openpresence.app')
+PATH = '/api/agents/default/memories'
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv('OPENPRESENCE_DB', str(tmp_path/'personal.db'))
+    with TestClient(server.app) as c:
+        assert c.get(PATH).status_code == 403
+        c.headers.update({'x-op-token': server.TOKEN})
+        yield c
+
+
+def test_private_facts_survive_backup_and_obey_scope(client):
+    fact = {'text':'Friday mornings are for writing.'}
+    row = client.post(PATH,json=fact).json()
+    assert client.post(PATH,json=fact).json() == row
+    assert client.get(PATH).json() == [row]
+    for bad in ('  ', 'x'*501, 'bad\x00data'):
+        assert client.post(PATH,json={'text':bad}).status_code == 422
+    key = row['id']
+    assert client.delete('/api/agents/other/memories/'+key).status_code == 404
+    assert client.put(PATH+'/'+key,json={'text':'Free on Thursday.'}).is_success
+    pwd = 'temporary fixture password'
+    blob = backup.export_agent('default',pwd)
+    assert b'Free on Thursday' not in blob
+    restored = backup.restore_agent(blob,pwd)['id']
+    assert memories.recall(restored,'Thursday') == ['Free on Thursday.']
+    assert client.delete(PATH+'/'+key).is_success
+    assert client.get(PATH).json() == []
+    library.erase_agent_data(restored)
+    assert not memories.read(restored)
+
+
+def test_only_opted_in_bundled_chats_receive_memory(client,monkeypatch):
+    seen = []
+
+    async def respond(provider,endpoint,model,messages,key):
+        seen.append(messages[0]['content'])
+        yield 'ok'
+
+    monkeypatch.setattr(server,'stream_answer',respond)
+    for i in range(9):
+        assert client.post(PATH,json={'text':'Friday writing' if i==0 else 'Note '+str(i)}).is_success
+    for provider, recall in [('bundled',False),('ollama',True),('bundled',True)]:
+        result=client.post('/api/chat',json={'provider':provider,'recall':recall,
+            'messages':[{'role':'user','content':'When is writing time?'}]})
+        assert result.is_success,result.text
+        assert 'Friday writing' not in result.text
+    assert all('Friday writing' not in s for s in seen[:2])
+    assert 'Friday writing' in seen[2] and 'Note 1' not in seen[2]

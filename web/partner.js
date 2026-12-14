@@ -47,7 +47,7 @@ export async function openRoom(options,checkReady,mic) {
     const createMic = mic ? config => createMeetingMic({...config,...mic}) : null;
     if (options) {
       const {name,frame,tasks,draft,headers,voice} = options;
-      startDirectRoom(dialog, DirectPeer, {name,tasks,draft,
+      startDirectRoom(dialog, DirectPeer, {name,tasks,draft,memories:options.memories,
         createMic,
         createAvatar:()=>callAvatar(frame),
         prepare:args=>prepare({...args,voice,headers}),

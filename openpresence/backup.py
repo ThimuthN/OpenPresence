@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
-from . import library, daily
+from . import library, daily, memories as personal_memory
 from .preferences import Avatar, VoicePreferences
 from .characters import Character, CharacterSettings
 
@@ -56,6 +56,7 @@ class SavedChat(StrictModel):
 
 
 class Backup(StrictModel):
+    memories: list[personal_memory.Fact] = Field(default_factory=list, max_length=personal_memory.LIMIT)
     version: Literal[1]
     tasks: list[daily.Task] = Field(default_factory=list, max_length=daily.MAX_TASKS)
     profile: Profile
@@ -105,7 +106,8 @@ def export_agent(agent_id,password):
             chat={'messages':json.loads(row['messages']),'updated':row['updated']} if row else None
             policy=c.execute('SELECT chat_retention_days FROM privacy WHERE agent_id=?',(agent_id,)).fetchone()
             tasks=[{k:r[k] for k in ('title','due','done')} for r in daily.rows(c,agent_id)]
-            data={'version':1,'tasks':tasks,'profile':p,'documents':docs,'conversation':chat,'chat_retention_days':policy[0] if policy else 0}
+            facts = [{'text':r['text']} for r in reversed(personal_memory.rows(c,agent_id))]
+            data={'version':1,'memories':facts,'tasks':tasks,'profile':p,'documents':docs,'conversation':chat,'chat_retention_days':policy[0] if policy else 0}
         raw=json.dumps(data,ensure_ascii=False,separators=(',',':')).encode('utf-8')
         if len(raw)>MAX_BYTES-HEADER_BYTES-16:raise ValueError('Agent library is too large for one backup.')
         salt,nonce=os.urandom(16),os.urandom(12)
@@ -137,6 +139,8 @@ def restore_agent(blob,password):
             if p.voice_settings is not None:library.write_voice_preferences(c,aid,p.voice_settings.model_dump())
             c.execute('INSERT INTO privacy VALUES(?,?)',(aid,data.chat_retention_days))
             c.executemany('INSERT INTO documents(id,agent_id,title,body,created) VALUES(?,?,?,?,?)',[(uuid.uuid4().hex,aid,d.title,d.body,d.created) for d in data.documents])
+            c.executemany('INSERT INTO memories(id,agent_id,text) VALUES(?,?,?)',
+                          [(uuid.uuid4().hex,aid,fact.text) for fact in data.memories])
             for task in data.tasks:
                 daily.insert_task(c,aid,task)
             if data.conversation:

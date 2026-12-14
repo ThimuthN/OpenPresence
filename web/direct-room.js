@@ -220,6 +220,7 @@ export function startDirectRoom(dialog, Peer, partner = null, createMic = partne
     for (const key of ['Asked','Asker','Spoken','Speaker','AIName']) el(key).textContent = '';
     el('Notes').open = false;
     el('Tasks').options.length = 1;
+    el('Tasks').querySelector('optgroup')?.remove();
     show('Exchange',false);
     say(message);
     controls();
@@ -399,6 +400,13 @@ export function startDirectRoom(dialog, Peer, partner = null, createMic = partne
       if (inviteID !== id || closed) return;
       joined();
       if (!send({type:'joined',id})) return;
+      partner.memories?.().then(items => {
+        if (inviteID !== id || closed || !items.length) return;
+        const group = document.createElement('optgroup');
+        group.label = 'Personal memories';
+        for (const item of items) group.append(new Option(item.text,item.text));
+        el('Tasks').append(group);
+      }).catch(() => {});
       partner.tasks().then(items => {
         if (inviteID === id) for (const item of items) el('Tasks').add(new Option(item,item));
       }).catch(() => {});

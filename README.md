@@ -80,6 +80,16 @@ Python 3.11+ and eSpeak/eSpeak NG for OS voice. Run `./start.sh` or install `req
 
 ## Personal agents
 
+### What your companion remembers
+
+Say or type **Remember that I keep Fridays for deep work**. Review the proposed text and press **Remember**. Voice mode stops for this review. Open **Memory → Personal memories** to add, edit or forget a fact. A profile can keep 200 entries of up to 500 characters each. Switch looks on the same companion to keep its memories. Switch profiles to keep them separate.
+
+Private chat with the included model recalls up to five saved facts within a 1,000-byte budget. Matching words take priority, then recent entries. Documents remain separate under Library. A saved chat stores its own copy of the conversation. No automatic recording or permanent transcript is required.
+
+During an OpenPresence direct call, the organizer can open **Private context**, choose one memory at a time and press **Add**. Check the notes and review each draft before speaking. The guest receives only the approved reply. Check names, times and availability yourself. The English no-meetings check catches some conflicts and can also reject a valid draft.
+
+Memory is local and unencrypted at rest. It is included in password-encrypted backups and erased by the profile data wipe. Forgetting a fact does not edit existing chats, notes already copied into a call, previously exported backups or words others have heard. Chat retention settings do not expire personal memories.
+
 Create, edit or switch a profile in Character Studio and save its identity. Preview the live character, expressions and voice without changing the actual conversation state. Knowledge accepts pasted notes, text/Markdown and optional PDF/DOCX extraction. Extracted text is previewed before save. Limits: 5 MB files, 100 PDF pages, 200,000 extracted characters. Scanned PDFs are not OCRed. Keyword retrieval is the default. Optional semantic retrieval uses the fixed local Ollama endpoint and `nomic-embed-text` (setup option 8 or `ollama pull nomic-embed-text`). It retrieves up to 128 passages with a bounded deadline and caches document embeddings locally by agent, passage content and verified model digest. Missing or changed passages are embedded as needed; query embeddings are not saved. If the digest cannot be verified, retrieval uses transient embeddings only. Larger libraries may need keyword search. Inspect or clear cached vectors in Knowledge → Semantic search index. Real model quality and speed are not benchmarked. Enable agent knowledge explicitly and review returned excerpts. External disclosure needs separate approval.
 
 Use the conversation menu to explicitly save, restore or delete one chat snapshot per agent. Snapshots and documents are not encrypted at rest; keys are not saved, and meeting transcripts are not automatically persisted. Deletion is not forensic erasure. Database: `%LOCALAPPDATA%/OpenPresence/library.sqlite3` (Windows) or `~/.local/share/OpenPresence/library.sqlite3` (Linux). Set `OPENPRESENCE_DB` to override. Voice provider, voice, speaking speed and speak-replies preference can be explicitly saved per agent in AI Engine. Model, inference destination and credentials remain app-wide/session-scoped.

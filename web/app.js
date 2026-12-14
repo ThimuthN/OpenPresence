@@ -218,9 +218,17 @@ function interruptAndListen(monitor=null){
   setState('idle');
   void recordVoice(true,monitor);
 }
-async function submit(text){if(benchmarkBusy||modelPullController){error('Wait for the local model test or download to finish.');return}if(state!=='idle'||profileBusy||memoryBusy||privacyBusy||!text.trim())return;if(!token){error('Service not ready. Reload the page.');return}if(Array.from(text).length>12000){error('Enter a message of up to 12,000 characters.');return}const destination=$('endpoint').value.trim()+'|'+$('provider').value;if(lastDestination!==null&&lastDestination!==destination&&history.length){if(!confirm('Inference destination changed. Clear conversation before continuing to prevent sending previous messages to the new provider?'))return;history=[];resetContextNotice();restoredHistory=false;$('messages').replaceChildren();}lastDestination=destination;if(restoredHistory&&history.length){let external;try{external=!['localhost','127.0.0.1','[::1]'].includes(new URL($('endpoint').value).hostname)}catch{error('Enter a valid inference endpoint.');return}if(external&&!confirm('Send this restored private conversation to the selected external model?'))return;}const useKnowledge=$('useKnowledge').checked;let allowExternal=false;if(useKnowledge){try{allowExternal=!['localhost','127.0.0.1','[::1]'].includes(new URL($('endpoint').value).hostname)}catch{error('Enter a valid inference endpoint.');return}if(allowExternal&&!confirm('Send relevant private knowledge excerpts to this external model for this question?'))return;}restoredHistory=false;if($('speak').checked)ensureAudio();error('');const run=++epoch;controller=new AbortController();const oldHistory=history.slice();pendingHistory=oldHistory;history.push({role:'user',content:text});addMessage('user',text);$('prompt').value='';const answer=addMessage('assistant','');pendingAnswer=answer;setState('thinking');if(handsFree&&$('headphoneInterrupt').checked)void startInterruptMonitor(run);let result='';
+async function submit(text){if(benchmarkBusy||modelPullController){error('Wait for the local model test or download to finish.');return}if(state!=='idle'||profileBusy||memoryBusy||privacyBusy||!text.trim())return;if(!token){error('Service not ready. Reload the page.');return}if(Array.from(text).length>12000){error('Enter a message of up to 12,000 characters.');return}const remember=text.trim().match(/^(?:please )?remember that\s+([\s\S]{1,500})$/i);
+if(remember){
+  if(handsFree)stop();
+  openMemories(remember[1]);
+  if($('memories').open)$('prompt').value='';
+  return;
+}
+const destination=$('endpoint').value.trim()+'|'+$('provider').value;if(lastDestination!==null&&lastDestination!==destination&&history.length){if(!confirm('Inference destination changed. Clear conversation before continuing to prevent sending previous messages to the new provider?'))return;history=[];resetContextNotice();restoredHistory=false;$('messages').replaceChildren();}lastDestination=destination;if(restoredHistory&&history.length){let external;try{external=!['localhost','127.0.0.1','[::1]'].includes(new URL($('endpoint').value).hostname)}catch{error('Enter a valid inference endpoint.');return}if(external&&!confirm('Send this restored private conversation to the selected external model?'))return;}const useKnowledge=$('useKnowledge').checked;let allowExternal=false;if(useKnowledge){try{allowExternal=!['localhost','127.0.0.1','[::1]'].includes(new URL($('endpoint').value).hostname)}catch{error('Enter a valid inference endpoint.');return}if(allowExternal&&!confirm('Send relevant private knowledge excerpts to this external model for this question?'))return;}restoredHistory=false;if($('speak').checked)ensureAudio();error('');const run=++epoch;controller=new AbortController();const oldHistory=history.slice();pendingHistory=oldHistory;history.push({role:'user',content:text});addMessage('user',text);$('prompt').value='';const answer=addMessage('assistant','');pendingAnswer=answer;setState('thinking');if(handsFree&&$('headphoneInterrupt').checked)void startInterruptMonitor(run);let result='';
 const character=activeCharacter();
-const opening=!oldHistory.length ? character?.greeting?.trim() : '';
+const greeting=character?.greeting?.trim()||'';
+const opening=oldHistory.length||(handsFree&&/^meow[.!]?$/i.test(greeting))?'':greeting;
 const voiceSettings=voiceOptions();
 // Generate a short private greeting with the first sentence. Otherwise the
 // designer would need a separate inference just for "Meow!".
@@ -238,7 +246,7 @@ const queue=!$('speak').checked?null:designed?streamingSpeechQueue(
   (response,signal,buffered)=>playDesign(response,run,signal,true,buffered),current
 ):new SpeechQueue(audio=>playSpeech(audio,run,true),current,
   text=>prepareSpeech(withGreeting(text),run,voiceSettings),voiceSettings.voice_provider==='studio');
-speechQueue=queue;try{const r=await fetch('/api/chat',{method:'POST',headers:headers(),signal:controller.signal,body:JSON.stringify({provider:$('provider').value,endpoint:$('endpoint').value,model:$('model').value,name:$('name').value,personality:replyPersonality(character),key:credential(),messages:recentContext(history,true).messages,agent_id:activeAgent,use_knowledge:useKnowledge,knowledge_mode:$('knowledgeMode').value,allow_external_knowledge:allowExternal})});if(!r.ok){const d=await r.json();throw Error(typeof d.detail==='string'?d.detail:`Request failed (${r.status}).`)}let reader=r.body.getReader(),decoder=new TextDecoder(),pending='',doneEvent=false;while(true){const {value,done}=await reader.read();if(run!==epoch)return;if(done)break;pending+=decoder.decode(value,{stream:true});const lines=pending.split('\n');pending=lines.pop();for(const line of lines){if(!line.trim())continue;const e=JSON.parse(line);if(e.error)throw Error(e.error);if(e.sources)renderSources(answer,e.sources);if(e.done)doneEvent=true;if(e.delta){
+speechQueue=queue;try{const r=await fetch('/api/chat',{method:'POST',headers:headers(),signal:controller.signal,body:JSON.stringify({provider:$('provider').value,endpoint:$('endpoint').value,model:$('model').value,name:$('name').value,personality:replyPersonality(character),recall:$('provider').value==='bundled',key:credential(),messages:recentContext(history,true).messages,agent_id:activeAgent,use_knowledge:useKnowledge,knowledge_mode:$('knowledgeMode').value,allow_external_knowledge:allowExternal})});if(!r.ok){const d=await r.json();throw Error(typeof d.detail==='string'?d.detail:`Request failed (${r.status}).`)}let reader=r.body.getReader(),decoder=new TextDecoder(),pending='',doneEvent=false;while(true){const {value,done}=await reader.read();if(run!==epoch)return;if(done)break;pending+=decoder.decode(value,{stream:true});const lines=pending.split('\n');pending=lines.pop();for(const line of lines){if(!line.trim())continue;const e=JSON.parse(line);if(e.error)throw Error(e.error);if(e.sources)renderSources(answer,e.sources);if(e.done)doneEvent=true;if(e.delta){
   const chunk=(!result&&opening?opening+' ':'')+e.delta;
   result+=chunk;answer.textContent=result;queue?.push(e.delta);scroll()
 }}}if(!doneEvent||!result.trim())throw Error('Model returned an incomplete or empty answer.');daily?.attachTaskAction(answer);scroll();history.push({role:'assistant',content:result});const retained=recentContext(history);history=retained.messages;if(retained.omitted)noteContextTrim();pendingHistory=null;pendingAnswer=null;if(queue)await queue.finish();
@@ -250,7 +258,7 @@ $('composer').addEventListener('submit',e=>{e.preventDefault();submit($('prompt'
 for(const b of document.querySelectorAll('[data-prompt]'))b.addEventListener('click',()=>submit(b.dataset.prompt));
 function previewVoice(){
   const key=characterKey(config.character), custom=activeCharacter();
-  return speakPreview(helloSample(key,$('name').value||'Nova',custom?.greeting??(key==='ink'?'Meow!':''),custom?.personality));
+  return speakPreview(helloSample(key,$('name').value||'Nova',custom?.greeting??'',custom?.personality));
 }
 async function speakPreview(text,options){if(state!=='idle'||privacyBusy)return;clearExpression();$('studioFeedback').textContent='';ensureAudio();error('');const run=++epoch;controller=new AbortController();try{await say(text,run,options)}catch(e){if(run===epoch){error(e.message);if($('voiceChooser').open)$('voiceChoiceStatus').textContent=e.message;$('studioFeedback').textContent=e.message}}finally{if(run===epoch){setState('idle');controller=null}}}
 $('voicePreview').addEventListener('click',previewVoice);$('studioVoice').addEventListener('click',previewVoice);
@@ -389,7 +397,7 @@ function microphoneActive(){return handsFree||['requesting','recording','transcr
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&microphoneActive())stop()});
 window.addEventListener('pagehide',()=>{if(state!=='idle'||handsFree)stop()});
 for(const b of document.querySelectorAll('[data-page]'))b.addEventListener('click',()=>{if(microphoneActive()&&b.dataset.page!=='companion')stop()});
-document.addEventListener('keydown',e=>{if(e.defaultPrevented||e.isComposing||$('directRoom')?.open||$('presenterRoom')?.open)return;if(e.key==='Escape'&&(state!=='idle'||handsFree)){e.preventDefault();stop();return;}
+document.addEventListener('keydown',e=>{if(e.defaultPrevented||e.isComposing||$('memories')?.open||$('directRoom')?.open||$('presenterRoom')?.open)return;if(e.key==='Escape'&&(state!=='idle'||handsFree)){e.preventDefault();stop();return;}
   if(!e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.repeat)return;
   // App-local shortcuts only; no microphone or external actions on a key press.
   const key=e.key.toLowerCase();if(key==='m'){e.preventDefault();document.querySelector('[data-page=companion]').click();$('prompt').focus();}
@@ -1011,7 +1019,7 @@ $('restoreBackup').addEventListener('click',()=>privacyAction(async()=>{
   profiles.push(p);applyProfile(p);await loadDocuments();await loadPrivacy();privacyMessage('Backup restored as a new agent. Your previous agents are unchanged.');
 }));
 $('eraseAgentData').addEventListener('click',()=>privacyAction(async agent=>{
-  if(!confirm('Permanently remove this agent’s tasks, saved chat, documents and cached vectors? This does not erase exported copies.'))return;
+  if(!confirm('Permanently remove this agent’s tasks, memories, saved chat, documents and cached vectors? This does not erase exported copies.'))return;
   await libraryRequest('/'+agent+'/erase','POST',{confirm:true});daily?.switchTo(agent);$('prompt').value='';stop();history=[];resetContextNotice();restoredHistory=false;$('messages').replaceChildren();addMessage('assistant','Ready when you are.');$('documentTitle').value='';$('documentBody').value='';$('knowledgeFile').value='';await loadDocuments();$('memoryStatus').textContent='';privacyMessage('Saved data erased. The agent profile remains.');
 }));
 
@@ -1095,7 +1103,7 @@ $('saveAgentVoice').addEventListener('click',()=>profileAction(async()=>{
 for(const id of ['voiceProvider','neuralVoice','speechRate','speak'])$(id).addEventListener('change',()=>{$('agentVoiceStatus').textContent='Voice changed. Save to keep these choices for this agent.';});
 $('saveProfile').addEventListener('click',()=>profileAction(async()=>{const p=await libraryRequest('/'+activeAgent,'PUT',profileFields());profiles=profiles.map(x=>x.id===p.id?p:x);profileMessage('Profile saved.');renderProfiles()}));
 $('newProfile').addEventListener('click',()=>profileAction(async()=>{const p=await libraryRequest('','POST',{name:'New companion',personality:'Warm, thoughtful and concise.',avatar:'nova',accent:'#a9f5c2'});profiles.push(p);applyProfile(p);await loadDocuments();profileMessage('New agent created. Customize and save its identity.')}));
-$('deleteProfile').addEventListener('click',()=>profileAction(async()=>{if(activeAgent==='default'||!confirm('Delete this agent, its tasks, saved chat and all its local knowledge?'))return;await libraryRequest('/'+activeAgent,'DELETE');profiles=profiles.filter(x=>x.id!==activeAgent);applyProfile(profiles.find(x=>x.id==='default'));await loadDocuments();profileMessage('Agent deleted.')}));
+$('deleteProfile').addEventListener('click',()=>profileAction(async()=>{if(activeAgent==='default'||!confirm('Delete this agent, its tasks, memories, saved chat and all its local knowledge?'))return;await libraryRequest('/'+activeAgent,'DELETE');profiles=profiles.filter(x=>x.id!==activeAgent);applyProfile(profiles.find(x=>x.id==='default'));await loadDocuments();profileMessage('Agent deleted.')}));
 async function loadDocuments(){const agent=activeAgent;try{const docs=await libraryRequest('/'+agent+'/documents');if(agent!==activeAgent)return;const list=$('documentList');list.replaceChildren();$('documentCount').textContent=docs.length+' document'+(docs.length===1?'':'s');if(!docs.length){const empty=document.createElement('p');empty.className='hint';empty.textContent='Your library is empty. Add something you want this agent to know.';list.append(empty)}for(const d of docs){const row=document.createElement('div');row.className='document-row';const title=document.createElement('div');const strong=document.createElement('strong');strong.textContent=d.title;const small=document.createElement('small');small.textContent=d.characters.toLocaleString()+' characters';title.append(strong,small);const del=document.createElement('button');del.className='quiet';del.textContent='Remove';del.addEventListener('click',()=>documentAction(async()=>{if(agent!==activeAgent||!confirm('Remove this document?'))return;await libraryRequest('/'+agent+'/documents/'+d.id,'DELETE');await loadDocuments();knowledgeMessage('Document removed.')}));row.append(title,del);list.append(row)}await refreshSemanticIndex();await loadPrivacy()}catch(e){if(agent===activeAgent)knowledgeMessage(e.message)}}
 async function documentAction(fn){if(documentBusy||profileBusy||privacyBusy||!token)return;documentBusy=true;$('addDocument').disabled=true;try{await fn()}catch(e){knowledgeMessage(e.message)}finally{documentBusy=false;$('addDocument').disabled=false}}
 $('knowledgeFile').addEventListener('change',async()=>{const f=$('knowledgeFile').files[0];if(!f||documentBusy||profileBusy)return;const agent=activeAgent;if(!/\.(txt|md|pdf|docx)$/i.test(f.name)||f.size>5000000){knowledgeMessage('Choose a TXT, Markdown, PDF or DOCX file under 5 MB.');return}await documentAction(async()=>{knowledgeMessage('Extracting text locally…');let text,title=f.name.slice(0,180);if(/\.(txt|md)$/i.test(f.name)){text=await f.text();if(text.length>200000)throw Error('Maximum 200,000 characters.')}else{const data=new FormData();data.append('document',f);const r=await fetch('/api/documents/preview',{method:'POST',headers:{'x-op-token':token},body:data});const d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'Could not extract document.');text=d.body;title=d.title}if(activeAgent!==agent)return;$('documentTitle').value=title;$('documentBody').value=text;knowledgeMessage('Review the extracted text, then add it to this agent.');})});
@@ -1104,6 +1112,89 @@ function renderSources(answer,sources){const parent=answer.parentElement;parent.
 
 // Explicit snapshots: no implicit persistence or restore. Secrets and meeting transcripts are not included.
 let memoryBusy=false;
+function openMemories(prefill=''){
+  if(state!=='idle'||profileBusy||privacyBusy||memoryBusy||!token){
+    error('Finish the current turn before opening memories.');
+    return;
+  }
+  const dialog=$('memories'),agent=activeAgent,field=$('factText'),list=$('factList');
+  const path='/'+agent+'/memories';
+  let editing=null;
+  const current=()=>dialog.open&&agent===activeAgent&&dialog.onclose===close;
+  function close(){
+    field.value='';
+    list.replaceChildren();
+    dialog.onclose=$('memoryDone').onclick=null;
+    $('factForm').onsubmit=$('factCancel').onclick=null;
+  }
+  function reset(){
+    editing=null;
+    field.value='';
+    $('factCancel').hidden=true;
+    $('factSave').textContent='Remember';
+  }
+  async function refresh(action,notice=''){
+    if(memoryBusy||!current())return;
+    memoryBusy=true;
+    $('factStatus').textContent=action?'Savingâ€¦':'Loadingâ€¦';
+    $('factSave').disabled=$('factCancel').disabled=field.disabled=true;
+    list.inert=true;
+    try{
+      if(action)await action();
+      if(!current())return;
+      if(action)reset();
+      const facts=await libraryRequest(path);
+      if(!current())return;
+      list.replaceChildren();
+      for(const fact of facts){
+        const row=document.createElement('li'),text=document.createElement('span');
+        text.textContent=fact.text;
+        row.append(text);
+        for(const label of ['Edit','Forget']){
+          const button=document.createElement('button');
+          button.className='quiet';
+          button.textContent=label;
+          button.onclick=()=>{
+            if(label==='Edit'){
+              editing=fact.id;
+              field.value=fact.text;
+              $('factCancel').hidden=false;
+              $('factSave').textContent='Save changes';
+              field.focus();
+            }else if(confirm('Forget this memory? Existing chats, call notes and backups keep their copies.')){
+              void refresh(()=>libraryRequest(path+'/'+fact.id,'DELETE'),'Forgotten.');
+            }
+          };
+          row.append(button);
+        }
+        list.append(row);
+      }
+      $('factStatus').textContent=notice||(facts.length?'Saved on this device':'No saved memories yet.');
+    }catch(e){if(current())$('factStatus').textContent=e.message;}
+    finally{
+      memoryBusy=false;
+      $('factSave').disabled=$('factCancel').disabled=field.disabled=list.inert=false;
+      if(current()&&field.value)field.focus();
+    }
+  }
+  document.querySelector('.memory-menu').open=false;
+  $('memoryScope').textContent=$('name').value+' can recall these in private chats with the included model. You choose what to add to direct calls. Saved unencrypted on this device until forgotten. Included in encrypted backups.';
+  reset();
+  field.value=prefill;
+  dialog.onclose=close;
+  $('memoryDone').onclick=()=>dialog.close();
+  $('factCancel').onclick=reset;
+  $('factForm').onsubmit=e=>{
+    e.preventDefault();
+    const text=field.value.trim();
+    if(!text){field.focus();return;}
+    void refresh(()=>libraryRequest(path+(editing?'/'+editing:''),editing?'PUT':'POST',{text}),'Remembered.');
+  };
+  dialog.showModal();
+  void refresh();
+}
+$('openMemories').onclick=()=>openMemories();
+
 async function memoryAction(fn){if(memoryBusy||profileBusy||privacyBusy||state!=='idle'||!token)return;memoryBusy=true;for(const id of ['saveChat','restoreChat','deleteChat'])$(id).disabled=true;try{await fn()}catch(e){$('memoryStatus').textContent=e.message}finally{memoryBusy=false;for(const id of ['saveChat','restoreChat','deleteChat'])$(id).disabled=false}}
 $('saveChat').addEventListener('click',()=>memoryAction(async()=>{if(!history.length)throw Error('Send a message and finish its reply before saving.');if(!confirm(($('contextNotice').hidden?'Save this chat':'Save the retained recent turns (not the full visible conversation)')+' locally, replacing any previous saved chat for this agent? It is not encrypted.'))return;await libraryRequest('/'+activeAgent+'/conversation','PUT',{messages:history});$('memoryStatus').textContent='Chat saved on this computer.'}));
 $('restoreChat').addEventListener('click',()=>memoryAction(async()=>{if(history.length&&!confirm('Replace the current conversation with the saved chat?'))return;const data=await libraryRequest('/'+activeAgent+'/conversation');if(!data.messages.length)throw Error('No chat has been saved for this agent.');history=data.messages;resetContextNotice();lastDestination=null;restoredHistory=true;$('messages').replaceChildren();for(const m of history)addMessage(m.role,m.content);$('memoryStatus').textContent='Saved chat restored.'}));
@@ -1214,6 +1305,7 @@ function callProfile(profile,settings){
   return {
     name:profile.name, headers, voice:voiceOptions(),
     frame:{accent:$('accent').value,name:profile.name,character:dressCharacter(config.character,$('callOutfit').value),reduced:$('reduceMotion').checked||matchMedia('(prefers-reduced-motion: reduce)').matches},
+    memories:()=>libraryRequest('/'+settings.agent_id+'/memories'),
     tasks:async()=> (await libraryRequest('/'+settings.agent_id+'/tasks')).filter(item=>!item.done).map(item=>item.title),
     draft:(question,context,signal)=>privatePartnerDraft({...settings,question,context,include_transcript:false},signal)
   };

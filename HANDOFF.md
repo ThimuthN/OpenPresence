@@ -2,6 +2,10 @@
 
 ## Private voice follow-ups
 
+Personal memory is explicit and agent-scoped. The English command "Remember that ..." opens a review form and does not save on recognition alone. Test after closing the process with an isolated database. Only bundled private chat requests recall saved facts. Meeting drafting still receives only context explicitly selected by the host and the submitted question. Test the memory picker on both sides and check withdrawal of consent. Empty greetings are now the default. An existing exact "Meow!" greeting is suppressed during hands-free conversation and can be removed from the saved look for typed chat.
+
+A scheduling test exposed a substantive model error. The baseline proposed a Friday review despite a no-meetings rule. The updated meeting prompt identifies explicit English weekday exclusions and a narrow response check rejects some conflicts and invented weekdays. A real local-model test without a valid alternative still generated a new weekday. The guard withheld that case. This is not calendar integration or a general reasoning guarantee.
+
 Headphones mode now passes an open microphone from the end of playback into the next private question. Quiet handoffs use the live track. Speech already crossing the playback boundary uses the delayed track. A handoff alone does not qualify as speech. Escape must stop both tracks. Default mode still releases the microphone during playback.
 
 Voice mode starts loading Kitten Nano when selected. Preparation authenticates like synthesis, uses only the installed engine and dictionary, produces no audio and skips a busy engine. Do not switch the selected voice on failure. Pause recognition keeps the 750 ms endpoint. It reserves the third attempt for a longer pause on short turns. Speech continuing past six seconds permits one extra local attempt. A resumed question still invalidates earlier transcripts. The tradeoff is an additional transcription on some long questions.
