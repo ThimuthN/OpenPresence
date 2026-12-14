@@ -8,6 +8,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -17,6 +18,9 @@ import unicodedata
 import wave
 
 
+DML_FILE = 'studio-directml.onnx'
+DML_ASSET = (92361047, '88ace63406462078b92d2d97355898b27c0631c2215e960a4d9921141d4e03c2')
+_log = logging.getLogger(__name__)
 SAMPLE_RATE = 24000
 MAX_SAMPLES = 180 * SAMPLE_RATE
 _lock = threading.Lock()
@@ -84,7 +88,7 @@ def available():
 
 
 def _read(root, name):
-    size, digest = ASSETS[name]
+    size, digest = DML_ASSET if name == DML_FILE else ASSETS[name]
     path = root / name
     if path.is_symlink() or not path.is_file():
         raise RuntimeError('Studio voice asset unavailable.')
@@ -95,6 +99,31 @@ def _read(root, name):
     return data
 
 
+class _StudioSession:
+    # Both prepare and synthesis are serialized by _lock. DirectML requires this.
+    def __init__(self, accelerated, load_cpu):
+        self.accelerated = accelerated is not None
+        self._load_cpu = load_cpu
+        self._model = accelerated if self.accelerated else load_cpu()
+
+    def run(self, outputs, inputs):
+        if self.accelerated:
+            try:
+                import numpy as np
+                result = self._model.run(outputs, inputs)
+                if result[0].size and np.isfinite(result[0]).all():
+                    return result
+            except Exception:
+                # Native providers expose multiple driver-specific error types.
+                pass
+            _log.warning('Studio GPU synthesis failed. Retrying on CPU.')
+            self.accelerated = False
+            self._model = None
+        if self._model is None:
+            self._model = self._load_cpu()
+        return self._model.run(outputs, inputs)
+
+
 @lru_cache(maxsize=1)
 def _engine(root):
     import onnxruntime as ort
@@ -103,9 +132,27 @@ def _engine(root):
     settings.intra_op_num_threads = 6 if (os.cpu_count() or 1) >= 12 else min(4, os.cpu_count() or 1)
     settings.inter_op_num_threads = 1
     settings.add_session_config_entry('session.intra_op.allow_spinning', '0')
-    model = ort.InferenceSession(_read(root, 'model_quantized.onnx'), sess_options=settings,
-                                 providers=['CPUExecutionProvider'])
-    return model, json.loads(_read(root, 'tokenizer.json'))['model']['vocab']
+    def cpu():
+        return ort.InferenceSession(_read(root, 'model_quantized.onnx'), sess_options=settings,
+                                    providers=['CPUExecutionProvider'])
+
+    accelerated = None
+    if ((root / DML_FILE).is_file() and os.getenv('OPENPRESENCE_STUDIO_GPU') != '0'
+            and 'DmlExecutionProvider' in ort.get_available_providers()):
+        try:
+            options = ort.SessionOptions()
+            options.enable_mem_pattern = False
+            options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+            options.intra_op_num_threads = settings.intra_op_num_threads
+            options.inter_op_num_threads = 1
+            options.add_session_config_entry('session.intra_op.allow_spinning', '0')
+            candidate = ort.InferenceSession(_read(root, DML_FILE), sess_options=options,
+                                             providers=['DmlExecutionProvider','CPUExecutionProvider'])
+            if 'DmlExecutionProvider' in candidate.get_providers():
+                accelerated = candidate
+        except Exception:
+            _log.warning('Studio GPU initialization failed. Using CPU.')
+    return _StudioSession(accelerated, cpu), json.loads(_read(root, 'tokenizer.json'))['model']['vocab']
 
 
 @lru_cache(maxsize=2)
@@ -287,8 +334,11 @@ def warmup():
         return False
     with _lock:
         root = _root()
-        _engine(root)
+        model, _ = _engine(root)
         _lexicon(root, 'us')
+    # Compile device kernels with public text, without audio output or mic access.
+    if model.accelerated and (root / 'af_heart.bin').is_file():
+        synthesize('Ready.', voice='af_heart')
     return True
 
 

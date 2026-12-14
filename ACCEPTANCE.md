@@ -2,6 +2,9 @@
 
 ## Voice continuity and model loading
 
+- [x] Internal Windows Studio preview on an RTX 3060 Ti with the pinned converted graph. Exercise all 16 voices, test CPU retry on a simulated driver failure and record two questions through a simulated mic with the 4B model loaded.
+- [ ] Verify the optional accelerator across different GPUs, constrained VRAM, device loss, repeated cold starts, physical interruption, voice quality and redistribution rights before general availability.
+
 - [x] Reproduce inter-sentence gaps on a packaged GPU build. Check local CPU synthesis, adaptive buffering, private voice follow-ups and consented direct-room playback with a simulated mic. Measure model verification separately from first response.
 - [ ] Subsecond private conversation, repeated fresh-install performance on slow USB drives, interruptions on physical hardware and external provider calls remain open.
 

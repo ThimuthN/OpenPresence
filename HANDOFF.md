@@ -1,5 +1,11 @@
 # OpenPresence 0.32.0 developer handoff
 
+## Optional Studio acceleration on Windows
+
+This is an internal preview. Keep the standard CPU build for users without validated graphics support. In a separate build environment use `onnx==1.20.1` with the verified Studio data and run `python scripts/stage_studio_directml.py path/to/studio_voice`. Only the pinned input and output digests are accepted. Preserve the original file for CPU recovery. Include the derivative, its change notice and all provider libraries and notices in the preview. The tested runtime was `onnxruntime-directml==1.24.4` on Windows x64. Install only one ONNX Runtime distribution per environment. The graph builder is not a runtime dependency.
+
+The conversion follows the [ONNX transposed convolution shape equation](https://onnx.ai/onnx/operators/onnx__ConvTranspose.html). For three grouped layers it removes one unit of end cropping and one of output padding together. The original graph caused a DirectML invalid parameter error. [DirectML session requirements](https://onnxruntime.ai/docs/execution-providers/DirectML-ExecutionProvider.html) include sequential execution and disabled memory patterns. Synthesis stays under the existing single lock. The optional warmup uses public text and discards its audio. Set `OPENPRESENCE_STUDIO_GPU=0` to test the CPU route. The live integration flags are `OPENPRESENCE_REQUIRE_DIRECTML=1` and `OPENPRESENCE_REQUIRE_STUDIO_VOICE=1` with `OPENPRESENCE_STUDIO_DIR` pointing to the staged directory. Run `python -m pytest tests/test_studio_acceleration.py tests/test_local_voice.py`.
+
 ## Getting started and longer conversations
 
 For an internal Windows package with the optional verified worker, Studio, recognition and included model installed, a shortcut can target `OpenPresence.exe --conversation`. This selects the GPU worker, unchanged-weight receipts and a silent recognition warmup. Explicit environment overrides win. It does not download components, turn on the microphone or install GPU drivers. Rebuild the native worker together with the Python client. Older workers retain the 3,584-byte cutoff. The v2 worker tokenizes up to 16,384 bytes before deciding whether there is room for the full 384-token response.

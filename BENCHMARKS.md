@@ -1,5 +1,18 @@
 # Benchmarks and measurement protocol
 
+## Studio on the RTX 3060 Ti
+
+Two runs on the same PC used a simulated microphone, local speech recognition, Qwen3 4B and Studio Heart. Each asked who runs a demo, then who handles questions. The measurements use the last active input sample and the first active reply sample on separate tracks, with an absolute threshold of 480 on 16-bit audio. Both runs returned Maya followed by Priya.
+
+| Speech backend | First question | Follow-up |
+| --- | ---: | ---: |
+| CPU preview | 1.883 s | 2.383 s |
+| DirectML preview | 1.459 s | 1.562 s |
+
+A separate recording with screen capture active asked who approves a prototype and when updates are preferred. The CPU run took 3.596 s from last input sample to reply. The GPU preview took 1.873 s. Both answered Priya and Friday. These are different runs from the two-question test above.
+
+The initial provider test failed on grouped transposed convolutions. Rewriting the right padding allowed both full-precision and quantized graphs to run. Seven distinct quantized phrases took 1.650 s for the first call and 0.293–0.359 s for the next six. The equivalent full-precision run took 0.485–0.934 s per phrase. Four to twelve CPU threads had previously produced only small changes. These are short experiments, not percentile benchmarks. Graph outputs differ in level and duration. Neither numerical parity nor perceptual preference has been established. The staged GPU package reached text worker readiness in 14.10 s on its first run while other tests ran and 3.65 s on repeat.
+
 ## Longer conversations and first use
 
 On the Windows development PC with the staged 4B package on drive I, a new test profile and the conversation launch option reached HTTP health in 3.20 s and worker readiness in 12.30 s. Restarting with that profile took 1.14 s and 3.20 s respectively. Studio speech was selected without opening settings. A typed question after restart recalled both approved fictional facts. The weights shared an NTFS file with a previous preview. This was not a clean install or a controlled cold boot.
