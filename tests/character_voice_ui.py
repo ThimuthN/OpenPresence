@@ -217,10 +217,12 @@ def exercise(browser, address, key, temp, live):
     page.wait_for_selector('#voiceChooser',state='hidden')
     page.set_viewport_size({'width':1440,'height':900})
     if not live:
+        before_chat=len(speech)
         for question in ('Ready?','Still there?'):
             page.fill('#prompt',question)
             page.click('#send')
             page.wait_for_selector('#send:enabled')
+        assert [part['text'] for part in speech[before_chat:]]==['Meow! I can help.', 'I can help.']
         assert prompts[0]['personality'].startswith('Playful')
         assert prompts[1]['messages'][1]['content']=='Meow! I can help.'
         assert page.inner_text('#messages').count('Meow!')==1

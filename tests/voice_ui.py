@@ -46,7 +46,7 @@ with sync_playwright() as p:
         else if(url==='/api/agents')obj=[{id:'default',name:'Nova',avatar:'nova',personality:'Concise',accent:'#a9f5c2'}];
         else if(url.endsWith('/documents'))obj=[];
         else if(url==='/api/transcribe'){stats.stt++;if(!opt.body.get('audio').size)throw Error('Empty recording');obj={text:stats.transcript||'Synthetic question'};}
-        else if(url==='/api/chat'){stats.chat++;stats.streamDone=false;return new Response(new ReadableStream({start(c){const enc=new TextEncoder();c.enqueue(enc.encode('{"delta":"First sentence. Next"}\\n'));setTimeout(()=>{stats.streamDone=true;c.enqueue(enc.encode('{"delta":" sentence."}\\n{"done":true}\\n'));c.close()},1800)}}));}
+        else if(url==='/api/chat'){stats.lastChat=JSON.parse(opt.body);stats.chat++;stats.streamDone=false;return new Response(new ReadableStream({start(c){const enc=new TextEncoder();c.enqueue(enc.encode('{"delta":"First sentence. Next"}\\n'));setTimeout(()=>{stats.streamDone=true;c.enqueue(enc.encode('{"delta":" sentence."}\\n{"done":true}\\n'));c.close()},1800)}}));}
         else if(url==='/api/speech'){stats.tts.push({text:JSON.parse(opt.body).text,beforeDone:!stats.streamDone});if(stats.tracks.some(t=>t.readyState==='live'))stats.micDuringSpeech=true;return new Response(Uint8Array.from(atob(wav),c=>c.charCodeAt(0)));}
         else obj={state:'idle',client_installed:false};
         return new Response(JSON.stringify(obj),{headers:{'Content-Type':'application/json'}});
@@ -89,15 +89,25 @@ with sync_playwright() as p:
     assert page.locator('#messages').inner_text().count('[Interrupted]')>=2
     assert page.evaluate('voiceStats.delays.length===1 && voiceStats.delays[0]===.6')
     assert page.evaluate('voiceStats.recordings.at(-1)===voiceStats.bufferedTracks[0]')
+    page.evaluate("voiceStats.transcript='And on Friday?'")
+    page.wait_for_function("voiceStats.chat===2",timeout=10000)
+    sent=page.evaluate('voiceStats.lastChat')
+    assert sent['messages'][-3:]==[
+        {'role':'user','content':'Synthetic question'},
+        {'role':'assistant','content':'[Interrupted]'},
+        {'role':'user','content':'And on Friday?'}
+    ],sent['messages']
+    assert 'spoken' in sent['personality']
+    page.evaluate("voiceStats.transcript=''")
     page.keyboard.press('Escape')
     assert page.evaluate("voiceStats.tracks.every(t=>t.readyState==='ended')")
     assert page.evaluate("voiceStats.bufferedTracks.every(t=>t.readyState==='ended')")
     assert page.locator('#voiceMode').get_attribute('aria-pressed')=='false'
     # A cancelled monitor must also discard its delay before any trigger.
-    page.evaluate('voiceStats.autoInterrupt=false;voiceStats.mic=0')
+    page.evaluate('voiceStats.autoInterrupt=false;voiceStats.mic=0;voiceStats.delays=[];voiceStats.bufferedTracks=[]')
     page.locator('#voiceMode').click()
-    page.wait_for_function('voiceStats.delays.length===2',timeout=10000)
-    assert page.evaluate('!voiceStats.recordings.includes(voiceStats.bufferedTracks[1])')
+    page.wait_for_function('voiceStats.delays.length===1',timeout=10000)
+    assert page.evaluate('!voiceStats.recordings.includes(voiceStats.bufferedTracks[0])')
     page.keyboard.press('Escape')
     assert page.evaluate("voiceStats.tracks.concat(voiceStats.bufferedTracks).every(t=>t.readyState==='ended')")
     # Hands-free stop is local and must not restart capture or submit to the model.

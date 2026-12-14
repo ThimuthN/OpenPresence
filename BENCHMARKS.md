@@ -1,5 +1,13 @@
 # Benchmarks and measurement protocol
 
+## Private hands-free conversation
+
+Windows preview on RTX 3060 Ti, resident Qwen3 4B, Studio Heart, Chrome with muted output. Synthetic speech entered a Web Audio stream in place of a microphone. Recognition, chat and synthesis were local. The time from the input buffer ending to the browser starting the reply buffer was **4.96 s and 3.96 s** on the final run, and **7.04 s and 4.18 s** in an earlier run. These are scheduling measurements. The input includes trailing silence and the measurement excludes output-device latency. Do not compare directly to the WebRTC waveform measurement below.
+
+The speaker asked when to arrive twenty minutes ahead of a four o'clock train and then asked about a departure one hour later. Both runs produced 3:40 then 4:40, assuming PM without evidence. The third utterance, "Please stop listening", ended the session without a chat request. The interruption regression used controlled responses separately. An earlier prompt gave 2:50 on the follow-up. A terser alternative gave 2:40 and repeated the greeting. Neither prompt was retained. This is a narrow example, not a general accuracy guarantee.
+
+The old separate greeting left about 4.3 seconds of silence before substantive speech. The revised Studio path produced a single first buffer. In the discarded short-answer trial with concurrent package tests the first buffer took 39.4 seconds to start. Test load and storage cache varied. One startup without quick-start took 50.46 seconds to model readiness, subsequent launches with quick-start took 3.29 to 7.17 seconds. This does not isolate the effect of quick-start or measure reboot behavior.
+
 ## Direct voice calls with automatic private drafts
 
 **Follow-up with overlapping recognition.** The same two-part question and timed 900 ms review produced a 2.686 s gap on a fresh run without video capture (2.680–2.694 s at sample thresholds 280–900). The guest recorded microphone input and received audio on one stereo clock. The first pause produced an early local transcription, which was discarded when the speaker continued. The full question reached the organizer once. The response arrived about 125 ms after approval in this run. This is one observation under variable load, not a sub-second conversational result or a controlled speedup estimate. The earlier screen-recorded run took 4.94 s for the first answer and 6.82 s for the interrupted follow-up.

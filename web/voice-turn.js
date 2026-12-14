@@ -22,14 +22,31 @@ export class VoiceTurn {
  * Not a speech classifier or acoustic echo canceller. Sampling gaps reset it.
  */
 export class SpeechInterrupt {
-  constructor({threshold=.045, minSpeech=240, maxGap=100}={}) {
-    Object.assign(this,{threshold,minSpeech,maxGap});this.first=null;this.last=null;
+  constructor({threshold=.045, minSpeech=240, maxGap=100, quietGap=0}={}) {
+    Object.assign(this,{threshold,minSpeech,maxGap,quietGap});
+    this.reset();
+  }
+  reset(){
+    this.last=null;
+    this.voiced=0;
+    this.above=false;
   }
   observe(rms, now) {
-    if(!Number.isFinite(now)||!Number.isFinite(rms)||rms<this.threshold){this.first=null;this.last=null;return false;}
-    if(this.last===null||now<this.last||now-this.last>this.maxGap)this.first=now;
+    if(!Number.isFinite(now)||!Number.isFinite(rms)){this.reset();return false;}
+    const gap=now-this.last;
+    if(gap<0||gap>this.maxGap)this.reset();
+    if(rms<this.threshold){
+      if(this.last===null||gap>=this.quietGap)this.reset();
+      this.above=false;
+      return false;
+    }
+    // A short dip between syllables can preserve the accumulated evidence,
+    // but neither silence nor isolated spikes count as sustained speech.
+    if(this.above)this.voiced+=gap;
+    else if(gap>this.quietGap)this.voiced=0;
     this.last=now;
-    return now-this.first>=this.minSpeech;
+    this.above=true;
+    return this.voiced>=this.minSpeech;
   }
 }
 

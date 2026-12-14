@@ -2,9 +2,13 @@
 
 ## Follow-up on main
 
+- [x] Test a hands-free follow-up in the Windows preview with synthetic speech, real recognition, resident Qwen3 4B and Studio output. Test interrupted generation separately in Chromium with controlled responses. Check that the next turn retains the question and excludes the partial reply.
+- [x] Verify solo Zoom browser sharing with tab audio selected. Recover from a disconnected controller, approve a private draft, check speaking and caption clearing, stop sharing and end the meeting.
+- [ ] Verify conversational accuracy across varied corrections and timing questions. Repeat cold starts under load and measure acoustic response time and interruption accuracy with physical devices.
+
 - [x] Exercise presenter tab sharing with presentation audio enabled in an actual solo Google Meet. Check private draft, approved playback state, caption clearing, stop sharing and leave. Test restored presenter dictation separately with synthetic capture.
 - [x] Test local pause recognition on a two-part voice question, invalidate the earlier result on resumed speech and measure the complete audio gap.
-- [ ] Reach a repeatable sub-second end-to-end response. Verify independent reception on Meet and live Teams and Zoom sessions. Solo presentation does not establish a bot participant or inbound meeting transcription.
+- [ ] Reach a repeatable sub-second end-to-end response. Verify independent reception on Meet and Zoom and test a live Teams session. Solo presentation does not establish a bot participant or inbound meeting transcription.
 
 - [x] Test local private auto-drafts, opt-in voice interruption and manual interrupt from the guest, media release, and fresh approval for follow-ups. Verify a split Studio answer over WebRTC and check connected-meeting voice drafting with a simulated provider.
 - [ ] Measure physical microphone interruption onset and remote silence on two machines, including noise, echo and overlapping voices. Verify admission, transcription, speech and departure with consenting hosts on Meet, Teams and Zoom.

@@ -196,6 +196,25 @@ async function playSpeech(prepared,run,duringResponse){
   finally{try{player.disconnect()}catch{}try{meter.disconnect()}catch{}if(source===player){source=null;timedSpeech=null;mouthPose=null;}if(analyser===meter)analyser=null;}
   if(run===epoch&&!signal?.aborted)setState(duringResponse?'thinking':'idle');
 }
+function replyPersonality(character){
+  const style=character?.personality||$('personality').value;
+  if(!handsFree)return style;
+  const guidance='This is a live spoken conversation. Use everyday phrasing. Give the answer in one short sentence unless more detail is requested. Skip canned introductions. On follow-ups, apply the change to the original facts and keep the other constraints. For calculations, briefly state the updated inputs and check the result. Avoid adding unstated details. Follow corrections without restarting the previous answer.';
+  return [style,guidance].join(' ').trim().slice(0,2000);
+}
+
+// Only a deliberate follow-up keeps the question. Ordinary Stop, navigation
+// and permission changes must still discard an unfinished exchange.
+function interruptAndListen(monitor=null){
+  const question=pendingHistory&&history.at(-1);
+  stop();
+  if(question?.role==='user'){
+    history=recentContext([...history,question,{role:'assistant',content:'[Interrupted]'}]).messages;
+  }
+  handsFree=true;
+  setState('idle');
+  void recordVoice(true,monitor);
+}
 async function submit(text){if(benchmarkBusy||modelPullController){error('Wait for the local model test or download to finish.');return}if(state!=='idle'||profileBusy||memoryBusy||privacyBusy||!text.trim())return;if(!token){error('Service not ready. Reload the page.');return}if(Array.from(text).length>12000){error('Enter a message of up to 12,000 characters.');return}const destination=$('endpoint').value.trim()+'|'+$('provider').value;if(lastDestination!==null&&lastDestination!==destination&&history.length){if(!confirm('Inference destination changed. Clear conversation before continuing to prevent sending previous messages to the new provider?'))return;history=[];resetContextNotice();restoredHistory=false;$('messages').replaceChildren();}lastDestination=destination;if(restoredHistory&&history.length){let external;try{external=!['localhost','127.0.0.1','[::1]'].includes(new URL($('endpoint').value).hostname)}catch{error('Enter a valid inference endpoint.');return}if(external&&!confirm('Send this restored private conversation to the selected external model?'))return;}const useKnowledge=$('useKnowledge').checked;let allowExternal=false;if(useKnowledge){try{allowExternal=!['localhost','127.0.0.1','[::1]'].includes(new URL($('endpoint').value).hostname)}catch{error('Enter a valid inference endpoint.');return}if(allowExternal&&!confirm('Send relevant private knowledge excerpts to this external model for this question?'))return;}restoredHistory=false;if($('speak').checked)ensureAudio();error('');const run=++epoch;controller=new AbortController();const oldHistory=history.slice();pendingHistory=oldHistory;history.push({role:'user',content:text});addMessage('user',text);$('prompt').value='';const answer=addMessage('assistant','');pendingAnswer=answer;setState('thinking');if(handsFree&&$('headphoneInterrupt').checked)void startInterruptMonitor(run);let result='';
 const character=activeCharacter();
 const opening=!oldHistory.length ? character?.greeting?.trim() : '';
@@ -206,14 +225,19 @@ const designed=voiceSettings.voice_provider==='qwen';
 if(designed&&$('speak').checked)prepareDesign(voiceSettings);
 let firstLine=true;
 const current=()=>run===epoch&&!controller?.signal.aborted;
-const queue=!$('speak').checked?null:designed?streamingSpeechQueue((text,signal)=>{
+const withGreeting=text=>{
   const line=firstLine&&opening?opening+' '+text:text;
   firstLine=false;
-  return requestDesign(line,voiceSettings,signal);
-},(response,signal,buffered)=>playDesign(response,run,signal,true,buffered),current):new SpeechQueue(audio=>playSpeech(audio,run,true),current,text=>prepareSpeech(text,run,voiceSettings),voiceSettings.voice_provider==='studio');
-speechQueue=queue;try{const r=await fetch('/api/chat',{method:'POST',headers:headers(),signal:controller.signal,body:JSON.stringify({provider:$('provider').value,endpoint:$('endpoint').value,model:$('model').value,name:$('name').value,personality:character?.personality||$('personality').value,key:credential(),messages:recentContext(history,true).messages,agent_id:activeAgent,use_knowledge:useKnowledge,knowledge_mode:$('knowledgeMode').value,allow_external_knowledge:allowExternal})});if(!r.ok){const d=await r.json();throw Error(typeof d.detail==='string'?d.detail:`Request failed (${r.status}).`)}let reader=r.body.getReader(),decoder=new TextDecoder(),pending='',doneEvent=false;while(true){const {value,done}=await reader.read();if(run!==epoch)return;if(done)break;pending+=decoder.decode(value,{stream:true});const lines=pending.split('\n');pending=lines.pop();for(const line of lines){if(!line.trim())continue;const e=JSON.parse(line);if(e.error)throw Error(e.error);if(e.sources)renderSources(answer,e.sources);if(e.done)doneEvent=true;if(e.delta){
+  return line;
+};
+const queue=!$('speak').checked?null:designed?streamingSpeechQueue(
+  (text,signal)=>requestDesign(withGreeting(text),voiceSettings,signal),
+  (response,signal,buffered)=>playDesign(response,run,signal,true,buffered),current
+):new SpeechQueue(audio=>playSpeech(audio,run,true),current,
+  text=>prepareSpeech(withGreeting(text),run,voiceSettings),voiceSettings.voice_provider==='studio');
+speechQueue=queue;try{const r=await fetch('/api/chat',{method:'POST',headers:headers(),signal:controller.signal,body:JSON.stringify({provider:$('provider').value,endpoint:$('endpoint').value,model:$('model').value,name:$('name').value,personality:replyPersonality(character),key:credential(),messages:recentContext(history,true).messages,agent_id:activeAgent,use_knowledge:useKnowledge,knowledge_mode:$('knowledgeMode').value,allow_external_knowledge:allowExternal})});if(!r.ok){const d=await r.json();throw Error(typeof d.detail==='string'?d.detail:`Request failed (${r.status}).`)}let reader=r.body.getReader(),decoder=new TextDecoder(),pending='',doneEvent=false;while(true){const {value,done}=await reader.read();if(run!==epoch)return;if(done)break;pending+=decoder.decode(value,{stream:true});const lines=pending.split('\n');pending=lines.pop();for(const line of lines){if(!line.trim())continue;const e=JSON.parse(line);if(e.error)throw Error(e.error);if(e.sources)renderSources(answer,e.sources);if(e.done)doneEvent=true;if(e.delta){
   const chunk=(!result&&opening?opening+' ':'')+e.delta;
-  result+=chunk;answer.textContent=result;queue?.push(designed?e.delta:chunk);scroll()
+  result+=chunk;answer.textContent=result;queue?.push(e.delta);scroll()
 }}}if(!doneEvent||!result.trim())throw Error('Model returned an incomplete or empty answer.');daily?.attachTaskAction(answer);scroll();history.push({role:'assistant',content:result});const retained=recentContext(history);history=retained.messages;if(retained.omitted)noteContextTrim();pendingHistory=null;pendingAnswer=null;if(queue)await queue.finish()}catch(e){if(run===epoch&&e.name!=='AbortError'){queue?.cancel();controller?.abort();haltAudio();if(pendingHistory){history=oldHistory;pendingHistory=null;answer.textContent=result?result+' [Incomplete response]':'No response received.'}error(e.message)}}finally{if(run===epoch){stopInterruptMonitor();pendingAnswer=null;speechQueue=null;controller=null;setState('idle')}}}
 $('composer').addEventListener('submit',e=>{e.preventDefault();submit($('prompt').value)});$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit($('prompt').value)}});
 for(const b of document.querySelectorAll('[data-prompt]'))b.addEventListener('click',()=>submit(b.dataset.prompt));
@@ -260,12 +284,12 @@ async function startInterruptMonitor(run){
     monitor.delay=ctx.createDelay(.6);monitor.delay.delayTime.value=.6;
     monitor.output=ctx.createMediaStreamDestination();
     node.connect(monitor.delay).connect(monitor.output);
-    const detector=new SpeechInterrupt(),buffer=new Float32Array(meter.fftSize);
+    const detector=new SpeechInterrupt({minSpeech:200,quietGap:90}),buffer=new Float32Array(meter.fftSize);
     const timer=setInterval(()=>{
       if(!current()){if(generation===interruptMonitorGeneration)stopInterruptMonitor();return;}
       meter.getFloatTimeDomainData(buffer);let sum=0;for(const v of buffer)sum+=v*v;
       if(detector.observe(Math.sqrt(sum/buffer.length),performance.now())){
-        const retained=stopInterruptMonitor(true);stop();handsFree=true;setState('idle');void recordVoice(true,retained);
+        interruptAndListen(stopInterruptMonitor(true));
       }
     },40);
     monitor.timer=timer;interruptMonitor=monitor;
@@ -339,7 +363,7 @@ async function recordVoice(automatic=false,monitor=null){
 }
 $('mic').addEventListener('click',()=>{if(handsFree)return;if(state==='recording'){recorder?.stop();return}void recordVoice()});
 $('voiceMode').addEventListener('click',()=>{if(handsFree){stop();return}if(!voiceModeAllowed()){error('Enable local inference and speech, install transcription, and leave any meeting before starting voice mode.');return}handsFree=true;setState('idle');ensureAudio();void recordVoice(true)});
-$('interruptVoice').addEventListener('click',()=>{if(!handsFree||!['thinking','preparing','speaking'].includes(state)||!voiceModeAllowed())return;stop();handsFree=true;setState('idle');void recordVoice(true)});
+$('interruptVoice').addEventListener('click',()=>{if(!handsFree||!['thinking','preparing','speaking'].includes(state)||!voiceModeAllowed())return;interruptAndListen()});
 function microphoneActive(){return handsFree||['requesting','recording','transcribing'].includes(state);}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&microphoneActive())stop()});
 window.addEventListener('pagehide',()=>{if(state!=='idle'||handsFree)stop()});

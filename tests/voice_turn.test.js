@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {VoiceTurn,isVoiceStop,PauseTranscript} from '../web/voice-turn.js';
+import {SpeechInterrupt,VoiceTurn,isVoiceStop,PauseTranscript} from '../web/voice-turn.js';
 test('short noise spike is not a turn; quiet start times out',()=>{
  const v=new VoiceTurn(0);
  assert.equal(v.observe(.08,10),'waiting');assert.equal(v.observe(.002,80),'waiting');
@@ -77,4 +77,13 @@ test('manual finish, unsupported containers and decode errors use the complete r
     job.observe({detected:true,lastSpeech:120,silence:750},500,[new Uint8Array(512)],type);
     assert.equal(await job.finish(new Blob(['complete']),automatic),'8');
   }
+});
+
+test('headphone conversation tolerates a syllable gap without counting silence',()=>{
+  const gate=new SpeechInterrupt({minSpeech:200,quietGap:90});
+  for(const t of [0,40,80,120,160,200,240])assert.equal(gate.observe(t===120?0:.08,t),false);
+  assert.equal(gate.observe(.08,280),true);
+  gate.reset();
+  for(let t=0;t<1000;t+=40)assert.equal(gate.observe(t%80?0:.08,t),false);
+  assert.equal(gate.observe(.08,1200),false);
 });
