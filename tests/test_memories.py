@@ -55,3 +55,13 @@ def test_only_opted_in_bundled_chats_receive_memory(client,monkeypatch):
         assert 'Friday writing' not in result.text
     assert all('Friday writing' not in s for s in seen[:2])
     assert 'Friday writing' in seen[2] and 'Note 1' not in seen[2]
+
+def test_recall_only_matches_relevant_notes_and_edits(client):
+    friday = client.post(PATH,json={'text':'Fridays are reserved for writing.'}).json()
+    client.post(PATH,json={'text':'My private hiking spot is Fern Ridge.'})
+    assert memories.recall('default','What is my Friday for?') == [friday['text']]
+    assert memories.recall('default','Do you remember what my deadline is?') == []
+    client.put(PATH+'/'+friday['id'],json={'text':'Mondays are for writing.'})
+    assert memories.recall('default','What is Friday for?') == []
+    assert memories.recall('default','What do you remember about me?') == [
+        'My private hiking spot is Fern Ridge.', 'Mondays are for writing.']

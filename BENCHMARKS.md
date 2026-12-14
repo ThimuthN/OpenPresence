@@ -1,5 +1,18 @@
 # Benchmarks and measurement protocol
 
+## Sentence preparation during review
+
+Same design-review question and verbatim three-sentence answer as below. Packaged Windows Qwen3 4B in GPU mode and Studio af_heart, two Chrome contexts on one PC, injected English question. Guest-side audio measured from the last question sample to the first remote reply sample above 480 absolute units in signed 16-bit PCM.
+
+| Take | End of question to guest audio | Scripted review | Approval to guest speaking indicator |
+| --- | ---: | ---: | ---: |
+| Prior two-part path | 9.189 s | 2.020 s | 4.276 s |
+| Two-part repeat | 7.131 s | 2.028 s | 3.469 s |
+| Three-part path | 3.883 s | 2.015 s | 0.098 s |
+| Three-part repeat | 3.908 s | 2.016 s | 0.072 s |
+
+In the new take, the first clip was ready before approval and the following two were generated during playback. The indicator is a control signal, not audio latency. Some work overlapped a local build during the baseline rerun. This is a small observation, not a controlled speedup estimate. Startup is separate. One baseline status request timed out after six seconds. The freshly copied package took 45.08 seconds to reach model readiness, then 3.31 and 3.35 seconds on repeat launches. Keep first-install hash verification enabled.
+
 ## Remembered constraints in a direct call
 
 A packaged Windows preview saved three fictional notes and reopened the profile in a new process. Private chat recalled the Friday deep-work preference. After the guest consented, the organizer selected that preference and a design review note, leaving a hiking note out. A synthetic voice asked about Friday, alternatives and approval via the guest's voice control. The guest received the spoken rejection of Friday, Thursday at two and Priya's approval requirement. Both Chrome contexts ran on one PC. This tests the OpenPresence direct room, not external providers or a physical mic.

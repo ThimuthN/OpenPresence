@@ -1,4 +1,5 @@
 """User-authored facts for a single companion. Never ingest model output."""
+import re
 import uuid
 
 from fastapi import APIRouter, HTTPException
@@ -61,14 +62,30 @@ def forget(agent_id: str, key: str):
     return {'forgotten': True}
 
 
+_WEEKDAYS = {day+'s': day for day in
+             ('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday')}
+_RECALL_WORDS = {'remember', 'recall', 'know', 'saved', 'memory', 'memories', 'have', 'any'}
+
+
+def _topics(text):
+    return {_WEEKDAYS.get(term, term) for term in library.terms(text) if term not in _RECALL_WORDS}
+
+
 def recall(agent_id, question):
-    # Prefer overlapping terms, preserving recency for ties. Bound prompt cost.
-    terms = set(library.terms(question))
-    facts = read(agent_id)
-    facts.sort(key=lambda row: len(terms.intersection(library.terms(row['text']))), reverse=True)
+    # Only explicit summary requests may fall back to unrelated recent notes.
+    summary = re.fullmatch(
+        r'what do you (?:remember|know) about me|(?:list|show) my (?:saved )?memories',
+        question.casefold().strip(' .?!'))
+    topics = _topics(question)
+    ranked = []
+    for row in read(agent_id):
+        score = len(topics & _topics(row['text']))
+        if score or summary:
+            ranked.append((score, row))
+    ranked.sort(key=lambda item: item[0], reverse=True)
     selected = []
     remaining = 1000
-    for row in facts:
+    for _, row in ranked:
         size = len(row['text'].encode())
         if size <= remaining:
             selected.append(row['text'])

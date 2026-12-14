@@ -2,6 +2,9 @@
 
 ## Follow-up on main
 
+- [x] Regression coverage for an English weekday query, zero-overlap exclusion, an edited note, explicit memory summaries and three-sentence Studio segmentation.
+- [ ] Validate guest speech continuity under CPU contention, repeated cold launches, physical audio and response latency across a larger sample.
+
 - [x] Test opt-in saved facts, authenticated access, profile isolation, edit, forget, encrypted restore, erasure and exclusion from non-bundled chat. Test the private memory picker in a local direct call and recall after restarting the application.
 - [ ] Evaluate corrections, conflicting or stale facts, indirect references, other languages, retention expectations and unsolicited disclosure before considering broader memory automation.
 

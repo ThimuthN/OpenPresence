@@ -92,13 +92,16 @@ async function callAvatar(frame) {
 // separate, explicitly approved playback path.
 async function prepare(options) {
   const {voice,text,signal} = options;
-  const [head, tail] = voice.voice_provider === 'studio' ? studioPhrases(text) : [text];
-  const first = await prepareClip({...options,text:head});
-  signal.throwIfAborted();
-  // The second request also belongs to the private draft. No playback
-  // nodes exist until approval. Edits and revocation abort both requests.
-  if (tail) first.next = prepareClip({...options,text:tail}).catch(() => null);
-  return first;
+  const phrases = voice.voice_provider === 'studio' ? studioPhrases(text) : [text];
+  async function prepareAt(index) {
+    signal.throwIfAborted();
+    const clip = await prepareClip({...options,text:phrases[index]});
+    signal.throwIfAborted();
+    // One synthesis at a time. Only the approved playback path creates nodes.
+    if (index + 1 < phrases.length) clip.next = prepareAt(index + 1).catch(() => null);
+    return clip;
+  }
+  return prepareAt(0);
 }
 
 async function prepareClip({ctx,text,signal,headers,voice}) {
@@ -116,10 +119,12 @@ async function speak({ctx,mix,avatar,text,signal,started,headers,voice,prepared}
   signal.throwIfAborted();
   const first = cached || await prepare({ctx,text,signal,headers,voice});
   await playClip(first, {ctx,mix,avatar,signal,started});
-  if (first.next && !signal.aborted) {
-    const next = await first.next;
+  let current = first;
+  while (current.next && !signal.aborted) {
+    const next = await current.next;
     signal.throwIfAborted();
     if (!next) throw Error('Speech stopped early. The full approved text is in the call.');
+    current = next;
     await playClip(next, {ctx,mix,avatar,signal});
   }
 }

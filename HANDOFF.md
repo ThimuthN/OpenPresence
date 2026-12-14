@@ -1,5 +1,11 @@
 # OpenPresence 0.32.0 developer handoff
 
+## Direct call speech and selective recall
+
+Studio now queues three balanced sentences individually. Synthesis is serial and can run during organizer review. Approval still gates the caption and audio. Verify guest audio through the last phrase, especially on busy CPUs. Keep the two-part and unsplit paths for short, unbalanced or ambiguous input.
+
+Bundled private recall now skips zero-overlap rows unless explicitly asked for a memory summary. Test singular and plural weekdays, edits and unrelated queries. Conflicting notes can both match. The prompt asks for clarification, which is not an enforced conflict resolver. In a packaged Qwen3 4B probe, two notes each naming a different sole approver elicited a request to clarify. Without the exclusivity condition, the model treated both people as approvers. An unrelated dental question did not expose the hiking note. This change does not encrypt the local database or remove prior chat history.
+
 ## Private voice follow-ups
 
 Personal memory is explicit and agent-scoped. The English command "Remember that ..." opens a review form and does not save on recognition alone. Test after closing the process with an isolated database. Only bundled private chat requests recall saved facts. Meeting drafting still receives only context explicitly selected by the host and the submitted question. Test the memory picker on both sides and check withdrawal of consent. Empty greetings are now the default. An existing exact "Meow!" greeting is suppressed during hands-free conversation and can be removed from the saved look for typed chat.

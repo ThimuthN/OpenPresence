@@ -84,7 +84,7 @@ Python 3.11+ and eSpeak/eSpeak NG for OS voice. Run `./start.sh` or install `req
 
 Say or type **Remember that I keep Fridays for deep work**. Review the proposed text and press **Remember**. Voice mode stops for this review. Open **Memory → Personal memories** to add, edit or forget a fact. A profile can keep 200 entries of up to 500 characters each. Switch looks on the same companion to keep its memories. Switch profiles to keep them separate.
 
-Private chat with the included model recalls up to five saved facts within a 1,000-byte budget. Matching words take priority, then recent entries. Documents remain separate under Library. A saved chat stores its own copy of the conversation. No automatic recording or permanent transcript is required.
+Private chat with the included model recalls up to five saved facts within a 1,000-byte budget. Only notes with matching topic words are included, with newer entries breaking ties. English weekdays match singular and plural forms. Ask “What do you remember about me?” to request a recent sample across topics. Edit outdated notes directly. Indirect questions can miss relevant facts, and a shared word can still surface an unrelated note. Documents remain separate under Library. A saved chat stores its own copy of the conversation. No automatic recording or permanent transcript is required.
 
 During an OpenPresence direct call, the organizer can open **Private context**, choose one memory at a time and press **Add**. Check the notes and review each draft before speaking. The guest receives only the approved reply. Check names, times and availability yourself. The English no-meetings check catches some conflicts and can also reject a valid draft.
 

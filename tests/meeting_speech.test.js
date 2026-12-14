@@ -49,3 +49,10 @@ test('Studio only splits balanced replies at phrase boundaries', async () => {
     'The meeting is on Monday, but we will need to verify the time with the whole team first.'
   ]) assert.deepEqual(studioPhrases(text), [text]);
 });
+
+test('Studio can begin the review answer without waiting for two more sentences', async () => {
+  const {studioPhrases} = await import('../web/meeting-speech.js');
+  const lines = ['The review cannot be on Friday.', 'The next available option is Thursday at two.',
+    'Priya must approve the prototype before the review.'];
+  assert.deepEqual(studioPhrases(lines.join(' ')), lines);
+});

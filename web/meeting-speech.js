@@ -32,6 +32,14 @@ export async function fetchMeetingSpeech({voice, text, headers, signal}) {
 // enough to be prepared during the first, even on a CPU voice engine.
 export function studioPhrases(text) {
   if (text.length < 48 || text.length > 180) return [text];
+  // Keep three complete sentences separate when each can cover most of
+  // the synthesis time of the next. Avoid splitting titles or initials.
+  const sentences = text.split(/(?<=[.!?])\s+/);
+  if (sentences.length === 3 && sentences.every((s,i) =>
+      s.length >= 22 && s.length <= 85 && (!i || s.length <= 1.5 * sentences[i-1].length) &&
+      !/\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|vs|etc|e\.g|i\.e|[A-Z])\.$/i.test(s))) {
+    return sentences;
+  }
   for (const match of text.matchAll(/(?:[!?;]|,(?=\s+(?:and|but|so|then)\b)|\.)\s+/gi)) {
     const first = text.slice(0, match.index + 1);
     const rest = text.slice(match.index + match[0].length);
