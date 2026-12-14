@@ -1,4 +1,4 @@
-import {VoiceTurn, SpeechInterrupt} from './voice-turn.js';
+import {VoiceTurn, SpeechInterrupt, PauseTranscript} from './voice-turn.js';
 
 // One deliberate recording into an editable field. Never accepts a call
 // stream, submits a question, or resumes recording after an interruption.
@@ -64,6 +64,18 @@ export function createMeetingMic({button, field, status, headers, allowed,
     cancel();
     return false;
   }
+  async function recognize(job, clip) {
+    job.controller.signal.throwIfAborted();
+    const data = new FormData();
+    data.append('audio', clip, 'recording');
+    const token = new Headers(headers()).get('x-op-token');
+    if (!token) throw Error();
+    const response = await fetch('/api/transcribe', {method:'POST', body:data,
+      headers:{'x-op-token':token}, redirect:'error', signal:job.controller.signal});
+    if (!response.ok) throw Error();
+    const {text} = await response.json();
+    return text;
+  }
   async function transcribe(job) {
     if (!valid(job)) return;
     const clip = new Blob(job.parts, {type:job.recorder.mimeType});
@@ -74,14 +86,7 @@ export function createMeetingMic({button, field, status, headers, allowed,
     clearTimeout(job.timeout);
     job.timeout = setTimeout(() => end(job, 'Transcription timed out. Try again or type your question.'), 90000);
     try {
-      const data = new FormData();
-      data.append('audio', clip, 'recording');
-      const token = new Headers(headers()).get('x-op-token');
-      if (!token) throw Error();
-      const response = await fetch('/api/transcribe', {method:'POST', body:data,
-        headers:{'x-op-token':token}, redirect:'error', signal:job.controller.signal});
-      if (!response.ok) throw Error();
-      const {text} = await response.json();
+      const text = await job.preview.finish(clip, job.automatic);
       if (!valid(job)) return;
       const transcript = typeof text === 'string' ? text.replace(/\s+/g,' ').trim() : '';
       if (!transcript) return end(job, 'No speech detected. Try again or type your question.');
@@ -146,7 +151,10 @@ export function createMeetingMic({button, field, status, headers, allowed,
       recorder.ondataavailable = e => { if (job === current && e.data.size) job.parts.push(e.data); };
       recorder.onerror = failed;
       recorder.onstop = () => job.recording ? failed() : void transcribe(job);
-      recorder.start();
+      const early = !retained && control === directButton;
+      job.preview = new PauseTranscript(clip => recognize(job, clip));
+      if (early) recorder.start(100);
+      else recorder.start();
       job.recording = true;
       status.textContent = 'Listening locally. Pause to finish or press Esc to discard.';
       refresh();
@@ -156,8 +164,13 @@ export function createMeetingMic({button, field, status, headers, allowed,
         analyser.getFloatTimeDomainData(samples);
         let sum = 0;
         for (const value of samples) sum += value * value;
-        const state = turn.observe(Math.sqrt(sum / samples.length), performance.now());
-        if (state === 'complete') finish(job);
+        const now = performance.now();
+        const state = turn.observe(Math.sqrt(sum / samples.length), now);
+        if (early) job.preview.observe(turn, now, job.parts, recorder.mimeType);
+        if (state === 'complete') {
+          job.automatic = true;
+          finish(job);
+        }
         if (state === 'timeout') end(job, 'No speech detected. Try again or type your question.');
       }, 40);
     } catch {

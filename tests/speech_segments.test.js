@@ -135,3 +135,12 @@ test('a failed stream never starts synthesis of the next sentence',async()=>{
   await assert.rejects(queue.finish(),/incomplete/);
   assert.deepEqual(started,['First.']);
 });
+
+test('phrase playback starts on a streamed conjunction and preserves the rest',()=>{
+  const first='Our launch is set for June 18,';
+  const stream=new SpeechSegments(320,true);
+  assert.deepEqual(stream.push(first+' an'),[]);
+  assert.deepEqual(stream.push('d the demo'),[first]);
+  assert.deepEqual(stream.finish(),['and the demo']);
+  assert.deepEqual(new SpeechSegments().push(first+' and the demo'),[]);
+});

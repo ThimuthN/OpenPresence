@@ -1,5 +1,7 @@
 # Invite a companion to a direct call
 
+In compatible Chromium installations, Ask by voice can send up to three provisional WebM snapshots to the local recognizer during pauses. New speech invalidates a provisional transcript. Only the completed turn can be submitted to the organizer. Delayed interruption capture, manual finish and unsupported formats use the final recording. Pauses can still split a thought. Use Dictate & review for sensitive questions.
+
 A direct OpenPresence call has two people and an optional, visible AI companion. Both people can talk. The host sends the character animation as a video track, and the guest hears approved speech over the call. The AI is part of the host's client. It does not log in to a conferencing service.
 
 ## Get connected

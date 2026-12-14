@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {VoiceTurn,isVoiceStop} from '../web/voice-turn.js';
+import {VoiceTurn,isVoiceStop,PauseTranscript} from '../web/voice-turn.js';
 test('short noise spike is not a turn; quiet start times out',()=>{
  const v=new VoiceTurn(0);
  assert.equal(v.observe(.08,10),'waiting');assert.equal(v.observe(.002,80),'waiting');
@@ -49,4 +49,32 @@ test('only standalone voice commands end hands-free mode',()=>{
     assert.ok(isVoiceStop(text),text);
   for(const text of ['Can you pause the video?', 'Never stop listening', 'How do I stop?', 'Please stop by the store.', ''])
     assert.equal(isVoiceStop(text),false,text);
+});
+
+test('pause recognition overlaps silence but resuming discards the first transcript',async()=>{
+  const calls=[];
+  const job=new PauseTranscript(async clip=>{ calls.push(clip.size); return String(clip.size); });
+  const turn=new VoiceTurn(0);
+  turn.observe(.1,50);turn.observe(.1,200);
+  const update=now=>job.observe(turn,now,[new Uint8Array(now)],'audio/webm;codecs=opus');
+  update(520);
+  await job.pending;
+  turn.observe(.1,760);
+  update(760);
+  assert.equal(job.candidate,null);
+  update(1100);
+  update(1250);
+  assert.equal(await job.finish(new Blob(['complete']),true),'1100');
+  assert.deepEqual(calls,[520,1100]);
+});
+
+test('manual finish, unsupported containers and decode errors use the complete recording',async()=>{
+  for(const [type,automatic,fail] of [['audio/webm',false,false],['audio/mp4',true,false],['audio/webm',true,true]]){
+    const job=new PauseTranscript(async clip=>{
+      if(clip.size===512 && fail)throw Error('decode');
+      return String(clip.size);
+    });
+    job.observe({detected:true,lastSpeech:120,silence:750},500,[new Uint8Array(512)],type);
+    assert.equal(await job.finish(new Blob(['complete']),automatic),'8');
+  }
 });

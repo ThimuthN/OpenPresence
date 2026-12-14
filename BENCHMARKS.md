@@ -2,6 +2,8 @@
 
 ## Direct voice calls with automatic private drafts
 
+**Follow-up with overlapping recognition.** The same two-part question and timed 900 ms review produced a 2.686 s gap on a fresh run without video capture (2.680–2.694 s at sample thresholds 280–900). The guest recorded microphone input and received audio on one stereo clock. The first pause produced an early local transcription, which was discarded when the speaker continued. The full question reached the organizer once. The response arrived about 125 ms after approval in this run. This is one observation under variable load, not a sub-second conversational result or a controlled speedup estimate. The earlier screen-recorded run took 4.94 s for the first answer and 6.82 s for the interrupted follow-up.
+
 Windows preview on i5-10400F and RTX 3060 Ti with resident Qwen3 4B and Studio Heart. Both installed clients ran on one PC, with prerecorded English microphone input and a WebRTC connection. The organizer enabled automatic private drafts and the harness waited 900 ms after finding the draft before clicking approval. No speech is authorized by that option.
 
 The guest recorded the microphone input and incoming audio in separate channels of one Web Audio capture. At 48 kHz the gap between the last question sample and first reply sample above 500 absolute 16-bit units was **3.82 s**. Thresholds of 280 and 900 gave 3.82 and 3.83 s. The transcription request took 561 ms and drafting took 658 ms. Speech preparation overlapped the review. The first audible answer arrived about 570 ms after approval in this run. Another run measured 147 ms from approval to incoming speech. Neither is an end-to-end target.

@@ -123,7 +123,6 @@ def exercise(browser, address, key, temp, live):
         assert '#' not in audience.url and key not in audience.content()
         host.locator('#presentContext summary').click()
         host.fill('#presentNotes','Private planning details. The demo is on June 18.')
-        host.fill('#presentQuestion','What day is the demo?')
         if not live:
             def answer(route):
                 drafts.append(route.request.post_data_json)
@@ -136,10 +135,19 @@ def exercise(browser, address, key, temp, live):
                 route.fulfill(body=tone(),content_type='audio/wav')
             host.route('**/api/meetings/partner-answer',answer)
             host.route('**/api/speech',synthesize)
-        host.click('#presentDraft')
+            host.route('**/api/transcribe',lambda route: route.fulfill(json={'text':'What day is the demo?'}))
+            host.check('#presentAuto')
+            host.click('#presentMic')
+            host.wait_for_selector('#presentMic[aria-pressed=true]')
+            host.wait_for_timeout(300)
+            host.click('#presentMic')
+        else:
+            host.fill('#presentQuestion','What day is the demo?')
+            host.click('#presentDraft')
         host.wait_for_selector('#presentSpeak:enabled', timeout=75000)
         if not live:
             assert len(drafts)==1 and drafts[0]['include_transcript'] is False
+            assert drafts[0]['question']=='What day is the demo?'
         assert audience.inner_text('#caption')=='' and 'Private' not in audience.content()
         host.fill('#presentAnswer','Join us on June 18.')
         host.click('#presentSpeak')

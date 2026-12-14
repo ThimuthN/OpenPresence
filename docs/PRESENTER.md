@@ -1,5 +1,7 @@
 # Share a talking character in a meeting
 
+The tab-only path was exercised in an empty Google Meet in Brave with presentation audio enabled and an approved reply. No second listener was present. Remote delivery, a separately admitted participant, and provider-side audio capture are different tests. Teams and Zoom hosting still need signed-in sessions.
+
 Choose the connection that fits the call.
 
 | Option | Who appears | How the assistant hears a question |

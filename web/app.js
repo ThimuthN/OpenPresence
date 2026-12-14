@@ -3,7 +3,7 @@ import {CameraRenderer} from './camera-output.js';
 import {characters} from './characters.js';
 import {loadAster} from './aster.js';
 import {SpeechQueue,streamingSpeechQueue} from './speech-segments.js';
-import {VoiceTurn,SpeechInterrupt,isVoiceStop} from './voice-turn.js';
+import {VoiceTurn,SpeechInterrupt,isVoiceStop,PauseTranscript} from './voice-turn.js';
 import {presentationFrame,parseVisemes,visemeAt,mouthPath,wardrobe,dressCharacter} from './presentation-channel.js';
 import {characterKey,lookName,availableEngines,voiceLabel,helloSample,setupCharacterVoice,spokenSettings,voiceName,playDesignStream} from './character-voice.js';
 import {fetchMeetingSpeech} from './meeting-speech.js';
@@ -210,7 +210,7 @@ const queue=!$('speak').checked?null:designed?streamingSpeechQueue((text,signal)
   const line=firstLine&&opening?opening+' '+text:text;
   firstLine=false;
   return requestDesign(line,voiceSettings,signal);
-},(response,signal,buffered)=>playDesign(response,run,signal,true,buffered),current):new SpeechQueue(audio=>playSpeech(audio,run,true),current,text=>prepareSpeech(text,run,voiceSettings));
+},(response,signal,buffered)=>playDesign(response,run,signal,true,buffered),current):new SpeechQueue(audio=>playSpeech(audio,run,true),current,text=>prepareSpeech(text,run,voiceSettings),voiceSettings.voice_provider==='studio');
 speechQueue=queue;try{const r=await fetch('/api/chat',{method:'POST',headers:headers(),signal:controller.signal,body:JSON.stringify({provider:$('provider').value,endpoint:$('endpoint').value,model:$('model').value,name:$('name').value,personality:character?.personality||$('personality').value,key:credential(),messages:recentContext(history,true).messages,agent_id:activeAgent,use_knowledge:useKnowledge,knowledge_mode:$('knowledgeMode').value,allow_external_knowledge:allowExternal})});if(!r.ok){const d=await r.json();throw Error(typeof d.detail==='string'?d.detail:`Request failed (${r.status}).`)}let reader=r.body.getReader(),decoder=new TextDecoder(),pending='',doneEvent=false;while(true){const {value,done}=await reader.read();if(run!==epoch)return;if(done)break;pending+=decoder.decode(value,{stream:true});const lines=pending.split('\n');pending=lines.pop();for(const line of lines){if(!line.trim())continue;const e=JSON.parse(line);if(e.error)throw Error(e.error);if(e.sources)renderSources(answer,e.sources);if(e.done)doneEvent=true;if(e.delta){
   const chunk=(!result&&opening?opening+' ':'')+e.delta;
   result+=chunk;answer.textContent=result;queue?.push(designed?e.delta:chunk);scroll()
@@ -283,17 +283,25 @@ async function recordVoice(automatic=false,monitor=null){
     const stream=monitor?.output.stream||await navigator.mediaDevices.getUserMedia(microphoneConstraints());
     if(run!==epoch){stream.getTracks().forEach(t=>t.stop());return}
     micStream=stream;const capture=new MediaRecorder(stream);recorder=capture;const recorded=[];
+    const early=automatic&&!monitor;
+    let endedOnPause=false;
+    const request=controller=new AbortController();
+    const preview=new PauseTranscript(async clip=>{
+      request.signal.throwIfAborted();
+      const data=new FormData();data.append('audio',clip,'recording');
+      const r=await fetch('/api/transcribe',{method:'POST',headers:{'x-op-token':token},body:data,signal:request.signal});
+      const d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'Transcription failed.');
+      return String(d.text||'').trim();
+    });
     capture.ondataavailable=e=>{if(e.data.size)recorded.push(e.data)};
     capture.onerror=()=>{if(run===epoch){stop();error('Recording failed. Check your microphone.')}};
     capture.onstop=async()=>{
       if(run!==epoch)return;
       releaseMicrophone();recorder=null;$('mic').textContent='Record';$('mic').setAttribute('aria-pressed','false');
-      setState('transcribing');controller=new AbortController();let transcript='';
+      setState('transcribing');let transcript='';
       try{
-        const data=new FormData();data.append('audio',new Blob(recorded,{type:capture.mimeType}),'recording');
-        const r=await fetch('/api/transcribe',{method:'POST',headers:{'x-op-token':token},body:data,signal:controller.signal});
-        const d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'Transcription failed.');
-        if(run!==epoch)return;transcript=String(d.text||'').trim();
+        transcript=await preview.finish(new Blob(recorded,{type:capture.mimeType}),endedOnPause);
+        if(run!==epoch)return;
         if(!transcript)throw Error('No speech detected. Try again.');
       }catch(e){if(run===epoch){stop();error(e.message)}return}
       if(run!==epoch)return;controller=null;setState('idle');
@@ -317,12 +325,15 @@ async function recordVoice(automatic=false,monitor=null){
       voiceTimer=setInterval(()=>{
         if(run!==epoch||!voiceModeAllowed()){if(run===epoch)stop();return;}
         micMeter.getFloatTimeDomainData(buffer);let sum=0;for(const v of buffer)sum+=v*v;
-        const progress=turn.observe(Math.sqrt(sum/buffer.length),performance.now());
+        const now=performance.now();
+        const progress=turn.observe(Math.sqrt(sum/buffer.length),now);
+        if(early)preview.observe(turn,now,recorded,capture.mimeType);
         if(progress==='timeout'){stop();error('No speech detected. Start voice mode when you are ready.');}
-        else if(progress==='complete'&&capture.state==='recording'){clearInterval(voiceTimer);capture.stop()}
+        else if(progress==='complete'&&capture.state==='recording'){endedOnPause=true;clearInterval(voiceTimer);capture.stop()}
       },40);
     }
-    capture.start();setState('recording');$('mic').textContent='Finish';$('mic').setAttribute('aria-pressed','true');
+    if(early)capture.start(100);else capture.start();
+    setState('recording');$('mic').textContent='Finish';$('mic').setAttribute('aria-pressed','true');
     recordTimer=setTimeout(()=>{if(run===epoch&&capture.state==='recording'){if(automatic){stop();error('Voice turn timed out. Start voice mode again.')}else capture.stop()}},automatic?46000:60000);
   }catch(e){if(run===epoch){stop();error('Microphone unavailable: '+e.message+'. Check the selected input in AI engine settings.')}}
 }
@@ -1207,6 +1218,7 @@ $('presentSetup').onclick=async()=>{
     if(!available())throw Error('The active screen or profile changed. Try again.');
     const options=callProfile(profile,partnerSettings());
     await openPresenter({...options,available,error:meetingError,
+      transcription:!!session?.transcription_installed,constraints:microphoneConstraints,
       validate:url=>requestMeeting('presentation-link','POST',{url}),
       closeCompanion:()=>{if(presentationChannel)closePresentation();}});
   }catch(e){meetingError(e.message);}

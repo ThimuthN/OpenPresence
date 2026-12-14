@@ -38,3 +38,35 @@ export function isVoiceStop(text) {
   const words=text.toLowerCase().replace(/[.,!?]/g,' ').trim().replace(/\s+/g,' ');
   return /^(?:(?:can|could|would) you )?(?:please )?(?:stop(?: listening| talking| speaking| voice mode)?|end voice mode|pause(?: for a (?:moment|second|minute))?)(?: please)?$/.test(words);
 }
+
+// Start local recognition while the end-of-turn timer is still running.
+// The transcript is never published early. Resuming speech invalidates it.
+// Only WebM has a supported incremental container here. Other formats,
+// delayed interruption streams and manual stops use the finalized recording.
+export class PauseTranscript {
+  constructor(recognize) {
+    this.recognize = recognize;
+    this.remaining = 3;
+    this.pending = null;
+    this.boundary = null;
+  }
+  observe(turn, now, parts, type) {
+    if (turn.lastSpeech !== this.boundary) {
+      this.boundary = turn.lastSpeech;
+      this.candidate = null;
+    }
+    if (!turn.detected || this.pending || this.candidate || !this.remaining ||
+        now - this.boundary < 300 || now - this.boundary >= turn.silence ||
+        !type?.startsWith('audio/webm') || !parts.length) return;
+    const clip = new Blob(parts,{type});
+    if (clip.size < 512 || clip.size > 12000000) return;
+    this.remaining--;
+    this.candidate = this.pending = this.recognize(clip).catch(() => null)
+      .finally(() => { this.pending = null; });
+  }
+  async finish(clip, automatic) {
+    if (this.pending) await this.pending;
+    const text = automatic && this.candidate ? await this.candidate : null;
+    return text?.trim() ? text : this.recognize(clip);
+  }
+}

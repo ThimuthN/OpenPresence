@@ -1,6 +1,6 @@
 /** Incremental, bounded sentence segmentation for low-latency conversational speech. */
 export class SpeechSegments {
-  constructor(limit = 320) { this.limit = limit; this.buffer = ''; }
+  constructor(limit = 320, phrases = false) { this.phrases = phrases; this.limit = limit; this.buffer = ''; }
   push(delta) {
     this.buffer += delta;
     const parts = [];
@@ -13,6 +13,15 @@ export class SpeechSegments {
         const prefix = this.buffer.slice(0, end);
         if (/\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|vs|etc|e\.g|i\.e|[A-Z])\.$/i.test(prefix)) continue;
         cut = end; break;
+      }
+      if (this.phrases) {
+        // Begin a complete opening clause as the model streams the rest.
+        const edge = /[,;](?=\s+(?:and|but|so|then|while|because)\s)/ig;
+        for (const match of this.buffer.matchAll(edge)) {
+          if (match.index < 25) continue;
+          if (match.index < (cut || this.limit)) cut = match.index + 1;
+          break;
+        }
       }
       if (!cut && this.buffer.length > this.limit) {
         cut = this.buffer.lastIndexOf(' ', this.limit);
@@ -40,11 +49,11 @@ export class SpeechSegments {
  * burst of tokens. Playback never overlaps or resumes after an interruption.
  */
 export class SpeechQueue {
-  constructor(play, isCurrent, prepare = null) {
+  constructor(play, isCurrent, prepare = null, phrases = false) {
     this.play = play;
     this.isCurrent = isCurrent;
     this.prepare = prepare;
-    this.segments = new SpeechSegments();
+    this.segments = new SpeechSegments(320, phrases);
     this.pending = [];
     this.tail = Promise.resolve();
     this.closed = false;
