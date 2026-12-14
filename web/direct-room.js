@@ -1,5 +1,5 @@
 // Shared call controller. The standalone guest has no application token or model access.
-export function startDirectRoom(dialog, Peer, partner = null) {
+export function startDirectRoom(dialog, Peer, partner = null, createMic = partner?.createMic) {
   const host = Boolean(partner);
   const el = key => dialog.querySelector('#dr' + key);
   const show = (key, visible) => { el(key).hidden = !visible; };
@@ -41,7 +41,17 @@ export function startDirectRoom(dialog, Peer, partner = null) {
     try { peer.send(message); return true; }
     catch { shutdown('The call connection failed. Start a new call.'); return false; }
   }
-  const dictation = partner?.createMic?.({
+  if (!host) {
+    el('Dictate').textContent = 'Dictate question';
+    el('Question').rows = 2;
+  }
+  el('Question').onkeydown = event => {
+    if (event.key !== 'Enter' || event.isComposing || event.shiftKey) return;
+    event.preventDefault();
+    if (!event.repeat && !el('Ask').disabled) el('AskForm').requestSubmit();
+  };
+  const dictation = createMic?.({
+    reviewMessage:host ? 'Review your question before asking.' : 'Review before sending. Only the text is shared.',
     button:el('Dictate'), field:el('Question'), status:el('DictationStatus'),
     allowed:() => connected && !closed && !!inviteID && stage === 'joined' &&
       !turn && !activeJob && !microphone && !openingMic,
@@ -49,7 +59,8 @@ export function startDirectRoom(dialog, Peer, partner = null) {
     async onCapture(active) {
       // Never route the incoming track to the recorder. Pause local playback
       // and let the speakers drain before the separate dictation clip starts.
-      remoteGain.gain.value = active ? 0 : 1;
+      // Cancellation during withdrawal must not reopen the organizer's audio.
+      remoteGain.gain.value = active || awaitingRemoval || closed ? 0 : 1;
       if (active) await new Promise(resolve => setTimeout(resolve, 150));
     }
   });
@@ -63,7 +74,8 @@ export function startDirectRoom(dialog, Peer, partner = null) {
       if (!joined || turn) status.textContent = '';
       else if (microphone || openingMic) status.textContent = 'Mute your call microphone to dictate.';
       else if (!status.textContent || status.dataset.mic === 'on')
-        status.textContent = 'Call audio pauses while you dictate on this device.';
+        status.textContent = host ? 'Call audio pauses while you dictate on this device.' :
+          'Call audio pauses. Check the text before sending.';
       status.dataset.mic = microphone || openingMic ? 'on' : 'off';
       dictation.refresh();
     }
@@ -426,6 +438,7 @@ export function startDirectRoom(dialog, Peer, partner = null) {
     }
     if (host) return;
     if (msg.type === 'busy' && msg.turn !== turn) {
+      dictation?.cancel();
       if (lastQuestion) el('Question').value = lastQuestion;
       lastQuestion = null;
       turn = msg.turn;

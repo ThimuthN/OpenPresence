@@ -2,6 +2,8 @@
 
 ## Follow-up on main
 
+- [x] With synthetic input and fixture recognition, confirm the installed guest can dictate only after admission with the call mic off, edit before sending, and cancel on AI removal. The standalone guest page retains typed questions. Inspect both layouts at 1440 × 900 and 390 × 844.
+
 - [x] Show the organizer and guest consistently on both sides. Exercise private dictation with the call mic off, keyboard approval, withdrawal, and stale-question clearing. Inspect desktop and narrow layouts.
 - [x] Check model readiness only after the voice worker confirms GPU warmup. Test cancellation during preload, hung and malformed workers and status privacy. Repeat a packaged local call with synthetic speech input and actual recognition, drafting and approved remote audio.
 - [x] Check all four revised faces with the software renderer, including closed lips, rounded vowels and smiles. Refresh chooser portraits.

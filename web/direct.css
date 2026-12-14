@@ -54,7 +54,8 @@
 .dr #drConsentBox{margin-top:20px}
 .dr #drConsentBox p{line-height:1.5}
 .dr .dr-row {display:flex;flex-wrap:nowrap}
-.dr .dr-row :is(input,select){flex:1;margin:0}
+.dr #drAskLabel{display:block;margin-bottom:7px}
+.dr .dr-row :is(textarea,select){flex:1;margin:0}
 .dr #drDictation{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:10px}
 .dr #drDictationStatus{flex:1 1 155px;line-height:1.35}
 .dr #drDictate[aria-pressed=true]{background:#853620;color:white}

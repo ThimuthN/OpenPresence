@@ -1120,7 +1120,6 @@ function callProfile(profile,settings){
   }
   return {
     name:profile.name, headers, voice:voiceOptions(),
-    transcription:!!session?.transcription_installed, constraints:microphoneConstraints,
     frame:{accent:$('accent').value,name:profile.name,character:dressCharacter(config.character,$('callOutfit').value),reduced:$('reduceMotion').checked||matchMedia('(prefers-reduced-motion: reduce)').matches},
     tasks:async()=> (await libraryRequest('/'+settings.agent_id+'/tasks')).filter(item=>!item.done).map(item=>item.title),
     draft:(question,context,signal)=>privatePartnerDraft({...settings,question,context,include_transcript:false},signal)
@@ -1142,7 +1141,8 @@ async function startCall(host){
     const settings=partnerSettings();
     const profile=profiles.find(p=>p.id===activeAgent);
     if(host && !profile)throw Error('Wait for the active profile to load.');
-    await module.openRoom(host ? callProfile(profile,settings) : null,checkRoomReady);
+    const mic=session?.transcription_installed ? {headers,constraints:microphoneConstraints} : null;
+    await module.openRoom(host ? callProfile(profile,settings) : null,checkRoomReady,mic);
   }catch(e){meetingError(e.message);}
   finally{openingDirect=false;}
 }

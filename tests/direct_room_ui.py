@@ -47,6 +47,82 @@ def check_layout(page, state):
     page.set_viewport_size(original)
 
 
+def installed_guest(browser, address, key):
+    '''Only a reviewed transcript crosses the peer connection.'''
+    host, guest = browser.new_page(), browser.new_page()
+    errors, transcriptions = [], []
+
+    def session(route):
+        r = route.fetch()
+        route.fulfill(response=r, json={**r.json(), 'transcription_installed': True})
+
+    def transcribe(route):
+        transcriptions.append(route.request.headers.get('x-op-token'))
+        route.fulfill(json={'text': 'Unreviewed guest words'})
+
+    try:
+        for page in (host, guest):
+            page.set_default_timeout(12000)
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            page.route('**/api/session', session)
+            page.goto(address+'#op='+key)
+            page.wait_for_selector('#todayStart')
+            page.click('[data-page=meetings]')
+        guest.route('**/api/transcribe', transcribe)
+        host.click('#newDirect')
+        guest.click('#joinDirect')
+        host.fill('#drName', 'Alex')
+        guest.fill('#drName', 'Maya')
+        host.click('#drConnect')
+        host.wait_for_selector('#drCode')
+        guest.fill('#drInput', host.input_value('#drCode'))
+        guest.click('#drConnect')
+        guest.wait_for_selector('#drCode')
+        host.fill('#drInput', guest.input_value('#drCode'))
+        host.click('#drConnect')
+        host.click('#drInvite')
+        guest.wait_for_selector('#drAllow')
+        assert guest.is_hidden('#drDictate')
+        guest.click('#drAllow')
+        guest.wait_for_selector('#drAgent')
+        assert guest.is_visible('#drDictate')
+        guest.click('#drMute')
+        guest.wait_for_selector('#drMute[aria-pressed=true]')
+        assert guest.is_disabled('#drDictate')
+        guest.click('#drMute')
+        guest.click('#drDictate')
+        guest.wait_for_selector('#drDictate[aria-pressed=true]')
+        assert guest.is_disabled('#drMute') and guest.is_disabled('#drAsk')
+        assert host.inner_text('#drRemoteMic') == 'Call mic off'
+        guest.wait_for_timeout(250)
+        guest.click('#drDictate')
+        guest.wait_for_selector('#drDictationStatus:has-text("before sending")')
+        assert len(transcriptions) == 1 and transcriptions[0]
+        assert guest.input_value('#drQuestion') == 'Unreviewed guest words'
+        assert 'Unreviewed guest words' not in host.content()
+        assert host.is_hidden('#drAsked')
+        check_layout(guest, 'guest-review')
+        guest.fill('#drQuestion', 'When is the launch?')
+        guest.press('#drQuestion', 'Enter')
+        host.wait_for_selector('#drAsked')
+        assert host.inner_text('#drAsked') == 'When is the launch?'
+        assert host.inner_text('#drAsker') == 'Maya'
+        host.click('#drSkip')
+        guest.click('#drDictate')
+        guest.wait_for_selector('#drDictate[aria-pressed=true]')
+        guest.click('#drRemove')
+        host.wait_for_selector('#drAgent', state='hidden')
+        assert guest.is_hidden('#drDictate') and not guest.input_value('#drQuestion')
+        assert len(transcriptions) == 1
+        guest.click('#drEnd')
+        host.wait_for_selector('#drRoom', state='hidden')
+        assert not errors, errors
+        print('PASS guest mic, consent, review before sending, attribution and removal.')
+    finally:
+        guest.close()
+        host.close()
+
+
 def exercise(browser, address, key, temp, live=False):
     errors, requests = [], []
     host = browser.new_page(viewport={'width':1440,'height':900},accept_downloads=True)
@@ -142,6 +218,7 @@ def exercise(browser, address, key, temp, live=False):
         guest.click('#drAllow')
         guest.wait_for_selector('#drAgent')
         assert guest.inner_text('#drAIName')=='Nova'
+        assert guest.is_hidden('#drDictate')  # No local service on the offline page.
         assert host.inner_text('#drAskLabel') == 'Ask Nova privately'
         assert 'shared with Alex' in guest.inner_text('#drAskLabel')
         assert 'Maya hears Nova' in host.inner_text('#drAudience')
@@ -222,6 +299,8 @@ def exercise(browser, address, key, temp, live=False):
             assert host.get_attribute('#stage','data-character')=='ink'
         guest.wait_for_selector('#drRoom',state='hidden')
         assert not errors, errors
+        if not live:
+            installed_guest(browser, address, key)
         print('PASS direct call, decline, consent, live video, private draft, revocation and leave.')
     except Exception:
         for role,page in [('host',host),('guest',guest)]:

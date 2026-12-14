@@ -3,7 +3,8 @@ import {VoiceTurn} from './voice-turn.js';
 // One deliberate recording into an editable field. Never accepts a call
 // stream, submits a question, or resumes recording after an interruption.
 export function createMeetingMic({button, field, status, headers, allowed,
-  constraints, onBusy = () => {}, onCapture, onTranscript}) {
+  constraints, onBusy = () => {}, onCapture, onTranscript,
+  reviewMessage = 'Review your question before asking.'}) {
   const idle = button.textContent;
   const supported = !!(navigator.mediaDevices?.getUserMedia && globalThis.MediaRecorder && globalThis.AudioContext);
   let current = null, disposed = false;
@@ -80,7 +81,7 @@ export function createMeetingMic({button, field, status, headers, allowed,
       if (field.maxLength >= 0 && next.length > field.maxLength)
         return end(job, 'That question is too long. Try a shorter one.');
       field.value = next;
-      end(job, 'Review your question before asking.');
+      end(job, reviewMessage);
       field.dispatchEvent(new Event('input', {bubbles:true}));
       field.focus();
       if (eligible() && !current && field.value === next) onTranscript?.(next);

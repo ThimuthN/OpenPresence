@@ -1,5 +1,11 @@
 # OpenPresence 0.32.0 developer handoff
 
+## Guest questions after cf2cb2f
+
+The microphone factory belongs to the local app. Both installed callers can use their own recognizer. The exported HTML guest has no access to the transcription endpoint. Keep raw voice separate from WebRTC, require an explicit send and keep the organizer's approval gate. A private organizer turn interrupts guest dictation. Cancellation during removal must leave the shared output muted until the organizer acknowledges withdrawal.
+
+Run `tests/direct_room_ui.py` with the synthetic device for guest and offline page coverage. Also run the meeting mic and direct call race tests. Use separate, isolated local services to verify real guest recognition. Testing one PC leaves physical device, provider and acoustic behavior unverified.
+
 ## Unreleased changes after 2fa111f
 
 The direct room displays a role derived from the local connection on both sides. A display name is self-reported. The organizer's question stays private and guest questions go to the organizer. The approved text and audio reach the guest. Test a guest question followed by a private organizer turn to catch stale attribution. Keep the caller and AI identities separate.

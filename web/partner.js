@@ -34,7 +34,7 @@ export async function exportGuest() {
   setTimeout(()=>URL.revokeObjectURL(url),15000);
 }
 
-export async function openRoom(options,checkReady) {
+export async function openRoom(options,checkReady,mic) {
   const template = document.createElement('template');
   template.innerHTML = await asset('direct-room.html');
   checkReady();
@@ -42,14 +42,17 @@ export async function openRoom(options,checkReady) {
   document.body.append(dialog);
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   try {
+    // Both installed callers can transcribe locally. The exported guest
+    // page receives neither the microphone factory nor the owner's headers.
+    const createMic = mic ? config => createMeetingMic({...config,...mic}) : null;
     if (options) {
       const {name,frame,tasks,draft,headers,voice} = options;
       startDirectRoom(dialog, DirectPeer, {name,tasks,draft,
-        createMic:options.transcription ? config => createMeetingMic({...config, headers, constraints:options.constraints}) : null,
+        createMic,
         createAvatar:()=>callAvatar(frame),
         prepare:args=>prepare({...args,voice,headers}),
         speak:args=>speak({...args,voice,headers})});
-    } else startDirectRoom(dialog, DirectPeer);
+    } else startDirectRoom(dialog, DirectPeer, null, createMic);
   } catch (e) {
     dialog.remove();
     throw e;
